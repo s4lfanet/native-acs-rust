@@ -50,9 +50,15 @@ pub fn router(state: Shared) -> Router {
         .route("/enrolment", get(list_enrolment))
         .route("/enrolment/approve", post(approve_enrolment))
         .route("/enrolment/dismiss", post(dismiss_enrolment))
+        .route("/overview", get(overview))
+        .route("/devices", get(list_devices))
+        .route("/devices/{key}", get(get_device))
+        .route("/devices/{key}/events", get(device_events))
+        .route("/system/update", get(update_check).post(update_apply))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
     Router::new()
+        .route("/", get(ui_index))
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
@@ -67,6 +73,147 @@ pub fn router(state: Shared) -> Router {
             state.cfg.max_concurrent_requests,
         ))
         .with_state(state)
+}
+
+/// Halaman admin (satu berkas, tertanam). Tidak memuat data apa pun — data diambil lewat API ber-token.
+async fn ui_index() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_FRAME_OPTIONS, "DENY"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+            ),
+        ],
+        include_str!("../web/index.html"),
+    )
+        .into_response()
+}
+
+fn clip(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+fn dialect(s: &Shared) -> crate::persist::Dialect {
+    crate::persist::Dialect::from_url(&s.cfg.database_url)
+}
+
+fn db_fail(e: String) -> Response {
+    tracing::error!(error = %e, "query database gagal");
+    StatusCode::SERVICE_UNAVAILABLE.into_response()
+}
+
+async fn overview(State(s): State<Shared>) -> Response {
+    match crate::devices::overview(&s.pool, dialect(&s)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct DevQuery {
+    q: Option<String>,
+    online: Option<bool>,
+    page: Option<i64>,
+    per_page: Option<i64>,
+}
+
+async fn list_devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Response {
+    let per = q.per_page.unwrap_or(50).clamp(1, 200);
+    let page = q.page.unwrap_or(1).max(1);
+    match crate::devices::list(
+        &s.pool,
+        dialect(&s),
+        q.q.as_deref().map(|t| clip(t, 100)).as_deref(),
+        q.online,
+        per,
+        (page - 1) * per,
+    )
+    .await
+    {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct DetailQuery {
+    prefix: Option<String>,
+    limit: Option<i64>,
+}
+
+async fn get_device(
+    State(s): State<Shared>,
+    Path(key): Path<String>,
+    Query(q): Query<DetailQuery>,
+) -> Response {
+    let prefix = q.prefix.as_deref().map(|p| clip(p, 200));
+    let prefix = prefix.as_deref();
+    match crate::devices::detail(&s.pool, dialect(&s), &key, prefix).await {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+async fn device_events(
+    State(s): State<Shared>,
+    Path(key): Path<String>,
+    Query(q): Query<DetailQuery>,
+) -> Response {
+    match crate::devices::events(
+        &s.pool,
+        dialect(&s),
+        &key,
+        q.limit.unwrap_or(50).clamp(1, 200),
+    )
+    .await
+    {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+async fn update_check(State(s): State<Shared>) -> Response {
+    let Some(script) = s.cfg.update_script.clone() else {
+        return Json(json!({
+            "enabled": false, "current": env!("CARGO_PKG_VERSION"),
+            "message": "pembaruan dari web nonaktif (ACS_UPDATE_SCRIPT tidak diset; pasang lewat install.sh)",
+        }))
+        .into_response();
+    };
+    match crate::update::check(&script).await {
+        Ok(mut v) => {
+            v["enabled"] = json!(true);
+            v["progress"] = crate::update::progress();
+            Json(v).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "enabled": true, "current": env!("CARGO_PKG_VERSION"), "error": e, "progress": crate::update::progress() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn update_apply(State(s): State<Shared>) -> Response {
+    let Some(script) = s.cfg.update_script.clone() else {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": "pembaruan dari web nonaktif" })),
+        )
+            .into_response();
+    };
+    match crate::update::start(script) {
+        Ok(()) => {
+            tracing::warn!("pembaruan dimulai dari web");
+            (StatusCode::ACCEPTED, Json(json!({ "started": true }))).into_response()
+        }
+        Err(m) => (StatusCode::CONFLICT, Json(json!({ "error": m }))).into_response(),
+    }
 }
 
 async fn healthz() -> &'static str {

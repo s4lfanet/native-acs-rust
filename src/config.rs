@@ -34,6 +34,10 @@ pub struct Config {
     pub field_cipher: Option<FieldCipher>,
     /// Connection Request ke CPE. `None` = mati (tugas menunggu Periodic Inform).
     pub connreq: Option<crate::connreq::CrConfig>,
+    /// Mode mandiri: buat DB SQLite dan tabel bila belum ada (`ACS_AUTO_SCHEMA=1`).
+    pub auto_schema: bool,
+    /// Skrip pembaruan (`ACS_UPDATE_SCRIPT`); `None` = pembaruan dari web nonaktif.
+    pub update_script: Option<String>,
 }
 
 impl std::fmt::Debug for Config {
@@ -94,7 +98,9 @@ impl Config {
         let raw_db = val("ACS_DATABASE_URL")
             .or_else(|| val("DATABASE_URL"))
             .ok_or(ConfigError::Missing("ACS_DATABASE_URL atau DATABASE_URL"))?;
-        let database_url = normalize_database_url(&raw_db)?;
+        let auto_schema = val("ACS_AUTO_SCHEMA").as_deref() == Some("1");
+        let update_script = val("ACS_UPDATE_SCRIPT");
+        let database_url = normalize_database_url_with(&raw_db, auto_schema)?;
 
         let request_timeout = Duration::from_secs(parse_range(
             "ACS_REQUEST_TIMEOUT_SECS",
@@ -268,6 +274,8 @@ impl Config {
             internal_bind,
             internal_token,
             database_url,
+            auto_schema,
+            update_script,
             db_max_connections: parse_range(
                 "ACS_DB_MAX_CONNECTIONS",
                 val("ACS_DB_MAX_CONNECTIONS"),
@@ -363,6 +371,11 @@ where
 ///
 /// SQLite dibuka `mode=rw`: ACS tidak boleh membuat file DB baru — DB milik NMS.
 pub fn normalize_database_url(raw: &str) -> Result<String, ConfigError> {
+    normalize_database_url_with(raw, false)
+}
+
+/// `create = true` (mode mandiri) membuka SQLite `mode=rwc` agar file DB dibuat bila belum ada.
+pub fn normalize_database_url_with(raw: &str, create: bool) -> Result<String, ConfigError> {
     let invalid = |reason: &str| ConfigError::Invalid {
         name: "DATABASE_URL",
         reason: reason.into(),
@@ -389,7 +402,7 @@ pub fn normalize_database_url(raw: &str) -> Result<String, ConfigError> {
                 .split('&')
                 .filter(|p| !p.is_empty() && !p.starts_with("mode="))
                 .collect();
-            q.push("mode=rw");
+            q.push(if create { "mode=rwc" } else { "mode=rw" });
             Ok(format!("sqlite://{}?{}", path, q.join("&")))
         }
         "postgres" | "postgresql" => Ok(format!("postgres://{rest}")),
@@ -439,6 +452,14 @@ mod tests {
         assert_eq!(
             normalize_database_url("sqlite:////x.db?mode=rwc&cache=shared").unwrap(),
             "sqlite:///x.db?cache=shared&mode=rw"
+        );
+    }
+
+    #[test]
+    fn sqlite_standalone_creates_file() {
+        assert_eq!(
+            normalize_database_url_with("sqlite:////var/lib/native-acs/acs.db", true).unwrap(),
+            "sqlite:///var/lib/native-acs/acs.db?mode=rwc"
         );
     }
 

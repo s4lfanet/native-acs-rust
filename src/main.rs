@@ -35,6 +35,14 @@ async fn main() -> ExitCode {
         }
     };
 
+    if cfg.auto_schema {
+        let d = Dialect::from_url(&cfg.database_url);
+        if let Err(e) = salfanet_acs::schema::ensure(&pool, d).await {
+            tracing::error!(error = %e, "gagal menyiapkan skema database (ACS_AUTO_SCHEMA=1)");
+            return ExitCode::from(1);
+        }
+    }
+
     let listener = match tokio::net::TcpListener::bind(cfg.internal_bind).await {
         Ok(l) => l,
         Err(e) => {
@@ -163,6 +171,9 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {},
         _ = term => {},
+        _ = salfanet_acs::update::RESTART.notified() => {
+            tracing::info!("berhenti untuk memulai ulang setelah pembaruan");
+        },
     }
     tracing::info!("sinyal berhenti diterima");
 }

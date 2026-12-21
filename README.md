@@ -14,7 +14,31 @@ dikirim ke perangkat pada sesi berikutnya (belum ada Connection Request). Belum 
 Windows (Phase 15), jadi tidak berpengaruh pada instalasi produksi.
 Rincian protokol: `docs/acs/CWMP_PROTOCOL_IMPLEMENTATION.md`.
 
-## Menjalankan
+## Pasang, perbarui, copot (mode mandiri)
+
+Server Linux x86_64 dengan systemd, sebagai root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | sudo bash
+```
+
+Opsi: `--version X.Y.Z`, `--cwmp-port 7547`, `--admin-bind 0.0.0.0:7549`. Installer membuat user `native-acs`, database SQLite sendiri di `/var/lib/native-acs/acs.db` (skema dibuat otomatis), konfigurasi di `/etc/native-acs/native-acs.env` (token admin dan kredensial CWMP dibuat acak dan ditampilkan sekali), dan layanan `native-acs`. Aman dijalankan ulang: konfigurasi dan data tidak ditimpa.
+
+- **Web admin:** `http://IP-SERVER:7549/` — masuk dengan token admin. Ada Beranda, Perangkat (cari, detail, parameter), Tugas, dan Pembaruan.
+- **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan password dari installer.
+- **Perbarui:** dari web (menu *Pembaruan* → *Perbarui sekarang*) atau `sudo -u native-acs /opt/native-acs/bin/native-acs-update --apply`. Rilis diunduh dari GitHub Releases repo ini, SHA-256 diverifikasi, biner diganti atomik, lalu layanan restart sendiri. Kembali ke versi sebelumnya: `native-acs-update --rollback` lalu `systemctl restart native-acs`.
+- **Copot:** `sudo /opt/native-acs/bin/native-acs-uninstall` (config dan data disimpan) atau tambahkan `--purge` untuk menghapus semuanya.
+- **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS; CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali Tian menaruh proxy TLS di depannya.
+
+Variabel tambahan mode mandiri: `ACS_AUTO_SCHEMA=1` (buat file DB dan tabel bila belum ada; versi skema dicatat di `acs_schema_meta`) dan `ACS_UPDATE_SCRIPT` (jalur skrip pembaruan; tanpa ini tombol pembaruan di web nonaktif).
+
+Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml`.
+
+### API data (Bearer `ACS_INTERNAL_TOKEN`)
+
+`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&page=&per_page=`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET|POST /api/v1/system/update`. Nilai parameter rahasia tidak pernah dikembalikan.
+
+## Menjalankan (mode terpadu dengan NMS)
 
 ```bash
 cargo build --release
