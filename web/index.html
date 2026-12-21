@@ -54,9 +54,25 @@ async function dev(m){const q=el('input',{placeholder:'Cari serial / MAC / model
 async function detail(key){const m=$('#m');const d=await api('/devices/'+encodeURIComponent(key));
  m.replaceChildren(el('button',{onclick:render},'← Kembali'),el('div',{class:'card'},el('h3',{},d.serial_number),
   ...[['Produsen',d.manufacturer],['Model',d.model_name],['Firmware',d.software_version],['MAC',d.mac_address],['IP',d.last_ip],['Data model',d.data_model],['Pertama terlihat',d.first_seen_at],['Inform terakhir',d.last_inform_at],['Jumlah Inform',d.inform_count]].map(([k,v])=>el('div',{},el('span',{class:'mut'},k+': '),fmt(v)))),
+  actions(d),
   el('div',{class:'card'},el('h3',{},'Parameter ('+d.parameters.length+')'),el('table',{},...d.parameters.slice(0,1500).map(p=>el('tr',{},el('td',{class:'mut'},p.path),el('td',{},p.value))))))}
-async function task(m){const r=await api('/tasks?limit=100');m.append(el('div',{class:'card'},el('table',{},el('tr',{},...['#','Perangkat','RPC','Status','Dibuat','Galat'].map(h=>el('th',{},h))),
- ...r.tasks.map(t=>el('tr',{},el('td',{},t.id),el('td',{},t.device_key),el('td',{},t.rpc),el('td',{class:t.status==='failed'?'bad':t.status==='completed'?'ok':''},t.status),el('td',{},fmt(t.created_at)),el('td',{},fmt(t.fault_string)))))))}
+function actions(d){const out=el('div',{class:'mut'});const say=(t,c)=>{out.className=c||'mut';out.textContent=t};
+ const send=async(request,okMsg)=>{try{const t=await api('/tasks',{method:'POST',body:{device_key:d.device_key,request,created_by:'web',expires_in_secs:3600}});say(okMsg+' (tugas #'+(t.id||t.task_id||'?')+'). Dijalankan saat modem terhubung.','ok')}catch(e){say(e.message,'bad')}};
+ const cr=async()=>{try{const r=await api('/devices/'+d.id+'/connection-request',{method:'POST',body:{}});say('Connection Request: '+(r.result||JSON.stringify(r)),r.result==='sent'?'ok':'warn')}catch(e){say(e.message,'bad')}};
+ const root=d.data_model==='tr181'?'Device.':'InternetGatewayDevice.';
+ const path=el('input',{placeholder:'Path parameter lengkap, mis. InternetGatewayDevice.…SSID'});const val=el('input',{placeholder:'Nilai baru'});
+ const typ=el('select',{},...['string','unsignedInt','int','boolean'].map(x=>el('option',{value:x},x)));
+ const set=()=>{const p=path.value.trim();if(!p||p.endsWith('.')){say('Isi path parameter lengkap (tidak berakhir titik)','warn');return}
+  if(!confirm('Ubah '+p+' di '+d.serial_number+'?\nPerubahan dikirim ke modem sungguhan.'))return;
+  send({rpc:'SetParameterValues',params:[{name:p,value:val.value,xsd_type:typ.value}],parameter_key:'web-'+Date.now()},'Ubah parameter dijadwalkan')};
+ return el('div',{class:'card'},el('h3',{},'Aksi'),
+  el('div',{class:'row2'},
+   el('button',{onclick:()=>send({rpc:'GetParameterValues',names:[root]},'Segarkan parameter dijadwalkan')},'Segarkan parameter'),
+   el('button',{onclick:cr},'Minta koneksi sekarang'),
+   el('button',{onclick:()=>{if(confirm('Reboot '+d.serial_number+'? Layanan pelanggan terputus sebentar.'))send({rpc:'Reboot',command_key:'web-'+Date.now()},'Reboot dijadwalkan')}},'Reboot')),
+  el('div',{class:'row2'},path,val,typ,el('button',{class:'pri',onclick:set},'Ubah parameter')),out)}
+async function task(m){const r=await api('/tasks?limit=100');m.append(el('div',{class:'card'},el('table',{},el('tr',{},...['#','Perangkat','RPC','Status','Dibuat','Galat',''].map(h=>el('th',{},h))),
+ ...r.tasks.map(t=>el('tr',{},el('td',{},t.id),el('td',{},t.device_key),el('td',{},t.rpc),el('td',{class:t.status==='failed'?'bad':t.status==='completed'?'ok':''},t.status),el('td',{},fmt(t.created_at)),el('td',{},fmt(t.fault_string)),el('td',{},t.status==='queued'?el('button',{onclick:async()=>{if(!confirm('Batalkan tugas #'+t.id+'?'))return;try{await api('/tasks/'+t.id+'/cancel',{method:'POST',body:{by:'web'}})}catch(e){alert(e.message)}render()}},'Batalkan'):'')))))}
 async function upd(m){const u=await api('/system/update');const card=el('div',{class:'card'},el('div',{},'Versi terpasang: ',el('b',{},u.current)));
  if(!u.enabled){card.append(el('p',{class:'warn'},u.message))}
  else if(u.error){card.append(el('p',{class:'bad'},'Gagal memeriksa pembaruan: '+u.error))}

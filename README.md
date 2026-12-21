@@ -36,7 +36,7 @@ Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml
 
 ### API data (Bearer `ACS_INTERNAL_TOKEN`)
 
-`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&page=&per_page=`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET|POST /api/v1/system/update`. Nilai parameter rahasia tidak pernah dikembalikan.
+`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&page=&per_page=`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
 
 ## Menjalankan (mode terpadu dengan NMS)
 
