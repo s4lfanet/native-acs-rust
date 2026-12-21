@@ -59,8 +59,8 @@ jobs:
       - run: cross build --release --locked --target aarch64-unknown-linux-musl
       - name: Uji biner ARM64 di bawah QEMU
         run: |
-          sudo apt-get update && sudo apt-get install -y qemu-user-static
-          out=$(qemu-aarch64-static target/aarch64-unknown-linux-musl/release/salfanet-acs --version)
+          sudo apt-get update && sudo apt-get install -y qemu-user
+          out=$(qemu-aarch64 target/aarch64-unknown-linux-musl/release/salfanet-acs --version)
           echo "$out"; echo "$out" | grep -q "^salfanet-acs ${{ inputs.version }}$"
       - run: |
           mkdir -p out
