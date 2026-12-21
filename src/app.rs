@@ -54,6 +54,8 @@ pub fn router(state: Shared) -> Router {
         .route("/devices", get(list_devices))
         .route("/devices/{key}", get(get_device))
         .route("/devices/{key}/events", get(device_events))
+        .route("/devices/{key}/state", get(device_state))
+        .route("/parameters", get(param_search))
         .route("/system/update", get(update_check).post(update_apply))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
@@ -173,6 +175,49 @@ async fn device_events(
     {
         Ok(Some(v)) => Json(v).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+async fn device_state(State(s): State<Shared>, Path(key): Path<String>) -> Response {
+    match crate::devices::state(&s.pool, dialect(&s), &key).await {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct ParamQuery {
+    paths: Option<String>,
+    device_keys: Option<String>,
+    limit: Option<i64>,
+}
+
+/// `GET /parameters?paths=a,b&device_keys=k1,k2` — nilai path tertentu (maks 50 path, 500 perangkat).
+async fn param_search(State(s): State<Shared>, Query(q): Query<ParamQuery>) -> Response {
+    let split = |v: &Option<String>, max: usize| -> Vec<String> {
+        v.as_deref()
+            .unwrap_or("")
+            .split(',')
+            .map(|x| clip(x.trim(), 256))
+            .filter(|x| !x.is_empty())
+            .take(max)
+            .collect()
+    };
+    let paths = split(&q.paths, 50);
+    if paths.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "isi paths (dipisah koma)" })),
+        )
+            .into_response();
+    }
+    let keys = split(&q.device_keys, 500);
+    match crate::devices::param_search(&s.pool, dialect(&s), &paths, &keys, q.limit.unwrap_or(5000))
+        .await
+    {
+        Ok(v) => Json(v).into_response(),
         Err(e) => db_fail(e),
     }
 }

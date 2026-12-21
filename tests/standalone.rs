@@ -174,3 +174,101 @@ async fn update_check_runs_configured_script_only() {
     assert_eq!(v["latest"], "0.2.0");
     assert_eq!(v["update_available"], true);
 }
+
+#[tokio::test]
+async fn state_and_bulk_parameter_lookup() {
+    let (_d, s) = standalone(None).await;
+    seed(&s).await;
+    sqlx::query("INSERT INTO acs_device_state (device_id, domain, raw_path, raw_value, value, unit, encoding, valid, updated_at) VALUES (1, 'optical_rx', 'X.RxPower', '-2150', '-21.5', 'dBm', 'scaled', 1, strftime('%Y-%m-%d %H:%M:%S','now'))")
+        .execute(&s.pool).await.unwrap();
+    let (st, b) = call(&s, get("/api/v1/devices/AABBCC-F670L-ZTEG0001/state", true)).await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert!(
+        b.contains("optical_rx") && b.contains("-21.5") && b.contains("\"valid\":true"),
+        "{b}"
+    );
+    assert_eq!(
+        call(&s, get("/api/v1/devices/tidak-ada/state", true))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let uptime = "InternetGatewayDevice.DeviceInfo.UpTime";
+    let secret = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.KeyPassphrase";
+    let (st, b) = call(
+        &s,
+        get(&format!("/api/v1/parameters?paths={uptime},{secret}"), true),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(b.contains("\"99\"") && !b.contains("rahasia-wifi"), "{b}");
+    let (_, b) = call(
+        &s,
+        get(
+            &format!("/api/v1/parameters?paths={uptime}&device_keys=DDEEFF-X-OLD1"),
+            true,
+        ),
+    )
+    .await;
+    assert!(!b.contains("\"99\""), "{b}"); // perangkat lain tidak punya parameter itu
+    assert_eq!(
+        call(&s, get("/api/v1/parameters", true)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn web_actions_create_and_cancel_tasks() {
+    let (_d, base) = standalone(None).await;
+    seed(&base).await;
+    let queue = Arc::new(salfanet_acs::tasks::TaskQueue::new(
+        base.pool.clone(),
+        Dialect::Sqlite,
+        None,
+    ));
+    let s = Arc::new(AppState {
+        cfg: base.cfg.clone(),
+        pool: base.pool.clone(),
+        metrics: Metrics::default(),
+        cwmp: None,
+        sink: None,
+        tasks: Some(queue),
+        connreq: Arc::new(salfanet_acs::connreq::ConnReq::new(None)),
+    });
+    let post = |uri: &str, body: serde_json::Value| {
+        Request::post(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let (st, b) = call(
+        &s,
+        post(
+            "/api/v1/tasks",
+            serde_json::json!({"device_key":"AABBCC-F670L-ZTEG0001","request":{"rpc":"SetParameterValues","params":[{"name":"InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID","value":"Baru","xsd_type":"string"}],"parameter_key":"web-1"},"created_by":"web","expires_in_secs":3600}),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{b}");
+    let id = serde_json::from_str::<serde_json::Value>(&b).unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let (_, l) = call(&s, get("/api/v1/tasks?limit=10", true)).await;
+    assert!(
+        l.contains("SetParameterValues") && l.contains("queued"),
+        "{l}"
+    );
+    let (st, _) = call(
+        &s,
+        post(
+            &format!("/api/v1/tasks/{id}/cancel"),
+            serde_json::json!({"by":"web"}),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, l) = call(&s, get("/api/v1/tasks?limit=10", true)).await;
+    assert!(l.contains("cancelled"), "{l}");
+}

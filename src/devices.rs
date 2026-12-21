@@ -226,3 +226,85 @@ pub async fn overview(pool: &AnyPool, d: Dialect) -> Result<Value, String> {
         "tasks": tasks,
     }))
 }
+
+/// Nilai ternormalisasi per domain (`acs_device_state`) sebuah perangkat.
+pub async fn state(pool: &AnyPool, d: Dialect, key: &str) -> Result<Option<Value>, String> {
+    let sql = d.sql(&format!(
+        "SELECT st.domain, st.raw_path, st.raw_value, st.value, st.unit, st.encoding, \
+         CASE WHEN st.valid THEN 1 ELSE 0 END AS valid, st.note, st.profile_key, st.profile_version, {} AS updated \
+         FROM acs_device_state st JOIN acs_devices v ON v.id = st.device_id WHERE v.device_key = $1 ORDER BY st.domain",
+        d.ts("st.updated_at")
+    ));
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(key.to_string())
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let exists = sqlx::query(sqlx::AssertSqlSafe(
+        d.sql("SELECT 1 AS x FROM acs_devices WHERE device_key = $1"),
+    ))
+    .bind(key.to_string())
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(json!({
+        "state": rows.iter().map(|r| json!({
+            "domain": s(r, "domain"), "raw_path": s(r, "raw_path"), "raw_value": s(r, "raw_value"),
+            "value": s(r, "value"), "unit": s(r, "unit"), "encoding": s(r, "encoding"),
+            "valid": i(r, "valid") == 1, "note": s(r, "note"),
+            "profile_key": s(r, "profile_key"), "profile_version": r.try_get::<Option<i64>, _>("profile_version").ok().flatten()
+                .or_else(|| r.try_get::<Option<i32>, _>("profile_version").ok().flatten().map(i64::from)),
+            "updated_at": s(r, "updated"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+/// Nilai beberapa path untuk banyak perangkat sekaligus (untuk klien seperti NMS). Tanpa nilai rahasia.
+/// `keys` kosong = semua perangkat. Hasil dibatasi `limit` baris.
+pub async fn param_search(
+    pool: &AnyPool,
+    d: Dialect,
+    paths: &[String],
+    keys: &[String],
+    limit: i64,
+) -> Result<Value, String> {
+    if paths.is_empty() {
+        return Ok(json!({ "values": [] }));
+    }
+    let mut n = 0;
+    let mut ph = |count: usize| {
+        (0..count)
+            .map(|_| {
+                n += 1;
+                format!("${n}")
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let pp = ph(paths.len());
+    let kk = if keys.is_empty() {
+        String::new()
+    } else {
+        format!(" AND v.device_key IN ({})", ph(keys.len()))
+    };
+    let secret = if d == Dialect::Sqlite { "0" } else { "FALSE" };
+    let sql = d.sql(&format!(
+        "SELECT v.device_key, p.path, p.value, {} AS updated FROM acs_parameters p JOIN acs_devices v ON v.id = p.device_id \
+         WHERE p.secret = {secret} AND p.path IN ({pp}){kk} ORDER BY v.id, p.path LIMIT {}",
+        d.ts("p.updated_at"),
+        limit.clamp(1, 20000)
+    ));
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
+    for p in paths.iter().chain(keys.iter()) {
+        q = q.bind(p.clone());
+    }
+    let rows = q.fetch_all(pool).await.map_err(|e| e.to_string())?;
+    Ok(json!({
+        "values": rows.iter().map(|r| json!({
+            "device_key": s(r, "device_key"), "path": s(r, "path"), "value": s(r, "value"), "updated_at": s(r, "updated"),
+        })).collect::<Vec<_>>()
+    }))
+}
