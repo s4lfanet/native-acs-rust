@@ -13,5 +13,6 @@ pub mod normalize;
 pub mod persist;
 pub mod profiles;
 pub mod schema;
+pub mod sync;
 pub mod tasks;
 pub mod update;

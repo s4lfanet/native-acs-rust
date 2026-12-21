@@ -56,6 +56,7 @@ pub fn router(state: Shared) -> Router {
         .route("/devices/{key}/events", get(device_events))
         .route("/devices/{key}/state", get(device_state))
         .route("/parameters", get(param_search))
+        .route("/sync/{table}", get(sync_export).post(sync_import))
         .route("/system/update", get(update_check).post(update_apply))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
@@ -219,6 +220,85 @@ async fn param_search(State(s): State<Shared>, Query(q): Query<ParamQuery>) -> R
     {
         Ok(v) => Json(v).into_response(),
         Err(e) => db_fail(e),
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct SyncQuery {
+    since: Option<String>,
+    after_id: Option<i64>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+async fn sync_export(
+    State(s): State<Shared>,
+    Path(t): Path<String>,
+    Query(q): Query<SyncQuery>,
+) -> Response {
+    let Some(table) = crate::sync::table(&t) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if let Some(since) = q.since.as_deref().filter(|v| !crate::sync::valid_ts(v)) {
+        let _ = since;
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "since harus berbentuk YYYY-MM-DD HH:MM:SS (UTC)" })),
+        )
+            .into_response();
+    }
+    let d = dialect(&s);
+    let time = match crate::sync::server_time(&s.pool, d).await {
+        Ok(t) => t,
+        Err(e) => return db_fail(e),
+    };
+    match table
+        .export(
+            &s.pool,
+            d,
+            q.since.as_deref(),
+            q.after_id.unwrap_or(0).max(0),
+            q.limit.unwrap_or(1000),
+            q.offset.unwrap_or(0),
+        )
+        .await
+    {
+        Ok(mut v) => {
+            v["server_time"] = json!(time);
+            Json(v).into_response()
+        }
+        Err(e) => db_fail(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct SyncImport {
+    rows: Vec<serde_json::Value>,
+}
+
+async fn sync_import(
+    State(s): State<Shared>,
+    Path(t): Path<String>,
+    Json(b): Json<SyncImport>,
+) -> Response {
+    let Some(table) = crate::sync::table(&t) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if b.rows.len() > crate::sync::MAX_IMPORT_ROWS {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "error": format!("maksimal {} baris per permintaan", crate::sync::MAX_IMPORT_ROWS) })),
+        )
+            .into_response();
+    }
+    let d = dialect(&s);
+    match table.import(&s.pool, d, &b.rows).await {
+        Ok(n) => {
+            table.fix_sequence(&s.pool, d).await;
+            tracing::info!(table = table.name, rows = n, "impor sinkronisasi");
+            Json(json!({ "table": table.name, "imported": n })).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     }
 }
 

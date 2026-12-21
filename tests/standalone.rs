@@ -272,3 +272,109 @@ async fn web_actions_create_and_cancel_tasks() {
     let (_, l) = call(&s, get("/api/v1/tasks?limit=10", true)).await;
     assert!(l.contains("cancelled"), "{l}");
 }
+
+#[tokio::test]
+async fn sync_export_import_roundtrip_keeps_ids() {
+    let (_a, src) = standalone(None).await;
+    seed(&src).await;
+    sqlx::query("INSERT INTO acs_device_state (device_id, domain, raw_path, raw_value, value, unit, encoding, valid, updated_at) VALUES (1, 'optical_rx', 'X.Rx', '-2150', '-21.5', 'dBm', 'scaled', 1, strftime('%Y-%m-%d %H:%M:%S','now'))")
+        .execute(&src.pool).await.unwrap();
+    sqlx::query("INSERT INTO acs_device_events (device_id, code, command_key, at) VALUES (1, '1 BOOT', '', strftime('%Y-%m-%d %H:%M:%S','now'))")
+        .execute(&src.pool).await.unwrap();
+    sqlx::query("INSERT INTO acs_tasks (device_key, rpc, payload, payload_encrypted, status, priority, attempts, max_attempts, created_at) VALUES ('AABBCC-F670L-ZTEG0001', 'Reboot', '{}', 0, 'queued', 0, 0, 3, strftime('%Y-%m-%d %H:%M:%S','now'))")
+        .execute(&src.pool).await.unwrap();
+
+    let (_b, dst) = standalone(None).await;
+    let post = |uri: String, body: serde_json::Value| {
+        Request::post(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    for t in salfanet_acs::sync::IMPORT_ORDER {
+        let (st, b) = call(&src, get(&format!("/api/v1/sync/{t}?limit=100"), true)).await;
+        assert_eq!(st, StatusCode::OK, "{t}: {b}");
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        assert!(v["server_time"].as_str().unwrap().len() == 19);
+        let rows = v["rows"].clone();
+        for _ in 0..2 {
+            // dua kali: upsert idempoten
+            let (st, b) = call(
+                &dst,
+                post(
+                    format!("/api/v1/sync/{t}"),
+                    serde_json::json!({ "rows": rows }),
+                ),
+            )
+            .await;
+            assert_eq!(st, StatusCode::OK, "{t}: {b}");
+        }
+    }
+    // id dipertahankan, data sama, tanpa duplikat
+    let (_, a) = call(&dst, get("/api/v1/devices/AABBCC-F670L-ZTEG0001", true)).await;
+    let av: serde_json::Value = serde_json::from_str(&a).unwrap();
+    assert_eq!(av["id"], 1);
+    assert!(a.contains("DeviceInfo.UpTime") && !a.contains("rahasia-wifi"));
+    let (_, o) = call(&dst, get("/api/v1/overview", true)).await;
+    assert!(
+        o.contains("\"total\":2") && o.contains("\"queued\":1"),
+        "{o}"
+    );
+    let (_, s) = call(
+        &dst,
+        get("/api/v1/devices/AABBCC-F670L-ZTEG0001/state", true),
+    )
+    .await;
+    assert!(s.contains("-21.5"), "{s}");
+
+    // since: hanya perubahan baru
+    let (_, b) = call(
+        &src,
+        get("/api/v1/sync/devices?since=2999-01-01%2000:00:00", true),
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&b).unwrap()["count"],
+        0
+    );
+    let (_, b) = call(
+        &src,
+        get("/api/v1/sync/devices?since=2021-01-01%2000:00:00", true),
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&b).unwrap()["count"],
+        1
+    );
+    // after_id untuk tabel append-only
+    let (_, b) = call(&src, get("/api/v1/sync/events?after_id=1", true)).await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&b).unwrap()["count"],
+        0
+    );
+    // validasi
+    assert_eq!(
+        call(&src, get("/api/v1/sync/devices?since=bukan-waktu", true))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&src, get("/api/v1/sync/users", true)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&src, get("/api/v1/sync/devices", false)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (st, _) = call(
+        &dst,
+        post(
+            "/api/v1/sync/devices".into(),
+            serde_json::json!({"rows":[{"id":9}]}),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST); // kolom wajib hilang
+}
