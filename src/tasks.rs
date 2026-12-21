@@ -452,6 +452,29 @@ impl TaskQueue {
         self.get(id).await?.ok_or(TaskError::NotFound)
     }
 
+    /// Batalkan semua tugas `queued` sebuah perangkat. Mengembalikan jumlah yang dibatalkan.
+    pub async fn cancel_device_queued(
+        &self,
+        device_key: &str,
+        by: Option<&str>,
+    ) -> Result<u64, TaskError> {
+        let ids = sqlx::query(
+            self.q("SELECT id FROM acs_tasks WHERE device_key = $1 AND status = 'queued'"),
+        )
+        .bind(device_key)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut n = 0;
+        for r in ids {
+            match self.cancel(get_i64(&r, "id"), by).await {
+                Ok(_) => n += 1,
+                Err(TaskError::Conflict(_)) | Err(TaskError::NotFound) => {} // keburu diklaim
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(n)
+    }
+
     /// Klaim atomik tugas siap kirim tertua berprioritas tertinggi untuk perangkat.
     async fn claim(
         &self,

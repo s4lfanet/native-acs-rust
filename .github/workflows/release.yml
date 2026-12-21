@@ -1,6 +1,6 @@
 name: Release
 
-# Membangun biner statis Linux x86_64 (musl) dan menerbitkannya sebagai rilis GitHub
+# Membangun biner statis Linux x86_64 dan aarch64 (musl) dan menerbitkannya sebagai rilis GitHub
 # `v<versi>` beserta checksum SHA-256. Dijalankan manual (workflow_dispatch).
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 jobs:
-  linux-musl:
+  linux-x86_64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,21 +30,60 @@ jobs:
           key: musl
       - run: cargo test --locked
       - run: cargo build --release --locked --target x86_64-unknown-linux-musl
-      - name: Siapkan aset
+      - name: Uji biner statis
         run: |
+          out=$(./target/x86_64-unknown-linux-musl/release/salfanet-acs --version)
+          echo "$out"; echo "$out" | grep -q "^salfanet-acs ${{ inputs.version }}$"
+          set +e
+          out=$(env -i ./target/x86_64-unknown-linux-musl/release/salfanet-acs 2>&1); code=$?
+          echo "$out"
+          test "$code" = 2 && echo "$out" | grep -q "ACS_INTERNAL_TOKEN"
+      - run: |
           mkdir -p out
           cp target/x86_64-unknown-linux-musl/release/salfanet-acs out/native-acs-linux-x86_64
           cd out && sha256sum native-acs-linux-x86_64 > native-acs-linux-x86_64.sha256
-      - name: Uji biner statis (tolak konfigurasi kosong dengan pesan jelas)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x86_64
+          path: out/*
+
+  linux-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: arm64
+      - uses: taiki-e/install-action@cross
+      - run: cross build --release --locked --target aarch64-unknown-linux-musl
+      - name: Uji biner ARM64 di bawah QEMU
         run: |
-          set +e
-          out=$(env -i ./out/native-acs-linux-x86_64 2>&1); code=$?
-          echo "$out"
-          test "$code" = 2 && echo "$out" | grep -q "ACS_INTERNAL_TOKEN"
+          sudo apt-get update && sudo apt-get install -y qemu-user-static
+          out=$(qemu-aarch64-static target/aarch64-unknown-linux-musl/release/salfanet-acs --version)
+          echo "$out"; echo "$out" | grep -q "^salfanet-acs ${{ inputs.version }}$"
+      - run: |
+          mkdir -p out
+          cp target/aarch64-unknown-linux-musl/release/salfanet-acs out/native-acs-linux-aarch64
+          cd out && sha256sum native-acs-linux-aarch64 > native-acs-linux-aarch64.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aarch64
+          path: out/*
+
+  publish:
+    needs: [linux-x86_64, linux-aarch64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
       - name: Terbitkan rilis
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ inputs.version }}" out/native-acs-linux-x86_64 out/native-acs-linux-x86_64.sha256 \
+          ls -l out
+          gh release create "v${{ inputs.version }}" out/* --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Native ACS v${{ inputs.version }}" \
-            --notes "Biner Native ACS v${{ inputs.version }} (commit $GITHUB_SHA). Verifikasi dengan sha256sum -c."
+            --notes "Biner Native ACS v${{ inputs.version }} untuk Linux x86_64 dan aarch64 (commit $GITHUB_SHA). Verifikasi dengan sha256sum -c."
