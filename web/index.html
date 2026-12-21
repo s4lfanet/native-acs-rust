@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Native ACS</title>
+<style>
+:root{--bg:#0f1720;--card:#16212d;--line:#243446;--tx:#e6edf3;--mut:#8ea3b8;--ac:#3ea6ff;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b84b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;flex:1}nav{display:flex;gap:6px;flex-wrap:wrap}
+button,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
+button{cursor:pointer}button.on,button.pri{background:var(--ac);border-color:var(--ac);color:#04121f}button:disabled{opacity:.5}
+main{padding:14px;max-width:1100px;margin:auto}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.big{font-size:24px;font-weight:600}
+.mut{color:var(--mut)}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-all}
+tr.row{cursor:pointer}tr.row:hover{background:#1b2a3a}.row2{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}input{flex:1;min-width:140px}
+#login{max-width:380px;margin:12vh auto}
+</style>
+</head>
+<body>
+<header><h1>Native ACS <span class="mut" id="ver"></span></h1><nav id="nav"></nav><button id="out" hidden>Keluar</button></header>
+<main id="m"></main>
+<script>
+'use strict';
+const $=(s)=>document.querySelector(s);
+const el=(t,a,...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a||{})){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v)}for(const c of k.flat())e.append(c==null?'':c);return e};
+let token=sessionStorage.getItem('acs_token')||'';
+async function api(path,opt={}){const r=await fetch('/api/v1'+path,{method:opt.method||'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:opt.body?JSON.stringify(opt.body):undefined});
+ if(r.status===401){logout();throw new Error('Token tidak valid')}
+ const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+ if(!r.ok)throw new Error((j&&(j.error||j.message))||('HTTP '+r.status));return j}
+function logout(){token='';sessionStorage.removeItem('acs_token');render()}
+const tabs=[['home','Beranda'],['dev','Perangkat'],['task','Tugas'],['upd','Pembaruan']];let tab='home';
+function nav(){const n=$('#nav');n.replaceChildren(...tabs.map(([k,l])=>el('button',{class:k===tab?'on':'',onclick:()=>{tab=k;render()}},l)))}
+function fmt(v){return v==null||v===''?'-':v}
+async function render(){const m=$('#m');m.replaceChildren();$('#out').hidden=!token;
+ if(!token){nav();$('#nav').replaceChildren();const i=el('input',{type:'password',placeholder:'Token admin (ACS_INTERNAL_TOKEN)',autocomplete:'off'});
+  const b=el('button',{class:'pri',onclick:async()=>{token=i.value.trim();sessionStorage.setItem('acs_token',token);try{await api('/status');render()}catch(e){err.textContent=e.message}}},'Masuk');const err=el('div',{class:'bad'});
+  m.append(el('div',{class:'card',id:'login'},el('h3',{},'Masuk'),el('div',{class:'row2'},i,b),err,el('div',{class:'mut'},'Token ada di file konfigurasi server (lihat README).')));return}
+ nav();try{await({home,dev,task,upd}[tab](m))}catch(e){m.append(el('div',{class:'card bad'},e.message))}}
+async function home(m){const[s,o]=await Promise.all([api('/status'),api('/overview')]);$('#ver').textContent='v'+s.version;
+ const stat=(l,v,c)=>el('div',{class:'card'},el('div',{class:'mut'},l),el('div',{class:'big '+(c||'')},v));
+ m.append(el('div',{class:'grid'},stat('Perangkat',o.devices.total),stat('Online (2 jam)',o.devices.online,'ok'),stat('Tugas antre',o.tasks.queued||0),stat('Tugas gagal',o.tasks.failed||0,(o.tasks.failed||0)?'bad':'')),
+  el('div',{class:'card'},el('div',{},'Database: ',el('b',{class:s.database==='ok'?'ok':'bad'},s.database),'  Skema: ',el('b',{class:s.schema==='ok'?'ok':'bad'},s.schema)),
+  el('div',{},'CWMP: ',s.cwmp.enabled?el('b',{class:'ok'},'aktif '+s.cwmp.bind+' • sesi '+s.cwmp.active_sessions+' • daftar tunggu '+s.cwmp.pending_enrolment):el('b',{class:'warn'},'nonaktif')),
+  el('div',{},'Pengiriman tugas: ',fmt(s.task_queue.delivery),'  Enkripsi rahasia: ',s.task_queue.secret_encryption?'ya':'tidak')))}
+async function dev(m){const q=el('input',{placeholder:'Cari serial / MAC / model / IP'});const sel=el('select',{},...[['','Semua'],['true','Online'],['false','Offline']].map(([v,l])=>el('option',{value:v},l)));
+ const box=el('div');const go=async()=>{const p=new URLSearchParams({per_page:'100'});if(q.value)p.set('q',q.value);if(sel.value)p.set('online',sel.value);
+  const r=await api('/devices?'+p);box.replaceChildren(el('div',{class:'mut'},r.total+' perangkat'),el('table',{},el('tr',{},...['Serial','Model','IP','Inform terakhir','Status'].map(h=>el('th',{},h))),
+   ...r.devices.map(d=>el('tr',{class:'row',onclick:()=>detail(d.device_key)},el('td',{},d.serial_number),el('td',{},fmt(d.manufacturer)+' '+fmt(d.model_name)),el('td',{},fmt(d.last_ip)),el('td',{},fmt(d.last_inform_at)),el('td',{class:d.online?'ok':'mut'},d.online?'online':'offline')))))};
+ m.append(el('div',{class:'row2'},q,sel,el('button',{class:'pri',onclick:go},'Cari')),box);q.addEventListener('keydown',e=>{if(e.key==='Enter')go()});await go()}
+async function detail(key){const m=$('#m');const d=await api('/devices/'+encodeURIComponent(key));
+ m.replaceChildren(el('button',{onclick:render},'← Kembali'),el('div',{class:'card'},el('h3',{},d.serial_number),
+  ...[['Produsen',d.manufacturer],['Model',d.model_name],['Firmware',d.software_version],['MAC',d.mac_address],['IP',d.last_ip],['Data model',d.data_model],['Pertama terlihat',d.first_seen_at],['Inform terakhir',d.last_inform_at],['Jumlah Inform',d.inform_count]].map(([k,v])=>el('div',{},el('span',{class:'mut'},k+': '),fmt(v)))),
+  el('div',{class:'card'},el('h3',{},'Parameter ('+d.parameters.length+')'),el('table',{},...d.parameters.slice(0,1500).map(p=>el('tr',{},el('td',{class:'mut'},p.path),el('td',{},p.value))))))}
+async function task(m){const r=await api('/tasks?limit=100');m.append(el('div',{class:'card'},el('table',{},el('tr',{},...['#','Perangkat','RPC','Status','Dibuat','Galat'].map(h=>el('th',{},h))),
+ ...r.tasks.map(t=>el('tr',{},el('td',{},t.id),el('td',{},t.device_key),el('td',{},t.rpc),el('td',{class:t.status==='failed'?'bad':t.status==='completed'?'ok':''},t.status),el('td',{},fmt(t.created_at)),el('td',{},fmt(t.fault_string)))))))}
+async function upd(m){const u=await api('/system/update');const card=el('div',{class:'card'},el('div',{},'Versi terpasang: ',el('b',{},u.current)));
+ if(!u.enabled){card.append(el('p',{class:'warn'},u.message))}
+ else if(u.error){card.append(el('p',{class:'bad'},'Gagal memeriksa pembaruan: '+u.error))}
+ else{card.append(el('div',{},'Versi terbaru: ',el('b',{},u.latest)));
+  if(u.update_available){const b=el('button',{class:'pri',onclick:async()=>{if(!confirm('Perbarui ke '+u.latest+'? Layanan restart singkat; modem akan mencoba lagi sendiri.'))return;b.disabled=true;try{await api('/system/update',{method:'POST'});msg.textContent='Memperbarui... halaman akan memuat ulang.';wait()}catch(e){msg.textContent=e.message;b.disabled=false}}},'Perbarui sekarang');card.append(b)}
+  else card.append(el('p',{class:'ok'},'Sudah versi terbaru.'));
+  if(u.progress&&u.progress.state==='failed')card.append(el('p',{class:'bad'},'Pembaruan terakhir gagal: '+u.progress.message))}
+ const msg=el('p',{class:'mut'});card.append(msg);m.append(card);
+ async function wait(){for(let i=0;i<90;i++){await new Promise(r=>setTimeout(r,2000));try{const s=await api('/status');if(s.version!==u.current){location.reload();return}}catch(e){}}msg.textContent='Belum ada perubahan versi; cek log layanan.'}}
+$('#out').onclick=logout;render();
+</script>
+</body>
+</html>

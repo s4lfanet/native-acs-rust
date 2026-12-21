@@ -1,0 +1,228 @@
+//! Pembacaan data perangkat untuk API/UI (daftar, detail, parameter, event).
+//! Nilai parameter rahasia (`secret = true`) tidak pernah dikembalikan.
+
+use serde_json::{Value, json};
+use sqlx::{AnyPool, Row};
+
+use crate::persist::Dialect;
+
+/// Perangkat dianggap online bila Inform terakhir dalam jendela ini (sama dengan NMS).
+pub const ONLINE_WINDOW_SECS: u32 = 7200;
+
+fn s(row: &sqlx::any::AnyRow, c: &str) -> Option<String> {
+    row.try_get::<Option<String>, _>(c).ok().flatten()
+}
+fn i(row: &sqlx::any::AnyRow, c: &str) -> i64 {
+    row.try_get::<i64, _>(c)
+        .or_else(|_| row.try_get::<i32, _>(c).map(i64::from))
+        .unwrap_or(0)
+}
+
+fn online_expr(d: Dialect) -> String {
+    match d {
+        Dialect::Sqlite => format!(
+            "(last_inform_at IS NOT NULL AND substr(CAST(last_inform_at AS TEXT),1,19) >= strftime('%Y-%m-%d %H:%M:%S','now','-{ONLINE_WINDOW_SECS} seconds'))"
+        ),
+        Dialect::Postgres => format!(
+            "(last_inform_at IS NOT NULL AND last_inform_at >= ((NOW() AT TIME ZONE 'UTC') - INTERVAL '{ONLINE_WINDOW_SECS} seconds'))"
+        ),
+    }
+}
+
+fn dev_json(d: Dialect, r: &sqlx::any::AnyRow) -> Value {
+    let _ = d;
+    json!({
+        "id": i(r, "id"),
+        "device_key": s(r, "device_key"),
+        "oui": s(r, "oui"),
+        "product_class": s(r, "product_class"),
+        "serial_number": s(r, "serial_number"),
+        "manufacturer": s(r, "manufacturer"),
+        "model_name": s(r, "model_name"),
+        "software_version": s(r, "software_version"),
+        "hardware_version": s(r, "hardware_version"),
+        "data_model": s(r, "data_model"),
+        "last_ip": s(r, "last_ip"),
+        "mac_address": s(r, "mac_address"),
+        "inform_count": i(r, "inform_count"),
+        "first_seen_at": s(r, "first_seen"),
+        "last_inform_at": s(r, "last_inform"),
+        "last_boot_at": s(r, "last_boot"),
+        "online": i(r, "online") == 1,
+    })
+}
+
+fn cols(d: Dialect) -> String {
+    format!(
+        "id, device_key, oui, product_class, serial_number, manufacturer, model_name, software_version, hardware_version, \
+         data_model, last_ip, mac_address, inform_count, {} AS first_seen, {} AS last_inform, {} AS last_boot, \
+         CASE WHEN {} THEN 1 ELSE 0 END AS online",
+        d.ts("first_seen_at"),
+        d.ts("last_inform_at"),
+        d.ts("last_boot_at"),
+        online_expr(d)
+    )
+}
+
+/// Daftar perangkat. `q` mencari di serial/MAC/model/key/IP; `online` menyaring status.
+pub async fn list(
+    pool: &AnyPool,
+    d: Dialect,
+    q: Option<&str>,
+    online: Option<bool>,
+    limit: i64,
+    offset: i64,
+) -> Result<Value, String> {
+    let mut where_ = vec!["1=1".to_string()];
+    let mut like: Option<String> = None;
+    if let Some(t) = q.map(str::trim).filter(|t| !t.is_empty()) {
+        let esc = t
+            .to_lowercase()
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        like = Some(format!("%{esc}%"));
+        where_.push(
+            "(LOWER(serial_number) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(mac_address,'')) LIKE $1 ESCAPE '\\' \
+             OR LOWER(COALESCE(model_name,'')) LIKE $1 ESCAPE '\\' OR LOWER(device_key) LIKE $1 ESCAPE '\\' \
+             OR LOWER(COALESCE(last_ip,'')) LIKE $1 ESCAPE '\\')"
+                .into(),
+        );
+    }
+    match online {
+        Some(true) => where_.push(online_expr(d)),
+        Some(false) => where_.push(format!("NOT {}", online_expr(d))),
+        None => {}
+    }
+    let w = where_.join(" AND ");
+    let (lim_p, off_p) = if like.is_some() { (2, 3) } else { (1, 2) };
+    let list_sql = d.sql(&format!(
+        "SELECT {} FROM acs_devices WHERE {w} ORDER BY id LIMIT ${lim_p} OFFSET ${off_p}",
+        cols(d)
+    ));
+    let count_sql = d.sql(&format!("SELECT COUNT(*) AS n FROM acs_devices WHERE {w}"));
+    let mut lq = sqlx::query(sqlx::AssertSqlSafe(list_sql));
+    let mut cq = sqlx::query(sqlx::AssertSqlSafe(count_sql));
+    if let Some(l) = &like {
+        lq = lq.bind(l.clone());
+        cq = cq.bind(l.clone());
+    }
+    let rows = lq
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let total = cq
+        .fetch_one(pool)
+        .await
+        .map(|r| i(&r, "n"))
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "total": total, "limit": limit, "offset": offset,
+        "devices": rows.iter().map(|r| dev_json(d, r)).collect::<Vec<_>>(),
+    }))
+}
+
+/// Detail satu perangkat + parameter (tanpa yang rahasia). `prefix` membatasi path parameter.
+pub async fn detail(
+    pool: &AnyPool,
+    d: Dialect,
+    key: &str,
+    prefix: Option<&str>,
+) -> Result<Option<Value>, String> {
+    let sql = d.sql(&format!(
+        "SELECT {} FROM acs_devices WHERE device_key = $1",
+        cols(d)
+    ));
+    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(key.to_string())
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(None);
+    };
+    let mut out = dev_json(d, &row);
+    let id = i(&row, "id");
+    let esc = prefix
+        .unwrap_or("")
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let psql = d.sql(&format!(
+        "SELECT path, value, xsd_type, CASE WHEN writable IS NULL THEN NULL WHEN writable THEN 1 ELSE 0 END AS writable, {} AS updated FROM acs_parameters \
+         WHERE device_id = $1 AND secret = {} AND path LIKE $2 ESCAPE '\\' ORDER BY path LIMIT 5000",
+        d.ts("updated_at"),
+        if d == Dialect::Sqlite { "0" } else { "FALSE" }
+    ));
+    let rows = sqlx::query(sqlx::AssertSqlSafe(psql))
+        .bind(id)
+        .bind(format!("{esc}%"))
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    out["parameters"] = Value::Array(
+        rows.iter()
+            .map(|r| {
+                json!({
+                    "path": s(r, "path"), "value": s(r, "value"), "type": s(r, "xsd_type"),
+                    "writable": r.try_get::<Option<i64>, _>("writable").ok().flatten()
+                        .or_else(|| r.try_get::<Option<i32>, _>("writable").ok().flatten().map(i64::from))
+                        .map(|v| v != 0),
+                    "updated_at": s(r, "updated"),
+                })
+            })
+            .collect(),
+    );
+    Ok(Some(out))
+}
+
+/// Event Inform terbaru sebuah perangkat.
+pub async fn events(
+    pool: &AnyPool,
+    d: Dialect,
+    key: &str,
+    limit: i64,
+) -> Result<Option<Value>, String> {
+    let sql = d.sql(&format!(
+        "SELECT e.code, e.command_key, e.detail, {} AS at FROM acs_device_events e \
+         JOIN acs_devices v ON v.id = e.device_id WHERE v.device_key = $1 ORDER BY e.id DESC LIMIT $2",
+        d.ts("e.at")
+    ));
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(key.to_string())
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Some(json!({
+        "events": rows.iter().map(|r| json!({
+            "code": s(r, "code"), "command_key": s(r, "command_key"), "detail": s(r, "detail"), "at": s(r, "at"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+/// Ringkasan angka untuk beranda UI.
+pub async fn overview(pool: &AnyPool, d: Dialect) -> Result<Value, String> {
+    let sql = format!(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN {} THEN 1 ELSE 0 END),0) AS online FROM acs_devices",
+        online_expr(d)
+    );
+    let r = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let t = sqlx::query("SELECT status, COUNT(*) AS n FROM acs_tasks GROUP BY status")
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut tasks = serde_json::Map::new();
+    for row in t {
+        tasks.insert(s(&row, "status").unwrap_or_default(), json!(i(&row, "n")));
+    }
+    Ok(json!({
+        "devices": { "total": i(&r, "total"), "online": i(&r, "online") },
+        "tasks": tasks,
+    }))
+}

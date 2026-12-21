@@ -1,0 +1,50 @@
+name: Release
+
+# Membangun biner statis Linux x86_64 (musl) dan menerbitkannya sebagai rilis GitHub
+# `v<versi>` beserta checksum SHA-256. Dijalankan manual (workflow_dispatch).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi rilis, mis. 0.1.0 (harus sama dengan Cargo.toml)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  linux-musl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versi sama dengan Cargo.toml
+        run: |
+          v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          test "$v" = "${{ inputs.version }}" || { echo "Cargo.toml=$v, input=${{ inputs.version }}"; exit 1; }
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: musl
+      - run: cargo test --locked
+      - run: cargo build --release --locked --target x86_64-unknown-linux-musl
+      - name: Siapkan aset
+        run: |
+          mkdir -p out
+          cp target/x86_64-unknown-linux-musl/release/salfanet-acs out/native-acs-linux-x86_64
+          cd out && sha256sum native-acs-linux-x86_64 > native-acs-linux-x86_64.sha256
+      - name: Uji biner statis (tolak konfigurasi kosong dengan pesan jelas)
+        run: |
+          set +e
+          out=$(env -i ./out/native-acs-linux-x86_64 2>&1); code=$?
+          echo "$out"
+          test "$code" = 2 && echo "$out" | grep -q "ACS_INTERNAL_TOKEN"
+      - name: Terbitkan rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ inputs.version }}" out/native-acs-linux-x86_64 out/native-acs-linux-x86_64.sha256 \
+            --target "$GITHUB_SHA" --title "Native ACS v${{ inputs.version }}" \
+            --notes "Biner Native ACS v${{ inputs.version }} (commit $GITHUB_SHA). Verifikasi dengan sha256sum -c."
