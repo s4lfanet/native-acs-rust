@@ -488,3 +488,413 @@ async fn presence_faults_clear_queue_and_backup() {
         .unwrap();
     assert_eq!(n, 3);
 }
+
+fn req(
+    method: &str,
+    uri: &str,
+    bearer: Option<&str>,
+    body: Option<serde_json::Value>,
+) -> Request<Body> {
+    let mut b = Request::builder().method(method).uri(uri);
+    if let Some(t) = bearer {
+        b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    match body {
+        Some(v) => b
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(v.to_string()))
+            .unwrap(),
+        None => b.body(Body::empty()).unwrap(),
+    }
+}
+
+async fn login_as(s: &Arc<AppState>, user: &str, pw: &str) -> (StatusCode, serde_json::Value) {
+    let (st, b) = call(
+        s,
+        req(
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(serde_json::json!({"username": user, "password": pw})),
+        ),
+    )
+    .await;
+    (st, serde_json::from_str(&b).unwrap_or_default())
+}
+
+#[tokio::test]
+async fn accounts_roles_lockout_and_session_revocation() {
+    let (_d, s) = standalone(None).await;
+    seed(&s).await;
+    let pw = "kata-sandi-aman-1";
+    // belum ada akun
+    assert_eq!(
+        login_as(&s, "acc-operator", pw).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // hanya admin yang membuat akun; validasi
+    let mk = |u: &str, p: &str, r: &str| {
+        req(
+            "POST",
+            "/api/v1/users",
+            Some(TOKEN),
+            Some(serde_json::json!({"username": u, "password": p, "role": r})),
+        )
+    };
+    assert_eq!(
+        call(&s, mk("acc-operator", "pendek", "operator")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&s, mk("acc-operator", pw, "root")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&s, mk("acc-operator", pw, "operator")).await.0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(&s, mk("acc-operator", pw, "operator")).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&s, mk("acc-viewer", pw, "viewer")).await.0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(&s, mk("acc-admin2", pw, "admin")).await.0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(
+            &s,
+            req("POST", "/api/v1/users", None, Some(serde_json::json!({})))
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // token sesi + peran
+    let (st, op) = login_as(&s, "acc-operator", pw).await;
+    assert_eq!(st, StatusCode::OK);
+    let optok = op["token"].as_str().unwrap().to_string();
+    assert_eq!(op["role"], "operator");
+    let (_, vw) = login_as(&s, "acc-viewer", pw).await;
+    let vwtok = vw["token"].as_str().unwrap().to_string();
+    let (_, ad) = login_as(&s, "acc-admin2", pw).await;
+    let adtok = ad["token"].as_str().unwrap().to_string();
+
+    let (_, me) = call(&s, req("GET", "/api/v1/auth/me", Some(&optok), None)).await;
+    assert!(
+        me.contains("\"operator\"") && me.contains("\"machine_token\":false"),
+        "{me}"
+    );
+    let (_, me) = call(&s, req("GET", "/api/v1/auth/me", Some(TOKEN), None)).await;
+    assert!(
+        me.contains("\"admin\"") && me.contains("\"machine_token\":true"),
+        "{me}"
+    );
+
+    // viewer: hanya baca
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/devices", Some(&vwtok), None))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/faults", Some(&vwtok), None))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &s,
+            req(
+                "POST",
+                "/api/v1/tasks",
+                Some(&vwtok),
+                Some(serde_json::json!({}))
+            )
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            &s,
+            req("POST", "/api/v1/devices/X/tasks/clear", Some(&vwtok), None)
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    // operator: aksi operasional boleh (di sini 503 karena antrean tidak aktif, bukan 403), data mentah/akun/pembaruan tidak
+    let (st, _) = call(
+        &s,
+        req(
+            "POST",
+            "/api/v1/tasks",
+            Some(&optok),
+            Some(serde_json::json!({})),
+        ),
+    )
+    .await;
+    assert_ne!(st, StatusCode::FORBIDDEN);
+    for (m, u) in [
+        ("GET", "/api/v1/users"),
+        ("GET", "/api/v1/sync/devices"),
+        ("GET", "/api/v1/system/update"),
+        ("POST", "/api/v1/system/update"),
+    ] {
+        assert_eq!(
+            call(&s, req(m, u, Some(&optok), None)).await.0,
+            StatusCode::FORBIDDEN,
+            "{m} {u}"
+        );
+    }
+    // admin akun: boleh
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/users", Some(&adtok), None))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, ul) = call(&s, req("GET", "/api/v1/users", Some(TOKEN), None)).await;
+    assert!(
+        ul.contains("acc-operator") && !ul.contains("argon2") && !ul.contains("password"),
+        "{ul}"
+    );
+    // token acak tidak diterima
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/devices", Some("bukan-token"), None))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // mengubah peran mencabut sesi akun itu
+    let uid = serde_json::from_str::<serde_json::Value>(&ul).unwrap()["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "acc-operator")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let (st, _) = call(
+        &s,
+        req(
+            "PATCH",
+            &format!("/api/v1/users/{uid}"),
+            Some(&adtok),
+            Some(serde_json::json!({"role":"viewer"})),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/devices", Some(&optok), None))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(login_as(&s, "acc-operator", pw).await.1["role"], "viewer");
+    // admin tidak bisa mengubah/menghapus akun sendiri
+    let me_id = serde_json::from_str::<serde_json::Value>(&ul).unwrap()["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "acc-admin2")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(
+        call(
+            &s,
+            req(
+                "PATCH",
+                &format!("/api/v1/users/{me_id}"),
+                Some(&adtok),
+                Some(serde_json::json!({"role":"viewer"}))
+            )
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(
+            &s,
+            req(
+                "DELETE",
+                &format!("/api/v1/users/{me_id}"),
+                Some(&adtok),
+                None
+            )
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // ganti kata sandi sendiri: lama salah ditolak; berhasil mencabut sesi
+    let chg = |tok: &str, old: &str, new: &str| {
+        req(
+            "POST",
+            "/api/v1/auth/password",
+            Some(tok),
+            Some(serde_json::json!({"old_password": old, "new_password": new})),
+        )
+    };
+    assert_eq!(
+        call(&s, chg(&vwtok, "salah-salah-1", "baru-baru-baru-1"))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&s, chg(&vwtok, pw, "pendek")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&s, chg(&vwtok, pw, "baru-baru-baru-1")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/devices", Some(&vwtok), None))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        login_as(&s, "acc-viewer", pw).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        login_as(&s, "acc-viewer", "baru-baru-baru-1").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&s, chg(TOKEN, "x", "baru-baru-baru-1")).await.0,
+        StatusCode::BAD_REQUEST
+    ); // token mesin tak punya sandi
+
+    // akun nonaktif tidak bisa login; logout mencabut sesi
+    let (_, sess) = login_as(&s, "acc-admin2", pw).await;
+    let t2 = sess["token"].as_str().unwrap().to_string();
+    assert_eq!(
+        call(&s, req("POST", "/api/v1/auth/logout", Some(&t2), None))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&s, req("GET", "/api/v1/devices", Some(&t2), None))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (st, _) = call(
+        &s,
+        req(
+            "PATCH",
+            &format!("/api/v1/users/{me_id}"),
+            Some(TOKEN),
+            Some(serde_json::json!({"active": false})),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        login_as(&s, "acc-admin2", pw).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(
+            &s,
+            req(
+                "DELETE",
+                &format!("/api/v1/users/{me_id}"),
+                Some(TOKEN),
+                None
+            )
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &s,
+            req(
+                "DELETE",
+                &format!("/api/v1/users/{me_id}"),
+                Some(TOKEN),
+                None
+            )
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // kunci: 5 gagal → 429 (juga untuk kata sandi benar); akun lain tidak ikut
+    for _ in 0..5 {
+        assert_eq!(
+            login_as(&s, "acc-operator", "salah-salah-1").await.0,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        login_as(&s, "acc-operator", pw).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        login_as(&s, "acc-viewer", "baru-baru-baru-1").await.0,
+        StatusCode::OK
+    );
+    // nama pengguna tak dikenal tidak membocorkan keberadaan akun
+    let (st, b) = call(
+        &s,
+        req(
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(serde_json::json!({"username":"tidak-ada","password":"apa-saja-123"})),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert!(b.contains("nama pengguna atau kata sandi salah"), "{b}");
+}
+
+#[tokio::test]
+async fn schema_v1_database_is_migrated_to_accounts() {
+    let (_d, s) = standalone(None).await;
+    // simulasi DB buatan v0.3.0: tanpa tabel akun, versi skema 1
+    sqlx::query("DROP TABLE acs_sessions")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    sqlx::query("DROP TABLE acs_users")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE acs_schema_meta SET value = '1' WHERE key = 'schema_version'")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    schema::ensure(&s.pool, Dialect::Sqlite).await.unwrap();
+    let v: String =
+        sqlx::query_scalar("SELECT value FROM acs_schema_meta WHERE key = 'schema_version'")
+            .fetch_one(&s.pool)
+            .await
+            .unwrap();
+    assert_eq!(v, "2");
+    sqlx::query("SELECT id, username, password_hash, role, active, created_at, last_login_at FROM acs_users").fetch_all(&s.pool).await.unwrap();
+    schema::ensure(&s.pool, Dialect::Sqlite).await.unwrap(); // idempoten
+}

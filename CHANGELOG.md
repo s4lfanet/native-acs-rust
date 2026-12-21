@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+- **Akun web multi-pengguna** (mode mandiri): peran `admin` (semua), `operator` (aksi operasional) dan `viewer` (hanya baca); halaman login nama pengguna + kata sandi, tab **Pengguna** (tambah, ubah peran, nonaktifkan, ganti sandi, hapus) dan **Akun saya** (ganti sandi sendiri)
+- Keamanan: kata sandi Argon2id (min. 10 karakter), sesi token acak 256-bit (hanya hash SHA-256 disimpan, berlaku 12 jam), **5 login gagal → terkunci 15 menit** (per IP + nama pengguna), mengubah peran/status/sandi mencabut semua sesi akun itu, waktu respons login disamakan agar tak membocorkan keberadaan akun
+- Token admin `ACS_INTERNAL_TOKEN` tetap berlaku sebagai akses mesin (NMS) dengan peran admin; data mentah (`/sync`), akun, dan pembaruan hanya untuk admin
+- Skema database naik ke versi 2 (tabel `acs_users`, `acs_sessions`); DB lama dimigrasi otomatis saat start
+- Perbaikan: halaman web admin v0.2.0–v0.4.0 punya kesalahan sintaks JavaScript pada tampilan Tugas sehingga seluruh halaman tidak berjalan; kini diperbaiki dan diuji di Chrome sungguhan
+
 ## 0.4.0
 - Biner **ARM64 (aarch64)** untuk Armbian/STB/Raspberry Pi 64-bit; installer dan updater memilih biner sesuai arsitektur (CI membangun dan menjalankan `--version` di bawah QEMU)
 - Updater: **cadangan database SQLite otomatis** sebelum mengganti biner (`VACUUM INTO`, 5 terbaru di `/var/lib/native-acs/backups`, izin 0600; pembaruan dibatalkan bila cadangan gagal) dan **uji biner baru** (`--version`) sebelum dipasang; installer menolak biner yang tidak bisa jalan dan port CWMP yang sudah terpakai

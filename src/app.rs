@@ -9,13 +9,14 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde_json::json;
 use sqlx::AnyPool;
 use tower::limit::ConcurrencyLimitLayer;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
 
+use crate::auth::{Principal, Role};
 use crate::config::Config;
 use crate::cwmp::server::CwmpState;
 use crate::db;
@@ -60,7 +61,17 @@ pub fn router(state: Shared) -> Router {
         .route("/devices/{key}/tasks/clear", post(clear_device_tasks))
         .route("/sync/{table}", get(sync_export).post(sync_import))
         .route("/system/update", get(update_check).post(update_apply))
-        .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
+        .route("/auth/me", get(auth_me))
+        .route("/auth/logout", post(auth_logout))
+        .route("/auth/password", post(auth_password))
+        .route("/users", get(users_list).post(users_create))
+        .route(
+            "/users/{id}",
+            axum::routing::patch(users_update).delete(users_delete),
+        )
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
+        // Login publik (tanpa token); dibatasi per IP + nama pengguna.
+        .route("/auth/login", post(auth_login));
 
     Router::new()
         .route("/", get(ui_index))
@@ -89,7 +100,7 @@ async fn ui_index() -> Response {
             (header::X_FRAME_OPTIONS, "DENY"),
             (
                 header::CONTENT_SECURITY_POLICY,
-                "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+                "default-src 'self'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'",
             ),
         ],
         include_str!("../web/index.html"),
@@ -441,11 +452,310 @@ async fn status(State(s): State<Shared>) -> Json<serde_json::Value> {
     }))
 }
 
-async fn require_token(State(s): State<Shared>, req: Request, next: Next) -> Response {
-    if token_ok(req.headers(), &s.cfg.internal_token) {
-        next.run(req).await
+/// Autentikasi + otorisasi peran. Token admin (`ACS_INTERNAL_TOKEN`) = admin; selain itu token sesi akun.
+async fn require_token(State(s): State<Shared>, mut req: Request, next: Next) -> Response {
+    let bearer = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::to_string);
+    let Some(bearer) = bearer else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let principal = if constant_time_eq(bearer.as_bytes(), s.cfg.internal_token.as_bytes()) {
+        Principal {
+            username: "token".into(),
+            role: Role::Admin,
+            user_id: None,
+        }
+    } else if s.cfg.auto_schema {
+        match crate::auth::principal_for(&s.pool, dialect(&s), &bearer).await {
+            Some(p) => p,
+            None => return StatusCode::UNAUTHORIZED.into_response(),
+        }
     } else {
-        StatusCode::UNAUTHORIZED.into_response()
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let path = req
+        .uri()
+        .path()
+        .strip_prefix("/api/v1")
+        .unwrap_or(req.uri().path());
+    if principal.role < required_role(req.method(), path) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "peran akun tidak diizinkan untuk aksi ini" })),
+        )
+            .into_response();
+    }
+    req.extensions_mut().insert(principal);
+    req.extensions_mut().insert(BearerToken(bearer));
+    next.run(req).await
+}
+
+#[derive(Clone)]
+struct BearerToken(String);
+
+/// Peran minimum untuk metode + path (relatif terhadap `/api/v1`).
+fn required_role(method: &axum::http::Method, path: &str) -> Role {
+    if path.starts_with("/users") || path.starts_with("/sync") || path.starts_with("/system/update")
+    {
+        return Role::Admin; // data mentah, akun, dan pembaruan hanya admin
+    }
+    if path.starts_with("/auth/") {
+        return Role::Viewer;
+    }
+    match *method {
+        axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS => {
+            Role::Viewer
+        }
+        _ => Role::Operator,
+    }
+}
+
+fn client_ip(req_ext: &axum::http::Extensions) -> String {
+    req_ext
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip().to_string())
+        .unwrap_or_else(|| "-".into())
+}
+
+fn accounts_unavailable(s: &Shared) -> Option<Response> {
+    (!s.cfg.auto_schema).then(|| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "akun web hanya tersedia di mode mandiri (ACS_AUTO_SCHEMA=1)" })),
+        )
+            .into_response()
+    })
+}
+
+fn auth_error(e: crate::auth::AuthError) -> Response {
+    use crate::auth::AuthError as E;
+    match e {
+        E::Invalid => (StatusCode::UNAUTHORIZED, Json(json!({ "error": "nama pengguna atau kata sandi salah" }))).into_response(),
+        E::Locked(secs) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, secs.to_string())],
+            Json(json!({ "error": format!("terlalu banyak percobaan gagal; coba lagi dalam {} menit", secs.div_ceil(60)) })),
+        )
+            .into_response(),
+        E::Bad(m) => (StatusCode::BAD_REQUEST, Json(json!({ "error": m }))).into_response(),
+        E::Conflict(m) => (StatusCode::CONFLICT, Json(json!({ "error": m }))).into_response(),
+        E::NotFound => StatusCode::NOT_FOUND.into_response(),
+        E::Db(m) => {
+            tracing::error!(error = %m, "kesalahan database (akun)");
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "kesalahan database" }))).into_response()
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct LoginBody {
+    username: String,
+    password: String,
+}
+
+async fn auth_login(State(s): State<Shared>, req: Request) -> Response {
+    if let Some(r) = accounts_unavailable(&s) {
+        return r;
+    }
+    let ip = client_ip(req.extensions());
+    let body = match axum::body::to_bytes(req.into_body(), 4096).await {
+        Ok(b) => b,
+        Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+    };
+    let Ok(b) = serde_json::from_slice::<LoginBody>(&body) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "username dan password wajib" })),
+        )
+            .into_response();
+    };
+    match crate::auth::login(&s.pool, dialect(&s), b.username.trim(), &b.password, &ip).await {
+        Ok(sess) => Json(json!({
+            "token": sess.token, "username": sess.username, "role": sess.role.as_str(), "expires_in": sess.expires_in,
+        }))
+        .into_response(),
+        Err(e) => auth_error(e),
+    }
+}
+
+async fn auth_me(Extension(p): Extension<Principal>) -> Response {
+    Json(json!({ "username": p.username, "role": p.role.as_str(), "machine_token": p.user_id.is_none() })).into_response()
+}
+
+async fn auth_logout(State(s): State<Shared>, Extension(t): Extension<BearerToken>) -> Response {
+    if s.cfg.auto_schema {
+        crate::auth::logout(&s.pool, dialect(&s), &t.0).await;
+    }
+    Json(json!({ "ok": true })).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct PasswordBody {
+    old_password: String,
+    new_password: String,
+}
+
+async fn auth_password(
+    State(s): State<Shared>,
+    Extension(p): Extension<Principal>,
+    Json(b): Json<PasswordBody>,
+) -> Response {
+    let Some(uid) = p.user_id else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "token admin tidak punya kata sandi" })),
+        )
+            .into_response();
+    };
+    match crate::auth::change_own_password(
+        &s.pool,
+        dialect(&s),
+        uid,
+        &b.old_password,
+        &b.new_password,
+    )
+    .await
+    {
+        Ok(()) => {
+            tracing::info!(user = %p.username, "kata sandi diganti sendiri");
+            Json(json!({ "ok": true, "relogin": true })).into_response()
+        }
+        Err(crate::auth::AuthError::Invalid) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "kata sandi lama salah" })),
+        )
+            .into_response(),
+        Err(e) => auth_error(e),
+    }
+}
+
+async fn users_list(State(s): State<Shared>) -> Response {
+    if let Some(r) = accounts_unavailable(&s) {
+        return r;
+    }
+    match crate::auth::list_users(&s.pool, dialect(&s)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => auth_error(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct NewUser {
+    username: String,
+    password: String,
+    role: String,
+}
+
+async fn users_create(
+    State(s): State<Shared>,
+    Extension(p): Extension<Principal>,
+    Json(b): Json<NewUser>,
+) -> Response {
+    if let Some(r) = accounts_unavailable(&s) {
+        return r;
+    }
+    let Some(role) = Role::parse(&b.role) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "peran harus admin, operator, atau viewer" })),
+        )
+            .into_response();
+    };
+    match crate::auth::create_user(&s.pool, dialect(&s), b.username.trim(), &b.password, role).await
+    {
+        Ok(id) => {
+            tracing::info!(by = %p.username, user = %b.username.trim(), role = role.as_str(), "akun dibuat");
+            (
+                StatusCode::CREATED,
+                Json(json!({ "id": id, "username": b.username.trim(), "role": role.as_str() })),
+            )
+                .into_response()
+        }
+        Err(e) => auth_error(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct UserChange {
+    role: Option<String>,
+    active: Option<bool>,
+    password: Option<String>,
+}
+
+async fn users_update(
+    State(s): State<Shared>,
+    Extension(p): Extension<Principal>,
+    Path(id): Path<i64>,
+    Json(b): Json<UserChange>,
+) -> Response {
+    if let Some(r) = accounts_unavailable(&s) {
+        return r;
+    }
+    if p.user_id == Some(id) && (b.role.is_some() || b.active.is_some()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "tidak bisa mengubah peran/status akun sendiri" })),
+        )
+            .into_response();
+    }
+    let role = match b.role.as_deref() {
+        None => None,
+        Some(r) => match Role::parse(r) {
+            Some(r) => Some(r),
+            None => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "peran tidak dikenal" })),
+                )
+                    .into_response();
+            }
+        },
+    };
+    match crate::auth::update_user(
+        &s.pool,
+        dialect(&s),
+        id,
+        crate::auth::UserPatch {
+            role,
+            active: b.active,
+            password: b.password,
+        },
+    )
+    .await
+    {
+        Ok(()) => {
+            tracing::info!(by = %p.username, user_id = id, "akun diubah (sesi akun dicabut)");
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => auth_error(e),
+    }
+}
+
+async fn users_delete(
+    State(s): State<Shared>,
+    Extension(p): Extension<Principal>,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Some(r) = accounts_unavailable(&s) {
+        return r;
+    }
+    if p.user_id == Some(id) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "tidak bisa menghapus akun sendiri" })),
+        )
+            .into_response();
+    }
+    match crate::auth::delete_user(&s.pool, dialect(&s), id).await {
+        Ok(()) => {
+            tracing::info!(by = %p.username, user_id = id, "akun dihapus");
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => auth_error(e),
     }
 }
 

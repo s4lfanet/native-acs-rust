@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Native ACS</title>
+<link rel="icon" href="data:,">
 <style>
 :root{--bg:#0f1720;--card:#16212d;--line:#243446;--tx:#e6edf3;--mut:#8ea3b8;--ac:#3ea6ff;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b84b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif}
 header{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 header h1{font-size:16px;margin:0;flex:1}nav{display:flex;gap:6px;flex-wrap:wrap}
-button,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
+button,input,select{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
 button{cursor:pointer}button.on,button.pri{background:var(--ac);border-color:var(--ac);color:#04121f}button:disabled{opacity:.5}
 main{padding:14px;max-width:1100px;margin:auto}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.big{font-size:24px;font-weight:600}
@@ -26,20 +27,29 @@ tr.row{cursor:pointer}tr.row:hover{background:#1b2a3a}.row2{display:flex;gap:8px
 'use strict';
 const $=(s)=>document.querySelector(s);
 const el=(t,a,...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a||{})){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v)}for(const c of k.flat())e.append(c==null?'':c);return e};
-let token=sessionStorage.getItem('acs_token')||'';
+let token=sessionStorage.getItem('acs_token')||'';let me=null;
 async function api(path,opt={}){const r=await fetch('/api/v1'+path,{method:opt.method||'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:opt.body?JSON.stringify(opt.body):undefined});
- if(r.status===401){logout();throw new Error('Token tidak valid')}
+ if(r.status===401){await logout(true);throw new Error('Sesi berakhir atau token tidak valid — masuk lagi')}
  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
  if(!r.ok)throw new Error((j&&(j.error||j.message))||('HTTP '+r.status));return j}
-function logout(){token='';sessionStorage.removeItem('acs_token');render()}
-const tabs=[['home','Beranda'],['dev','Perangkat'],['task','Tugas'],['flt','Gangguan'],['upd','Pembaruan']];let tab='home';
-function nav(){const n=$('#nav');n.replaceChildren(...tabs.map(([k,l])=>el('button',{class:k===tab?'on':'',onclick:()=>{tab=k;render()}},l)))}
+async function logout(quiet){if(token&&!quiet){try{await fetch('/api/v1/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}catch(e){}}token='';me=null;sessionStorage.removeItem('acs_token');render()}
+const isAdmin=()=>me&&me.role==='admin',canOp=()=>me&&me.role!=='viewer';
+function tabList(){const t=[['home','Beranda'],['dev','Perangkat'],['task','Tugas'],['flt','Gangguan']];if(isAdmin())t.push(['usr','Pengguna'],['upd','Pembaruan']);if(me&&!me.machine_token)t.push(['acc','Akun saya']);return t}
+let tab='home';
+function nav(){const n=$('#nav');n.replaceChildren(...tabList().map(([k,l])=>el('button',{class:k===tab?'on':'',onclick:()=>{tab=k;render()}},l)),me?el('span',{class:'mut'},(me.machine_token?'token admin':me.username)+' ('+me.role+')'):'')}
 function fmt(v){return v==null||v===''?'-':v}
 async function render(){const m=$('#m');m.replaceChildren();$('#out').hidden=!token;
- if(!token){nav();$('#nav').replaceChildren();const i=el('input',{type:'password',placeholder:'Token admin (ACS_INTERNAL_TOKEN)',autocomplete:'off'});
-  const b=el('button',{class:'pri',onclick:async()=>{token=i.value.trim();sessionStorage.setItem('acs_token',token);try{await api('/status');render()}catch(e){err.textContent=e.message}}},'Masuk');const err=el('div',{class:'bad'});
-  m.append(el('div',{class:'card',id:'login'},el('h3',{},'Masuk'),el('div',{class:'row2'},i,b),err,el('div',{class:'mut'},'Token ada di file konfigurasi server (lihat README).')));return}
- nav();try{await({home,dev,task,flt,upd}[tab](m))}catch(e){m.append(el('div',{class:'card bad'},e.message))}}
+ if(!token){$('#nav').replaceChildren();const err=el('div',{class:'bad'});let mode='acc';const box=el('div',{class:'card',id:'login'});
+  const draw=()=>{err.textContent='';box.replaceChildren(el('h3',{},'Masuk'),...(mode==='acc'?(()=>{const u=el('input',{placeholder:'Nama pengguna',autocomplete:'username'}),p=el('input',{type:'password',placeholder:'Kata sandi',autocomplete:'current-password'});
+    const go=async()=>{try{const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u.value,password:p.value})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));token=j.token;sessionStorage.setItem('acs_token',token);render()}catch(e){err.textContent=e.message}};
+    p.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+    return[el('div',{class:'row2'},u,p,el('button',{class:'pri',onclick:go},'Masuk')),err,el('button',{onclick:()=>{mode='tok';draw()}},'Masuk dengan token admin'),el('div',{class:'mut'},'Belum punya akun? Masuk dengan token admin lalu buat di tab Pengguna.')]})():(()=>{const i=el('input',{type:'password',placeholder:'Token admin (ACS_INTERNAL_TOKEN)',autocomplete:'off'});
+    const go=async()=>{token=i.value.trim();sessionStorage.setItem('acs_token',token);try{await api('/status');render()}catch(e){err.textContent=e.message}};
+    i.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+    return[el('div',{class:'row2'},i,el('button',{class:'pri',onclick:go},'Masuk')),err,el('button',{onclick:()=>{mode='acc';draw()}},'Masuk dengan akun'),el('div',{class:'mut'},'Token ada di file konfigurasi server (lihat README).')]})()))};
+  draw();m.append(box);return}
+ if(!me){try{me=await api('/auth/me')}catch(e){return}}
+ nav();try{if(!tabList().some(([k])=>k===tab))tab='home';await({home,dev,task,flt,usr,acc,upd}[tab](m))}catch(e){m.append(el('div',{class:'card bad'},e.message))}}
 async function home(m){const[s,o]=await Promise.all([api('/status'),api('/overview')]);$('#ver').textContent='v'+s.version;
  const stat=(l,v,c)=>el('div',{class:'card'},el('div',{class:'mut'},l),el('div',{class:'big '+(c||'')},v));
  m.append(el('div',{class:'grid'},stat('Perangkat',o.devices.total),stat('Aktif (2 jam)',o.devices.online,'ok'),stat('Stale (2–24 jam)',o.devices.stale,o.devices.stale?'warn':''),stat('Offline (>24 jam)',o.devices.offline,o.devices.offline?'bad':''),stat('Tugas antre',o.tasks.queued||0),stat('Tugas gagal',o.tasks.failed||0,(o.tasks.failed||0)?'bad':'')),
@@ -54,7 +64,7 @@ async function dev(m){const q=el('input',{placeholder:'Cari serial / MAC / model
 async function detail(key){const m=$('#m');const d=await api('/devices/'+encodeURIComponent(key));
  m.replaceChildren(el('button',{onclick:render},'← Kembali'),el('div',{class:'card'},el('h3',{},d.serial_number),
   ...[['Produsen',d.manufacturer],['Model',d.model_name],['Firmware',d.software_version],['MAC',d.mac_address],['IP',d.last_ip],['Data model',d.data_model],['Pertama terlihat',d.first_seen_at],['Inform terakhir',d.last_inform_at],['Jumlah Inform',d.inform_count]].map(([k,v])=>el('div',{},el('span',{class:'mut'},k+': '),fmt(v)))),
-  actions(d),
+  canOp()?actions(d):'',
   el('div',{class:'card'},el('h3',{},'Parameter ('+d.parameters.length+')'),el('table',{},...d.parameters.slice(0,1500).map(p=>el('tr',{},el('td',{class:'mut'},p.path),el('td',{},p.value))))))}
 function actions(d){const out=el('div',{class:'mut'});const say=(t,c)=>{out.className=c||'mut';out.textContent=t};
  const send=async(request,okMsg)=>{try{const t=await api('/tasks',{method:'POST',body:{device_key:d.device_key,request,created_by:'web',expires_in_secs:3600}});say(okMsg+' (tugas #'+(t.id||t.task_id||'?')+'). Dijalankan saat modem terhubung.','ok')}catch(e){say(e.message,'bad')}};
@@ -73,12 +83,29 @@ function actions(d){const out=el('div',{class:'mut'});const say=(t,c)=>{out.clas
    el('button',{onclick:()=>{if(confirm('Reboot '+d.serial_number+'? Layanan pelanggan terputus sebentar.'))send({rpc:'Reboot',command_key:'web-'+Date.now()},'Reboot dijadwalkan')}},'Reboot')),
   el('div',{class:'row2'},path,val,typ,el('button',{class:'pri',onclick:set},'Ubah parameter')),out)}
 async function task(m){const r=await api('/tasks?limit=100');m.append(el('div',{class:'card'},el('table',{},el('tr',{},...['#','Perangkat','RPC','Status','Dibuat','Galat',''].map(h=>el('th',{},h))),
- ...r.tasks.map(t=>el('tr',{},el('td',{},t.id),el('td',{},t.device_key),el('td',{},t.rpc),el('td',{class:t.status==='failed'?'bad':t.status==='completed'?'ok':''},t.status),el('td',{},fmt(t.created_at)),el('td',{},fmt(t.fault_string)),el('td',{},t.status==='queued'?el('button',{onclick:async()=>{if(!confirm('Batalkan tugas #'+t.id+'?'))return;try{await api('/tasks/'+t.id+'/cancel',{method:'POST',body:{by:'web'}})}catch(e){alert(e.message)}render()}},'Batalkan'):'')))))}
+ ...r.tasks.map(t=>el('tr',{},el('td',{},t.id),el('td',{},t.device_key),el('td',{},t.rpc),el('td',{class:t.status==='failed'?'bad':t.status==='completed'?'ok':''},t.status),el('td',{},fmt(t.created_at)),el('td',{},fmt(t.fault_string)),el('td',{},t.status==='queued'&&canOp()?el('button',{onclick:async()=>{if(!confirm('Batalkan tugas #'+t.id+'?'))return;try{await api('/tasks/'+t.id+'/cancel',{method:'POST',body:{by:'web'}})}catch(e){alert(e.message)}render()}},'Batalkan'):''))))))}
 async function flt(m){const code=el('input',{placeholder:'Kode fault (mis. 9005)',style:'max-width:12em'});const box=el('div');
  const go=async()=>{const p=new URLSearchParams({per_page:'100'});if(code.value.trim())p.set('code',code.value.trim());const r=await api('/faults?'+p);
   box.replaceChildren(el('div',{class:'mut'},r.total+' gangguan (tugas gagal / hasil tidak diketahui)'),el('table',{},el('tr',{},...['Tugas','Perangkat','RPC','Status','Kode','Pesan','Selesai'].map(h=>el('th',{},h))),
    ...r.faults.map(f=>el('tr',{class:'row',onclick:()=>detail(f.device_key)},el('td',{},f.task_id),el('td',{},f.device_key),el('td',{},f.rpc),el('td',{class:'bad'},f.status),el('td',{},fmt(f.fault_code)),el('td',{},fmt(f.fault_string)),el('td',{},fmt(f.finished_at))))))};
  m.append(el('div',{class:'card'},el('div',{class:'row2'},code,el('button',{onclick:go},'Cari')),box));await go()}
+async function usr(m){const r=await api('/users');const nu=el('input',{placeholder:'Nama pengguna'}),np=el('input',{type:'password',placeholder:'Kata sandi (min. 10 karakter)',autocomplete:'new-password'});
+ const nr=el('select',{},...['viewer','operator','admin'].map(x=>el('option',{value:x},x)));const out=el('div',{class:'mut'});
+ const say=(t,c)=>{out.className=c||'mut';out.textContent=t};
+ const act=async(fn,ok)=>{try{await fn();say(ok,'ok');render()}catch(e){say(e.message,'bad')}};
+ m.append(el('div',{class:'card'},el('h3',{},'Tambah pengguna'),el('div',{class:'row2'},nu,np,nr,el('button',{class:'pri',onclick:()=>act(()=>api('/users',{method:'POST',body:{username:nu.value.trim(),password:np.value,role:nr.value}}),'Pengguna dibuat')},'Tambah')),out,
+   el('div',{class:'mut'},'admin: semua • operator: aksi operasional (tugas, reboot, bersihkan antrean) • viewer: hanya melihat. Mengubah peran/status/kata sandi mengakhiri semua sesi pengguna itu.')),
+  el('div',{class:'card'},el('table',{},el('tr',{},...['Pengguna','Peran','Status','Login terakhir',''].map(h=>el('th',{},h))),
+   ...r.users.map(u=>{const self=me&&!me.machine_token&&u.username===me.username;const role=el('select',{},...['viewer','operator','admin'].map(x=>el('option',{value:x},x)));role.value=u.role;role.disabled=self;
+    const btn=(l,fn,dis)=>{const b=el('button',{onclick:fn},l);b.disabled=!!dis;return b};
+    const save=btn('Simpan peran',()=>act(()=>api('/users/'+u.id,{method:'PATCH',body:{role:role.value}}),'Peran diubah'),true);role.addEventListener('change',()=>{save.disabled=self||role.value===u.role});
+    return el('tr',{},el('td',{},u.username),el('td',{},role),el('td',{class:u.active?'ok':'bad'},u.active?'aktif':'nonaktif'),el('td',{},fmt(u.last_login_at)),
+     el('td',{},el('div',{class:'row2'},save,
+      btn(u.active?'Nonaktifkan':'Aktifkan',()=>act(()=>api('/users/'+u.id,{method:'PATCH',body:{active:!u.active}}),u.active?'Dinonaktifkan':'Diaktifkan'),self),
+      btn('Ganti sandi',()=>{const p=prompt('Kata sandi baru untuk '+u.username+' (min. 10 karakter):');if(p)act(()=>api('/users/'+u.id,{method:'PATCH',body:{password:p}}),'Kata sandi diganti')}),
+      btn('Hapus',()=>{if(confirm('Hapus pengguna '+u.username+'?'))act(()=>api('/users/'+u.id,{method:'DELETE'}),'Pengguna dihapus')},self))))}))))}
+async function acc(m){const o=el('input',{type:'password',placeholder:'Kata sandi lama',autocomplete:'current-password'}),n=el('input',{type:'password',placeholder:'Kata sandi baru (min. 10 karakter)',autocomplete:'new-password'});const out=el('div',{class:'mut'});
+ m.append(el('div',{class:'card'},el('h3',{},'Ganti kata sandi'),el('div',{class:'row2'},o,n,el('button',{class:'pri',onclick:async()=>{try{await api('/auth/password',{method:'POST',body:{old_password:o.value,new_password:n.value}});alert('Kata sandi diganti. Silakan masuk lagi.');await logout(true)}catch(e){out.className='bad';out.textContent=e.message}}},'Simpan')),out,el('div',{class:'mut'},'Setelah diganti, semua sesi akun ini berakhir.')))}
 async function upd(m){const u=await api('/system/update');const card=el('div',{class:'card'},el('div',{},'Versi terpasang: ',el('b',{},u.current)));
  if(!u.enabled){card.append(el('p',{class:'warn'},u.message))}
  else if(u.error){card.append(el('p',{class:'bad'},'Gagal memeriksa pembaruan: '+u.error))}

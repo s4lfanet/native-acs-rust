@@ -9,14 +9,39 @@ use sqlx::AnyPool;
 use crate::db;
 use crate::persist::Dialect;
 
-/// Versi skema yang dibuat biner ini (DDL dasar = versi 1).
-pub const SCHEMA_VERSION: i64 = 1;
+/// Versi skema yang dibuat biner ini (DDL dasar = versi 1; versi 2 = akun & sesi web).
+pub const SCHEMA_VERSION: i64 = 2;
 
 const SQLITE_DDL: &str = include_str!("../schema/sqlite.sql");
 const POSTGRES_DDL: &str = include_str!("../schema/postgres.sql");
 
-/// Migrasi setelah versi dasar: `(versi, [pernyataan SQL])`. Kosong untuk saat ini.
-const MIGRATIONS: &[(i64, &[&str])] = &[];
+type Migrations = &'static [(i64, &'static [&'static str])];
+
+/// Migrasi setelah versi dasar: `(versi, [pernyataan SQL])`. Per dialek; tidak boleh diubah setelah rilis.
+const SQLITE_MIGRATIONS: Migrations = &[(
+    2,
+    &[
+        "CREATE TABLE acs_users (id INTEGER PRIMARY KEY AUTOINCREMENT, username VARCHAR(64) NOT NULL UNIQUE, \
+         password_hash VARCHAR(255) NOT NULL, role VARCHAR(16) NOT NULL, active INTEGER NOT NULL DEFAULT 1, \
+         created_at DATETIME NOT NULL, last_login_at DATETIME)",
+        "CREATE TABLE acs_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, \
+         user_id INTEGER NOT NULL REFERENCES acs_users (id) ON DELETE CASCADE, token_hash VARCHAR(64) NOT NULL UNIQUE, \
+         created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, ip VARCHAR(64))",
+        "CREATE INDEX ix_acs_sessions_user ON acs_sessions (user_id)",
+    ],
+)];
+const POSTGRES_MIGRATIONS: Migrations = &[(
+    2,
+    &[
+        "CREATE TABLE acs_users (id SERIAL PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, \
+         password_hash VARCHAR(255) NOT NULL, role VARCHAR(16) NOT NULL, active INTEGER NOT NULL DEFAULT 1, \
+         created_at TIMESTAMP NOT NULL, last_login_at TIMESTAMP)",
+        "CREATE TABLE acs_sessions (id SERIAL PRIMARY KEY, \
+         user_id INTEGER NOT NULL REFERENCES acs_users (id) ON DELETE CASCADE, token_hash VARCHAR(64) NOT NULL UNIQUE, \
+         created_at TIMESTAMP NOT NULL, expires_at TIMESTAMP NOT NULL, ip VARCHAR(64))",
+        "CREATE INDEX ix_acs_sessions_user ON acs_sessions (user_id)",
+    ],
+)];
 
 /// Pecah berkas DDL menjadi pernyataan (tanpa komentar `--`).
 fn statements(ddl: &str) -> Vec<String> {
@@ -57,7 +82,11 @@ pub async fn ensure(pool: &AnyPool, d: Dialect) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let current = current_version(pool).await?;
     let mut v = current.unwrap_or(1);
-    for (ver, stmts) in MIGRATIONS {
+    let migrations = match d {
+        Dialect::Sqlite => SQLITE_MIGRATIONS,
+        Dialect::Postgres => POSTGRES_MIGRATIONS,
+    };
+    for (ver, stmts) in migrations {
         if *ver > v {
             let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
             for s in *stmts {
