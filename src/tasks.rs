@@ -420,18 +420,30 @@ impl TaskQueue {
         device_key: Option<&str>,
         status: Option<&str>,
         limit: i64,
-    ) -> Result<Vec<Value>, TaskError> {
+        offset: i64,
+    ) -> Result<(Vec<Value>, i64), TaskError> {
+        let filter = "($1 = '' OR device_key = $1) AND ($2 = '' OR status = $2)";
         let sql = format!(
-            "SELECT {} FROM acs_tasks WHERE ($1 = '' OR device_key = $1) AND ($2 = '' OR status = $2) ORDER BY id DESC LIMIT {}",
+            "SELECT {} FROM acs_tasks WHERE {filter} ORDER BY id DESC LIMIT {} OFFSET {}",
             self.select_cols(),
-            limit.clamp(1, 200)
+            limit.clamp(1, 200),
+            offset.max(0)
         );
         let rows = sqlx::query(self.q(&sql))
             .bind(device_key.unwrap_or(""))
             .bind(status.unwrap_or(""))
             .fetch_all(&self.pool)
             .await?;
-        Ok(rows.iter().map(|r| self.view(r)).collect())
+        let count = format!("SELECT COUNT(*) AS n FROM acs_tasks WHERE {filter}");
+        let total = sqlx::query(self.q(&count))
+            .bind(device_key.unwrap_or(""))
+            .bind(status.unwrap_or(""))
+            .fetch_one(&self.pool)
+            .await?;
+        Ok((
+            rows.iter().map(|r| self.view(r)).collect(),
+            get_i64(&total, "n"),
+        ))
     }
 
     /// Hanya tugas yang belum diklaim yang bisa dibatalkan.

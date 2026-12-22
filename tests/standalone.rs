@@ -139,6 +139,16 @@ async fn admin_page_is_public_but_has_no_data() {
     assert_eq!(st, StatusCode::OK);
     assert!(body.contains("<title>Native ACS</title>"));
     assert!(!body.contains(TOKEN));
+    for (path, needle) in [
+        ("/app.css", "--accent"),
+        ("/app.js", "function render"),
+        ("/core.js", "export const session"),
+        ("/pages.js", "export async function home"),
+    ] {
+        let (st, asset) = call(&s, get(path, false)).await;
+        assert_eq!(st, StatusCode::OK, "{path}");
+        assert!(asset.contains(needle) && !asset.contains(TOKEN), "{path}");
+    }
 }
 
 #[tokio::test]
