@@ -118,7 +118,7 @@ export function Pager({ page, total, per, go }: { page: number; total: number; p
 }
 
 /* Dialog pengganti confirm()/prompt(): kata sandi tidak pernah tampil terang. */
-type Ask = { title: string; text?: string; ok?: string; danger?: boolean; passwordLabel?: string };
+type Ask = { title: string; text?: string; ok?: string; danger?: boolean; passwordLabel?: string; /** Kata yang harus diketik persis. */ word?: string };
 const AskContext = createContext<(a: Ask) => Promise<string | null>>(async () => null);
 export const useAsk = () => useContext(AskContext);
 
@@ -139,9 +139,10 @@ export function AskProvider({ children }: { children: ReactNode }) {
             <h2 id="ask-title">{state.title}</h2>
             {state.text && <p>{state.text}</p>}
             {state.passwordLabel && <Field label={state.passwordLabel}><input type="password" required minLength={10} autoComplete="new-password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} /></Field>}
+            {state.word && <Field label={`Ketik ${state.word} untuk melanjutkan`}><input required autoComplete="off" autoCapitalize="characters" autoFocus value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} /></Field>}
             <div className="actions end">
               <button type="button" className="btn" onClick={() => close(null)}>Batal</button>
-              <button type="submit" className={'btn ' + (state.danger ? 'danger' : 'primary')}>{state.ok || 'Lanjutkan'}</button>
+              <button type="submit" className={'btn ' + (state.danger ? 'danger' : 'primary')} disabled={!!state.word && value !== state.word}>{state.ok || 'Lanjutkan'}</button>
             </div>
           </form>
         </dialog>

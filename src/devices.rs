@@ -342,7 +342,51 @@ pub async fn overview(pool: &AnyPool, d: Dialect) -> Result<Value, String> {
             "offline": i(&r, "total") - i(&r, "online") - i(&r, "stale"),
         },
         "tasks": tasks,
+        "waiting_devices": waiting_devices(pool).await?,
+        "optical": optical(pool).await?,
+        "vendors": vendors(pool).await?,
     }))
+}
+
+async fn waiting_devices(pool: &AnyPool) -> Result<i64, String> {
+    sqlx::query("SELECT COUNT(DISTINCT device_key) AS n FROM acs_tasks WHERE status IN ('queued', 'running')")
+        .fetch_one(pool)
+        .await
+        .map(|r| i(&r, "n"))
+        .map_err(|e| e.to_string())
+}
+
+/// Jumlah modem per rentang redaman terima terakhir. Batasnya sama dengan warna redaman di web.
+async fn optical(pool: &AnyPool) -> Result<Value, String> {
+    let r = sqlx::query(
+        "SELECT COALESCE(SUM(CASE WHEN rx > -20 THEN 1 ELSE 0 END),0) AS strong, \
+         COALESCE(SUM(CASE WHEN rx <= -20 AND rx >= -25 THEN 1 ELSE 0 END),0) AS good, \
+         COALESCE(SUM(CASE WHEN rx < -25 AND rx >= -27 THEN 1 ELSE 0 END),0) AS weak, \
+         COALESCE(SUM(CASE WHEN rx < -27 THEN 1 ELSE 0 END),0) AS critical \
+         FROM (SELECT CAST(value AS DOUBLE PRECISION) AS rx FROM acs_device_state \
+               WHERE domain = 'optical.rx_power' AND valid AND value <> '') levels",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "strong": i(&r, "strong"), "good": i(&r, "good"), "weak": i(&r, "weak"), "critical": i(&r, "critical"),
+    }))
+}
+
+/// Jumlah modem per produsen, terbanyak dulu; beda huruf besar-kecil dianggap sama.
+async fn vendors(pool: &AnyPool) -> Result<Value, String> {
+    let rows = sqlx::query(
+        "SELECT MIN(TRIM(COALESCE(manufacturer, ''))) AS name, COUNT(*) AS n FROM acs_devices \
+         GROUP BY LOWER(TRIM(COALESCE(manufacturer, ''))) ORDER BY n DESC, name",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| json!({ "name": s(r, "name").unwrap_or_default(), "count": i(r, "n") }))
+        .collect())
 }
 
 /// Nilai ternormalisasi per domain (`acs_device_state`) sebuah perangkat.

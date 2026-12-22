@@ -280,6 +280,29 @@ impl Automation {
         Ok(row.is_some())
     }
 
+    /// Parameter tersimpan semua modem untuk path tertentu: (modem, path, (nilai, tipe, bisa ditulis)).
+    pub async fn params_named(
+        &self,
+        paths: &[String],
+    ) -> Res<Vec<(i64, String, (String, String, bool))>> {
+        let marks: Vec<String> = (1..=paths.len()).map(|i| format!("${i}")).collect();
+        let sql = format!(
+            "SELECT device_id, path, value, xsd_type, CASE WHEN writable IS NULL OR writable THEN 1 ELSE 0 END AS w \
+             FROM acs_parameters WHERE path IN ({})",
+            marks.join(", ")
+        );
+        let binds: Vec<&str> = paths.iter().map(String::as_str).collect();
+        Ok(self
+            .rows(&sql, &binds)
+            .await?
+            .iter()
+            .map(|r| {
+                let found = (text(r, "value"), text(r, "xsd_type"), int(r, "w") == 1);
+                (int(r, "device_id"), text(r, "path"), found)
+            })
+            .collect())
+    }
+
     pub async fn device_maker(&self, key: &str) -> Res<Option<(i64, String)>> {
         Ok(self
             .rows(

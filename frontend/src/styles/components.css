@@ -29,6 +29,7 @@ input[type=file]{padding:5px var(--s2)}
 .field{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;font-weight:500;color:var(--text-secondary);min-width:0}
 .field>input,.field>select,.field>textarea,.field .reveal input{color:var(--text-primary);font-weight:400;font-size:14px}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:var(--s3)}
+.fields>p{grid-column:1/-1}
 .formrow{display:flex;gap:var(--s3);flex-wrap:wrap;align-items:flex-end}
 .formrow .field{flex:1 1 180px}
 .formrow.divided{margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--divider)}

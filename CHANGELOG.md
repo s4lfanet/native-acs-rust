@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0
+- **Operasi massal, mode uplink Huawei**: GPON, EPON, atau Auto (`X_HW_UpPortMode`). Berlaku setelah reboot; reboot dijalankan terpisah dari riwayat. Bila mode tidak cocok dengan link yang sedang dipakai, harus mengetik UBAH
+- **Operasi massal, ganti URL ACS**, opsional beserta akun ACS. Harus mengetik PINDAH
+- **Operasi massal, ganti akun web modem**: super admin atau pengguna biasa. Hanya ke parameter yang dilaporkan modem; kata sandi disimpan terenkripsi selama antre
+- **Pratinjau** menampilkan peringatan, termasuk modem yang akan dilewati dan aturan provision yang bisa mengembalikan nilainya
+- **Dashboard**: sebaran redaman, jumlah per produsen, daftar redaman terlemah, jumlah modem yang punya tugas antre, dan lama layanan berjalan
+- Saringan Produsen di operasi massal kini cocok sebagian, misalnya "huawei" untuk "Huawei Technologies Co., Ltd"
+
 ## 0.21.0
 - **Tambah WAN lebih lengkap**: PPPoE, DHCP, IP statis, bridge PPPoE, atau bridge IP; VLAN tag atau tanpa tag; prioritas 802.1p; layanan; NAT; mode IP; MTU; dan ikatan ke port LAN atau WiFi. Pelengkap yang ditolak modem dilewati dan disebut di hasil, WAN-nya tetap jadi
 - **Daftar WAN** menampilkan tipe, VLAN dan tag, prioritas, layanan, NAT, mode IP, dan port yang terikat, termasuk nama parameter khas Huawei, ZTE, FiberHome, CT-COM, dan CMCC

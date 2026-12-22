@@ -399,7 +399,7 @@ fn def(params: Vec<Item>, v: &[(&str, &str, bool)]) -> RuleDef {
 }
 
 /// Path akun web per vendor (virtual parameter userAdmin / superAdmin GenieACS asli).
-const USER_PATHS: &[(&str, &str)] = &[
+pub(crate) const USER_PATHS: &[(&str, &str)] = &[
     (
         "X_CU_Function.Web.UserName",
         "X_CU_Function.Web.UserPassword",
@@ -430,7 +430,7 @@ const USER_PATHS: &[(&str, &str)] = &[
         "X_Authentication.Account.Password",
     ),
 ];
-const SUPER_PATHS: &[(&str, &str)] = &[
+pub(crate) const SUPER_PATHS: &[(&str, &str)] = &[
     (
         "X_CU_Function.Web.AdminName",
         "X_CU_Function.Web.AdminPassword",

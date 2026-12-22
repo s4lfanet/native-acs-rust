@@ -1,6 +1,5 @@
-//! Firmware, aksi massal (refresh, reboot, firmware), dan factory reset.
-//! Aksi massal hanya membuat tugas di antrean; tiap modem mengerjakannya saat sesi berikutnya,
-//! jadi ratusan modem tidak dipanggil serentak. Firmware hanya boleh dikirim ke model yang cocok.
+//! Firmware, aksi massal, dan factory reset. Aksi massal hanya membuat tugas di antrean;
+//! pemanggilan modemnya dibatasi oleh `wake`. Firmware hanya boleh dikirim ke model yang cocok.
 
 use std::path::{Path as FsPath, PathBuf};
 use std::pin::Pin;
@@ -22,6 +21,7 @@ use crate::app::Shared;
 use crate::auth::Principal;
 use crate::automation::{Automation, Res};
 use crate::automation_api::context;
+use crate::bulk_set::{Change, Device, Input, Review};
 use crate::config::Config;
 use crate::cwmp::model::{AcsRequest, Download};
 use crate::tasks::NewTask;
@@ -87,6 +87,15 @@ struct Target {
     id: i64,
     key: String,
     model: String,
+    manufacturer: String,
+    tr181: bool,
+}
+
+/// Penyempit target yang ditentukan aksinya, bukan pengguna.
+enum Only<'a> {
+    Any,
+    Model(&'a str),
+    Huawei,
 }
 
 struct Firmware {
@@ -114,8 +123,8 @@ async fn firmware(a: &Automation, id: i64) -> Res<Option<Firmware>> {
     }))
 }
 
-/// Modem yang cocok dengan saringan; `model` firmware mempersempit hasil.
-async fn targets(a: &Automation, f: &Filter, fw_model: Option<&str>) -> Res<Vec<Target>> {
+/// Modem yang cocok dengan saringan dan bisa menerima aksinya.
+async fn targets(a: &Automation, f: &Filter, only: Only<'_>) -> Res<Vec<Target>> {
     let mut wanted: Vec<String> = Vec::new();
     let mut binds: Vec<String> = Vec::new();
     let mut cond = |sql: &str, value: &str| {
@@ -148,10 +157,19 @@ async fn targets(a: &Automation, f: &Filter, fw_model: Option<&str>) -> Res<Vec<
         cond("LOWER(d.product_class) = ?", m);
     }
     if let Some(m) = &maker {
-        cond("LOWER(d.manufacturer) = ?", m);
+        let part = m
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        cond(
+            "LOWER(d.manufacturer) LIKE ? ESCAPE '\\'",
+            &format!("%{part}%"),
+        );
     }
-    if let Some(m) = fw_model {
-        cond("LOWER(d.product_class) = ?", m);
+    match only {
+        Only::Any => {}
+        Only::Model(m) => cond("LOWER(d.product_class) = ?", m),
+        Only::Huawei => cond("LOWER(d.manufacturer) LIKE ?", "%huawei%"),
     }
     if f.online_only {
         wanted.push(crate::devices::online_expr(a.d));
@@ -162,7 +180,7 @@ async fn targets(a: &Automation, f: &Filter, fw_model: Option<&str>) -> Res<Vec<
         wanted.join(" AND ")
     };
     let sql = format!(
-        "SELECT d.id, d.device_key, d.product_class FROM acs_devices d WHERE {where_sql} ORDER BY d.device_key"
+        "SELECT d.id, d.device_key, d.product_class, d.manufacturer, d.data_model FROM acs_devices d WHERE {where_sql} ORDER BY d.device_key"
     );
     let mut q = sqlx::query(a.sql(&sql));
     for b in &binds {
@@ -175,6 +193,8 @@ async fn targets(a: &Automation, f: &Filter, fw_model: Option<&str>) -> Res<Vec<
             id: int(r, "id"),
             key: text(r, "device_key"),
             model: text(r, "product_class"),
+            manufacturer: text(r, "manufacturer"),
+            tr181: text(r, "data_model") == "tr181",
         })
         .filter(|t| f.devices.is_empty() || f.devices.contains(&t.key))
         .collect())
@@ -190,6 +210,12 @@ struct BulkBody {
     /// Jumlah modem yang dikonfirmasi pengguna; kosong = hanya pratinjau.
     #[serde(default)]
     expect: Option<usize>,
+    /// Isian aksi yang menulis parameter.
+    #[serde(default)]
+    set: Input,
+    /// Kata konfirmasi yang diminta pratinjau.
+    #[serde(default)]
+    confirm: String,
 }
 
 fn bad(status: StatusCode, message: &str) -> Response {
@@ -226,8 +252,20 @@ async fn bulk_create(
 ) -> Response {
     let a = tryr!(ctx(&s), |r| r);
     let invalid = |m: String| bad(StatusCode::BAD_REQUEST, &m);
+    let change = match Change::parse(&b.action, b.set) {
+        Some(Err(m)) => return invalid(m),
+        Some(Ok(c)) => Some(c),
+        None => None,
+    };
+    if change.as_ref().is_some_and(Change::has_password) && a.cipher.is_none() {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "kunci enkripsi (CREDENTIAL_ENCRYPTION_KEY) belum diatur di server",
+        );
+    }
     let fw = match (b.action.as_str(), b.firmware_id) {
         ("refresh" | "reboot", _) => None,
+        _ if change.is_some() => None,
         ("firmware", Some(id)) => match tryr!(firmware(&a, id).await, fail) {
             Some(f) => Some(f),
             None => return bad(StatusCode::NOT_FOUND, "firmware tidak ditemukan"),
@@ -235,18 +273,41 @@ async fn bulk_create(
         ("firmware", None) => return invalid("pilih firmware".into()),
         _ => return invalid("aksi tidak dikenal".into()),
     };
-    let found = tryr!(
-        targets(&a, &b.filter, fw.as_ref().map(|f| f.model.as_str())).await,
-        invalid
-    );
+    let only = match (&fw, &change) {
+        (Some(f), _) => Only::Model(&f.model),
+        (None, Some(c)) if c.huawei_only() => Only::Huawei,
+        _ => Only::Any,
+    };
+    let found = tryr!(targets(&a, &b.filter, only).await, invalid);
+    let devices: Vec<Device> = found
+        .iter()
+        .map(|t| Device {
+            id: t.id,
+            manufacturer: t.manufacturer.clone(),
+            tr181: t.tr181,
+        })
+        .collect();
+    let mut plans = std::collections::BTreeMap::new();
+    let mut review = Review::default();
+    if let Some(c) = &change {
+        let known = tryr!(c.known(&a, &devices).await, fail);
+        review = tryr!(c.review(&a, &devices, &known).await, fail);
+        plans = devices
+            .iter()
+            .filter_map(|d| Some((d.id, c.plan(d, known.get(&d.id)?))))
+            .collect();
+    }
     let Some(expect) = b.expect else {
         let sample: Vec<Value> = found
             .iter()
             .take(100)
             .map(|t| json!({ "device_key": t.key, "model": t.model }))
             .collect();
-        return Json(json!({ "count": found.len(), "max": MAX_TARGETS, "devices": sample }))
-            .into_response();
+        return Json(
+            json!({ "count": found.len(), "max": MAX_TARGETS, "devices": sample,
+            "warnings": review.warnings, "confirm": review.confirm }),
+        )
+        .into_response();
     };
     if found.is_empty() {
         return invalid("tidak ada modem yang cocok".into());
@@ -262,14 +323,18 @@ async fn bulk_create(
             "jumlah modem berubah; pratinjau ulang",
         );
     }
+    if let Some(word) = review.confirm.filter(|w| *w != b.confirm.trim()) {
+        return invalid(format!("ketik {word} untuk melanjutkan"));
+    }
     let base = tryr!(a.setting("acs_url").await, fail).unwrap_or_default();
     if fw.is_some() && base.is_empty() {
         return invalid("isi \"URL ACS untuk modem\" di Pengaturan dulu; modem mengunduh firmware dari alamat itu".into());
     }
-    let label = match &fw {
-        Some(f) => format!("Firmware {}", f.name),
-        None if b.action == "reboot" => "Reboot".into(),
-        None => "Ambil parameter".into(),
+    let label = match (&fw, &change) {
+        (Some(f), _) => format!("Firmware {}", f.name),
+        (None, Some(c)) => c.label(),
+        _ if b.action == "reboot" => "Reboot".into(),
+        _ => "Ambil parameter".into(),
     };
     let job = tryr!(
         sqlx::query(a.sql("INSERT INTO acs_bulk_jobs (action, label, total, cancelled, created_at, created_by) VALUES ($1, $2, $3, 0, {now}, $4) RETURNING id"))
@@ -286,8 +351,9 @@ async fn bulk_create(
     let mut queued = 0usize;
     for t in &found {
         let command_key = format!("b{job}-{}", t.id);
-        let request = match &fw {
-            Some(f) => AcsRequest::Download(Download {
+        let mut skip = "";
+        let request = match (&fw, plans.remove(&t.id)) {
+            (Some(f), _) => AcsRequest::Download(Download {
                 command_key: command_key.clone(),
                 file_type: "1 Firmware Upgrade Image".into(),
                 url: format!(
@@ -302,11 +368,22 @@ async fn bulk_create(
                 target_file_name: f.filename.clone(),
                 delay_seconds: 0,
             }),
-            None if b.action == "reboot" => AcsRequest::Reboot {
+            (None, Some(plan)) => AcsRequest::SetParameterValues {
+                params: plan.unwrap_or_else(|why| {
+                    skip = why;
+                    Vec::new()
+                }),
+                parameter_key: command_key.clone(),
+            },
+            _ if b.action == "reboot" => AcsRequest::Reboot {
                 command_key: command_key.clone(),
             },
-            None => {
-                let root = tryr!(a.root_of(t.id).await, fail);
+            _ => {
+                let root = if t.tr181 {
+                    "Device"
+                } else {
+                    "InternetGatewayDevice"
+                };
                 AcsRequest::GetParameterValues {
                     names: vec![format!("{root}.")],
                 }
@@ -314,10 +391,12 @@ async fn bulk_create(
         };
         // Jangan menumpuk reboot/firmware pada modem yang masih punya tugas serupa.
         let pending = match b.action.as_str() {
-            "refresh" => false,
-            _ => tryr!(a.has_active_rpc(t.id, request.name()).await, fail),
+            "reboot" | "firmware" => tryr!(a.has_active_rpc(t.id, request.name()).await, fail),
+            _ => false,
         };
-        let (task_id, note) = if pending {
+        let (task_id, note) = if !skip.is_empty() {
+            (None, skip.to_string())
+        } else if pending {
             (
                 None,
                 "masih ada tugas serupa yang belum selesai".to_string(),
@@ -404,7 +483,11 @@ async fn items_of(a: &Automation, job: i64, action: &str) -> Res<Vec<Value>> {
             ]
             .into_iter()
             .find(|s| !s.is_empty())
-            .unwrap_or_default();
+            .unwrap_or_else(|| match (status, action) {
+                ("completed", "uplink") => "tersimpan, berlaku setelah reboot".into(),
+                ("completed", "acs_url") => "modem melapor ke ACS baru setelah ini".into(),
+                _ => String::new(),
+            });
             json!({ "device_key": text(r, "device_key"), "status": status, "note": note })
         })
         .collect())
