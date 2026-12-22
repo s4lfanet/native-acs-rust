@@ -161,3 +161,4 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .dist .track{fill:var(--chart-track)}.dist .plain{fill:var(--primary)}.dist .none{fill:var(--text-muted)}
 .dist .up{fill:var(--chart-up)}.dist .late{fill:var(--chart-late)}.dist .down{fill:var(--chart-down)}
 .warnings{color:var(--warning)}.warnings li+li{margin-top:var(--s1)}
+.muted+.facts{margin-top:var(--s4)}

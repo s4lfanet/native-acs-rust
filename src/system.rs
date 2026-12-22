@@ -1,5 +1,6 @@
 //! Informasi sistem: CPU, memori, disk, proses ACS, database, dan pekerjaan latar.
-//! Angka host dibaca dari `/proc` (Linux); di sistem lain nilainya kosong.
+//! Angka host dibaca dari `/proc` (Linux); di sistem lain nilainya kosong. Di dalam container
+//! (LXC, Docker) `/proc` bisa berisi angka server fisik, jadi pemakaian dibaca dari cgroup v2.
 
 use std::time::Duration;
 
@@ -47,6 +48,95 @@ fn field(text: &str, key: &str) -> Option<u64> {
     } else {
         n
     })
+}
+
+const CGROUP: &str = "/sys/fs/cgroup";
+
+/// Pemakaian container dari cgroup v2. `None` di server biasa: cgroup akarnya tidak punya
+/// `memory.current`.
+#[derive(Debug, PartialEq)]
+struct Container {
+    memory: Usage,
+    swap: Usage,
+}
+
+/// `total` kosong bila batas container tidak terbaca dari dalam.
+#[derive(Debug, PartialEq)]
+struct Usage {
+    used: u64,
+    total: Option<u64>,
+}
+
+impl Usage {
+    fn json(&self) -> Value {
+        json!({ "total": self.total, "used": self.used })
+    }
+}
+
+/// `lxcfs` = `/proc/meminfo` sudah berisi batas container, bukan server fisik.
+fn container(dir: &str, meminfo: &str, lxcfs: bool) -> Option<Container> {
+    let number = |file: &str| read(&format!("{dir}/{file}"))?.trim().parse::<u64>().ok();
+    let current = number("memory.current")?;
+    let cache = read(&format!("{dir}/memory.stat"))
+        .and_then(|s| cgroup_value(&s, "inactive_file"))
+        .unwrap_or(0);
+    let limit = |file: &str, key: &str| {
+        let seen = field(meminfo, key);
+        // Batas cgroup boleh lebih besar dari RAM fisik; yang berlaku yang terkecil.
+        match number(file) {
+            Some(max) => Some(seen.map_or(max, |s| max.min(s))),
+            None => seen.filter(|_| lxcfs),
+        }
+    };
+    Some(Container {
+        memory: Usage {
+            used: current.saturating_sub(cache),
+            total: limit("memory.max", "MemTotal"),
+        },
+        swap: Usage {
+            used: number("memory.swap.current").unwrap_or(0),
+            total: limit("memory.swap.max", "SwapTotal"),
+        },
+    })
+}
+
+/// Nilai baris `kunci 123` pada berkas statistik cgroup.
+fn cgroup_value(text: &str, key: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|l| l.strip_prefix(key)?.strip_prefix(' '))?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Apakah `file` di `/proc` disediakan lxcfs (isinya sudah milik container).
+fn from_lxcfs(mountinfo: &str, file: &str) -> bool {
+    mountinfo
+        .lines()
+        .any(|l| l.split_whitespace().nth(4) == Some(file) && l.contains("fuse.lxcfs"))
+}
+
+/// Detik sejak proses pertama container dimulai, dari waktu nyala server fisik.
+fn init_age(uptime: f64, init_stat: &str) -> Option<f64> {
+    const TICKS_PER_SEC: f64 = 100.0;
+    let start: f64 = init_stat
+        .rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()?;
+    Some((uptime - start / TICKS_PER_SEC).max(0.0))
+}
+
+/// CPU container % dari core miliknya: selisih `usage_usec` dibagi waktu dan jumlah core.
+async fn container_cpu(cores: usize) -> Option<f64> {
+    let sample = || cgroup_value(&read(&format!("{CGROUP}/cpu.stat"))?, "usage_usec");
+    let (a, at) = (sample()?, std::time::Instant::now());
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let used = sample()?.saturating_sub(a) as f64;
+    let pct = used * 100.0 / (at.elapsed().as_micros() as f64 * cores.max(1) as f64);
+    Some((pct.min(100.0) * 10.0).round() / 10.0)
 }
 
 /// (pemakaian CPU host %, pemakaian CPU proses % dari seluruh core).
@@ -124,8 +214,24 @@ async fn database(s: &Shared) -> Value {
 }
 
 async fn info(State(s): State<Shared>) -> Json<Value> {
-    let cpu = cpu_percent().await;
     let mem = read("/proc/meminfo").unwrap_or_default();
+    let mounts = read("/proc/self/mountinfo").unwrap_or_default();
+    let own = container(CGROUP, &mem, from_lxcfs(&mounts, "/proc/meminfo"));
+    let cores = std::thread::available_parallelism().ok().map(|n| n.get());
+    let (cpu, own_cpu) = tokio::join!(cpu_percent(), async {
+        match &own {
+            Some(_) => container_cpu(cores.unwrap_or(1)).await,
+            None => None,
+        }
+    });
+    let uptime = read("/proc/uptime")
+        .and_then(|u| u.split_whitespace().next()?.parse::<f64>().ok())
+        .map(|up| match &own {
+            Some(_) if !from_lxcfs(&mounts, "/proc/uptime") => read("/proc/1/stat")
+                .and_then(|s| init_age(up, &s))
+                .unwrap_or(up),
+            _ => up,
+        });
     let status = read("/proc/self/status").unwrap_or_default();
     let load: Vec<f64> = read("/proc/loadavg")
         .map(|l| {
@@ -144,14 +250,14 @@ async fn info(State(s): State<Shared>) -> Json<Value> {
         "host": {
             "hostname": trimmed("/proc/sys/kernel/hostname"),
             "kernel": trimmed("/proc/sys/kernel/osrelease"),
-            "uptime_secs": read("/proc/uptime")
-                .and_then(|u| u.split_whitespace().next()?.parse::<f64>().ok())
-                .map(|v| v as u64),
-            "cpu_cores": std::thread::available_parallelism().ok().map(|n| n.get()),
-            "cpu_percent": cpu.map(|c| c.0),
-            "load": load,
-            "memory": used("MemTotal", "MemAvailable"),
-            "swap": used("SwapTotal", "SwapFree"),
+            "container": own.is_some(),
+            "uptime_secs": uptime.map(|v| v as u64),
+            "cpu_cores": cores,
+            "cpu_percent": if own.is_some() { own_cpu } else { cpu.map(|c| c.0) },
+            // Load di container adalah milik server fisik, jadi tidak ditampilkan.
+            "load": if own.is_some() { Vec::new() } else { load },
+            "memory": own.as_ref().map(|c| c.memory.json()).or_else(|| used("MemTotal", "MemAvailable")),
+            "swap": own.as_ref().map(|c| c.swap.json()).or_else(|| used("SwapTotal", "SwapFree")),
             "disk": disk(&data_dir(&s.cfg.database_url)).await,
         },
         "process": {
@@ -175,6 +281,35 @@ pub fn routes() -> Router<Shared> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn container_usage_comes_from_cgroup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_str().unwrap();
+        let mem = "MemTotal: 16000 kB\nSwapTotal: 8000 kB\n";
+        assert_eq!(container(dir, mem, false), None);
+        let put = |f: &str, v: &str| std::fs::write(tmp.path().join(f), v).unwrap();
+        put("memory.current", "5000\n");
+        put("memory.stat", "anon 1\ninactive_file 2000\n");
+        put("memory.max", "max\n");
+        let total = |lxcfs| container(dir, mem, lxcfs).unwrap().memory;
+        // tanpa lxcfs, 16000 kB adalah RAM server fisik dan tidak boleh diaku batas container
+        assert_eq!(
+            total(false),
+            Usage {
+                used: 3000,
+                total: None
+            }
+        );
+        assert_eq!(total(true).total, Some(16_384_000));
+        put("memory.max", "1048576\n");
+        assert_eq!(total(false).total, Some(1_048_576));
+
+        let mounts = "90 80 0:50 /proc/meminfo /proc/meminfo rw - fuse.lxcfs lxcfs rw";
+        assert!(from_lxcfs(mounts, "/proc/meminfo") && !from_lxcfs(mounts, "/proc/uptime"));
+        let init = "1 (systemd) S 0 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 5000 0 0";
+        assert_eq!(init_age(80.0, init), Some(30.0));
+    }
 
     #[test]
     fn parses_proc_formats() {
