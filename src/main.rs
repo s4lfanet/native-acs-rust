@@ -76,6 +76,33 @@ async fn main() -> ExitCode {
             tracing::error!(error = %e, "gagal menyiapkan skema database (ACS_AUTO_SCHEMA=1)");
             return ExitCode::from(1);
         }
+        // `--reset-admin`: pulihkan akun admin bawaan lalu keluar (lupa kata sandi).
+        if args.iter().any(|a| a == "--reset-admin") {
+            return match salfanet_acs::auth::reset_default_admin(&pool, d).await {
+                Ok(()) => {
+                    println!(
+                        "akun '{}' disetel ke sandi bawaan; segera ganti dari web",
+                        salfanet_acs::auth::DEFAULT_USERNAME
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("salfanet-acs: reset admin gagal: {e:?}");
+                    ExitCode::from(1)
+                }
+            };
+        }
+        match salfanet_acs::auth::ensure_default_admin(&pool, d).await {
+            Ok(true) => tracing::warn!(
+                user = salfanet_acs::auth::DEFAULT_USERNAME,
+                "akun awal dibuat dengan kata sandi bawaan; segera ganti dari web"
+            ),
+            Ok(false) => {}
+            Err(e) => tracing::error!(error = ?e, "gagal membuat akun awal"),
+        }
+    } else if args.iter().any(|a| a == "--reset-admin") {
+        eprintln!("salfanet-acs: --reset-admin hanya untuk mode mandiri (ACS_AUTO_SCHEMA=1)");
+        return ExitCode::from(2);
     }
 
     let listener = match tokio::net::TcpListener::bind(cfg.internal_bind).await {

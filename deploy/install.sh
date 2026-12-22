@@ -163,7 +163,8 @@ say "Native ACS v$VERSION terpasang"
 echo "  Web admin     : http://<IP-SERVER>:${ADMIN_BIND##*:}/"
 echo "  URL ACS modem : http://<IP-SERVER>:$CWMP_PORT/"
 if [ "$NEW_CONF" = 1 ]; then
-  echo "  Token admin   : $ADMIN_TOKEN"
+  echo "  Login web     : admin / admin12345   (segera ganti di menu Akun saya)"
+  echo "  Token mesin   : $ADMIN_TOKEN   (hanya untuk integrasi API/NMS)"
   echo "  CWMP user/pass: acs / $CWMP_PASS    (isi di modem/OLT sebagai kredensial ACS)"
   echo "  (catat sekarang; tersimpan juga di $ENV_FILE, hanya bisa dibaca root/layanan)"
 fi

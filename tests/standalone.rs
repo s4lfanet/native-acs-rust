@@ -944,3 +944,72 @@ async fn schema_v1_database_is_migrated_to_accounts() {
     sqlx::query("SELECT id, username, password_hash, role, active, created_at, last_login_at FROM acs_users").fetch_all(&s.pool).await.unwrap();
     schema::ensure(&s.pool, Dialect::Sqlite).await.unwrap(); // idempoten
 }
+
+#[tokio::test]
+async fn default_admin_is_created_once_flagged_and_recoverable() {
+    use salfanet_acs::auth::{DEFAULT_PASSWORD, DEFAULT_USERNAME};
+    use salfanet_acs::persist::Dialect;
+    let (_d, s) = standalone(None).await;
+    let d = Dialect::from_url(&s.cfg.database_url);
+    assert!(
+        salfanet_acs::auth::ensure_default_admin(&s.pool, d)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !salfanet_acs::auth::ensure_default_admin(&s.pool, d)
+            .await
+            .unwrap()
+    );
+
+    let me = |token: String| {
+        let s = s.clone();
+        async move {
+            let (_, b) = call(
+                &s,
+                req("GET", "/api/v1/auth/me", Some(token.as_str()), None),
+            )
+            .await;
+            serde_json::from_str::<serde_json::Value>(&b).unwrap()
+        }
+    };
+    let (st, b) = login_as(&s, DEFAULT_USERNAME, DEFAULT_PASSWORD).await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    let token = b["token"].as_str().unwrap().to_string();
+    assert_eq!(me(token.clone()).await["default_password"], true);
+
+    let change = |token: String, new: String| {
+        let s = s.clone();
+        async move {
+            let body = serde_json::json!({"old_password": DEFAULT_PASSWORD, "new_password": new});
+            call(
+                &s,
+                req(
+                    "POST",
+                    "/api/v1/auth/password",
+                    Some(token.as_str()),
+                    Some(body),
+                ),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(
+        change(token.clone(), DEFAULT_PASSWORD.into()).await,
+        StatusCode::BAD_REQUEST
+    );
+    let fresh = ["sandi", "baru", "panjang"].join("-");
+    assert_eq!(change(token, fresh.clone()).await, StatusCode::OK);
+    let (_, b) = login_as(&s, DEFAULT_USERNAME, &fresh).await;
+    let token = b["token"].as_str().unwrap().to_string();
+    assert_eq!(me(token).await["default_password"], false);
+
+    salfanet_acs::auth::reset_default_admin(&s.pool, d)
+        .await
+        .unwrap();
+    assert_eq!(
+        login_as(&s, DEFAULT_USERNAME, DEFAULT_PASSWORD).await.0,
+        StatusCode::OK
+    );
+}
