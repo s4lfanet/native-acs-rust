@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.22.3
+- **Informasi sistem** menampilkan batas RAM dan swap container Proxmox (LXC) yang sebenarnya. Pada pemasangan lama, jalankan ulang perintah pasang satu kali; konfigurasi dan data tidak berubah. Tanpa itu tampilannya tetap seperti v0.22.2
+
 ## 0.22.2
 - **Perbaikan login web yang sering keluar sendiri**: sesi tetap ada setelah tab atau browser ditutup, dan tidak hilang saat server dimulai ulang, diperbarui, atau jaringan putus
 - Sesi berakhir setelah 7 hari tidak dipakai (sebelumnya selalu 12 jam sejak masuk). Tombol Keluar tetap mengakhirinya saat itu juga, di semua tab

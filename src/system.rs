@@ -75,8 +75,9 @@ impl Usage {
     }
 }
 
-/// `lxcfs` = `/proc/meminfo` sudah berisi batas container, bukan server fisik.
-fn container(dir: &str, meminfo: &str, lxcfs: bool) -> Option<Container> {
+/// `lxcfs` = `/proc/meminfo` sudah berisi batas container, bukan server fisik. `outside` = salinan
+/// `/proc/meminfo` dari luar pembatasan layanan (`ACS_MEMINFO`, dibuat systemd saat mulai).
+fn container(dir: &str, meminfo: &str, lxcfs: bool, outside: &str) -> Option<Container> {
     let number = |file: &str| read(&format!("{dir}/{file}"))?.trim().parse::<u64>().ok();
     let current = number("memory.current")?;
     let cache = read(&format!("{dir}/memory.stat"))
@@ -87,7 +88,9 @@ fn container(dir: &str, meminfo: &str, lxcfs: bool) -> Option<Container> {
         // Batas cgroup boleh lebih besar dari RAM fisik; yang berlaku yang terkecil.
         match number(file) {
             Some(max) => Some(seen.map_or(max, |s| max.min(s))),
-            None => seen.filter(|_| lxcfs),
+            None if lxcfs => seen,
+            // Sama dengan server fisik berarti salinannya pun tidak memuat batas container.
+            None => field(outside, key).filter(|&own| seen.is_none_or(|s| own < s)),
         }
     };
     let usage = |used: u64, file: &str, key: &str| {
@@ -225,7 +228,12 @@ async fn database(s: &Shared) -> Value {
 async fn info(State(s): State<Shared>) -> Json<Value> {
     let mem = read("/proc/meminfo").unwrap_or_default();
     let mounts = read("/proc/self/mountinfo").unwrap_or_default();
-    let own = container(CGROUP, &mem, from_lxcfs(&mounts, "/proc/meminfo"));
+    let outside = std::env::var("ACS_MEMINFO")
+        .ok()
+        .and_then(|p| read(&p))
+        .unwrap_or_default();
+    let lxcfs = from_lxcfs(&mounts, "/proc/meminfo");
+    let own = container(CGROUP, &mem, lxcfs, &outside);
     let cores = std::thread::available_parallelism().ok().map(|n| n.get());
     let (cpu, own_cpu) = tokio::join!(cpu_percent(), async {
         match &own {
@@ -296,12 +304,12 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().to_str().unwrap();
         let mem = "MemTotal: 16000 kB\nSwapTotal: 8000 kB\n";
-        assert_eq!(container(dir, mem, false), None);
+        assert_eq!(container(dir, mem, false, ""), None);
         let put = |f: &str, v: &str| std::fs::write(tmp.path().join(f), v).unwrap();
         put("memory.current", "5000\n");
         put("memory.stat", "anon 1\ninactive_file 2000\n");
         put("memory.max", "max\n");
-        let total = |lxcfs| container(dir, mem, lxcfs).unwrap().memory;
+        let total = |lxcfs| container(dir, mem, lxcfs, "").unwrap().memory;
         // tanpa lxcfs, 16000 kB adalah RAM server fisik dan tidak boleh diaku batas container
         assert_eq!(
             total(false),
@@ -312,6 +320,13 @@ mod tests {
             }
         );
         assert_eq!(total(true).total, Some(16_384_000));
+        let outside = |text: &str| container(dir, mem, false, text).unwrap();
+        let own = outside("MemTotal: 4000 kB\nSwapTotal: 0 kB\n");
+        assert_eq!(
+            (own.memory.total, own.memory.server, own.swap.total),
+            (Some(4_096_000), None, Some(0))
+        );
+        assert_eq!(outside(mem).memory.total, None);
         put("memory.max", "1048576\n");
         assert_eq!(total(false).total, Some(1_048_576));
 
