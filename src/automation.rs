@@ -1232,7 +1232,7 @@ impl Automation {
             let sql = format!(
                 "SELECT status, CASE WHEN COALESCE(finished_at, created_at) <= {due} THEN 1 ELSE 0 END AS old, \
                  CASE WHEN COALESCE(finished_at, created_at) <= {retry} THEN 1 ELSE 0 END AS retry \
-                 FROM acs_tasks WHERE device_key = $1 AND rpc = 'GetParameterValues' AND status <> 'cancelled' \
+                 FROM acs_tasks WHERE device_key = $1 AND idempotency_key LIKE 'auto%' AND status <> 'cancelled' \
                  ORDER BY id DESC LIMIT 1"
             );
             let last = self.rows(&sql, &[&t.key]).await?;

@@ -31,12 +31,16 @@ pub struct Field {
     pub xsd: &'static str,
     /// Alias lain yang ikut ditulis (mis. dua path kata sandi WiFi Huawei).
     pub also: Vec<String>,
+    /// Pilihan yang diizinkan; kosong = isian bebas.
+    pub options: &'static [&'static str],
 }
 
 #[derive(Debug, Serialize)]
 pub struct Section {
     pub section: &'static str,
     pub base: String,
+    /// Judul ramah untuk WiFi (mis. "WiFi 1 · 2,4 GHz").
+    pub title: Option<String>,
     pub fields: Vec<Field>,
 }
 
@@ -48,10 +52,14 @@ const WIFI: &[Leaf] = &[
     ("KeyPassphrase", "text", true),
     ("PreSharedKey.1.KeyPassphrase", "text", true),
     ("PreSharedKey.1.PreSharedKey", "text", true),
-    ("Channel", "number", true),
     ("SSIDAdvertisementEnabled", "bool", true),
+    ("BeaconType", "text", true),
+    ("IEEE11iEncryptionModes", "text", true),
+    ("WPAEncryptionModes", "text", true),
+    ("AutoChannelEnable", "bool", true),
+    ("Channel", "number", true),
+    ("TransmitPower", "number", true),
     ("Standard", "text", false),
-    ("BeaconType", "text", false),
     ("BSSID", "text", false),
     ("TotalAssociations", "number", false),
 ];
@@ -131,7 +139,15 @@ static TR181: LazyLock<Vec<Spec>> = LazyLock::new(|| {
     const SSID: &[Leaf] = &[("Enable", "bool", true), ("SSID", "text", true)];
     const AP: &[Leaf] = &[
         ("SSIDAdvertisementEnabled", "bool", true),
+        ("Security.ModeEnabled", "text", true),
         ("Security.KeyPassphrase", "text", true),
+    ];
+    const RADIO: &[Leaf] = &[
+        ("Enable", "bool", true),
+        ("AutoChannelEnable", "bool", true),
+        ("Channel", "number", true),
+        ("TransmitPower", "number", true),
+        ("OperatingFrequencyBand", "text", false),
     ];
     const PPP: &[Leaf] = &[
         ("Enable", "bool", true),
@@ -146,6 +162,7 @@ static TR181: LazyLock<Vec<Spec>> = LazyLock::new(|| {
     vec![
         ("wifi", rx(r"^(Device\.WiFi\.SSID\.\d+\.)"), SSID),
         ("wifi", rx(r"^(Device\.WiFi\.AccessPoint\.\d+\.)"), AP),
+        ("wifi", rx(r"^(Device\.WiFi\.Radio\.\d+\.)"), RADIO),
         ("wan", rx(r"^(Device\.PPP\.Interface\.\d+\.)"), PPP),
         ("lan", rx(r"^(Device\.DHCPv4\.Server\.Pool\.\d+\.)"), POOL),
         ("mgmt", rx(r"^(Device\.ManagementServer\.)"), MGMT),
@@ -205,6 +222,50 @@ fn field(name: &str, p: &Param, hint: &'static str, editable: bool) -> Field {
         editable: editable && p.writable != Some(false),
         xsd,
         also: Vec::new(),
+        options: options_of(name),
+    }
+}
+
+/// Nilai standar TR-069 untuk parameter berpilihan.
+fn options_of(name: &str) -> &'static [&'static str] {
+    match name.rsplit('.').next().unwrap_or("") {
+        "BeaconType" => &["None", "Basic", "WPA", "11i", "WPAand11i"],
+        "IEEE11iEncryptionModes" | "WPAEncryptionModes" => {
+            &["AESEncryption", "TKIPEncryption", "TKIPandAESEncryption"]
+        }
+        "ModeEnabled" => &[
+            "None",
+            "WPA2-Personal",
+            "WPA-WPA2-Personal",
+            "WPA3-Personal",
+            "WPA3-Personal-Transition",
+        ],
+        _ => &[],
+    }
+}
+
+/// Judul bagian WiFi; band hanya disebut bila modem benar-benar melaporkannya.
+fn wifi_title(base: &str, ps: &Params) -> String {
+    let get = |leaf: &str| ps.get(&format!("{base}{leaf}")).map(|p| p.value.as_str());
+    let number = base.trim_end_matches('.').rsplit('.').next().unwrap_or("");
+    let kind = if base.contains(".Radio.") {
+        "Radio"
+    } else if base.contains(".AccessPoint.") {
+        "Keamanan WiFi"
+    } else {
+        "WiFi"
+    };
+    let channel = get("Channel").and_then(|c| c.trim().parse::<u32>().ok());
+    let band = match (get("OperatingFrequencyBand"), channel) {
+        (Some(b), _) if b.starts_with('5') => Some("5 GHz"),
+        (Some(b), _) if b.starts_with("2.4") => Some("2,4 GHz"),
+        (_, Some(1..=14)) => Some("2,4 GHz"),
+        (_, Some(32..)) => Some("5 GHz"),
+        _ => None,
+    };
+    match band {
+        Some(b) => format!("{kind} {number} · {b}"),
+        None => format!("{kind} {number}"),
     }
 }
 
@@ -264,6 +325,7 @@ pub fn build(data_model: &str, ps: &Params) -> Vec<Section> {
                 out.push(Section {
                     section,
                     base: base.to_string(),
+                    title: (*section == "wifi").then(|| wifi_title(base, ps)),
                     fields,
                 });
             }
@@ -299,11 +361,70 @@ pub fn build(data_model: &str, ps: &Params) -> Vec<Section> {
             out.push(Section {
                 section: "admin",
                 base: base.to_string(),
+                title: None,
                 fields,
             });
         }
     }
     out
+}
+
+#[derive(Debug, Serialize)]
+pub struct WifiClient {
+    pub wifi: String,
+    pub ssid: String,
+    pub mac: String,
+    pub ip: String,
+    /// Kekuatan sinyal persis seperti dilaporkan modem.
+    pub signal: String,
+}
+
+/// Perangkat yang tersambung ke WiFi (baca saja), dari tabel AssociatedDevice.
+pub fn wifi_clients(ps: &Params) -> Vec<WifiClient> {
+    static CLIENT: LazyLock<Regex> = LazyLock::new(|| {
+        rx(
+            r"^((?:InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration|Device\.WiFi\.AccessPoint)\.(\d+)\.)(AssociatedDevice\.\d+)\.(.+)$",
+        )
+    });
+    // (objek WiFi, objek klien) → (nomor WiFi, daun huruf kecil → nilai)
+    type Rows<'a> = BTreeMap<(&'a str, &'a str), (&'a str, BTreeMap<String, &'a str>)>;
+    let mut rows: Rows = BTreeMap::new();
+    for (path, p) in ps {
+        if let Some(c) = CLIENT.captures(path)
+            && let (Some(base), Some(number), Some(dev), Some(leaf)) =
+                (c.get(1), c.get(2), c.get(3), c.get(4))
+        {
+            rows.entry((base.as_str(), dev.as_str()))
+                .or_insert_with(|| (number.as_str(), BTreeMap::new()))
+                .1
+                .insert(leaf.as_str().to_ascii_lowercase(), &p.value);
+        }
+    }
+    let mut keys: Vec<_> = rows.keys().copied().collect();
+    keys.sort_by(|a, b| (natural(a.0), natural(a.1)).cmp(&(natural(b.0), natural(b.1))));
+    keys.iter()
+        .filter_map(|key| {
+            let (number, r) = &rows[key];
+            let pick = |wanted: &[&str]| {
+                wanted
+                    .iter()
+                    .find_map(|w| r.iter().find(|(k, v)| k.ends_with(w) && !v.is_empty()))
+                    .map(|(_, v)| v.to_string())
+                    .unwrap_or_default()
+            };
+            let mac = pick(&["macaddress"]);
+            (!mac.is_empty()).then(|| WifiClient {
+                wifi: number.to_string(),
+                ssid: ps
+                    .get(&format!("{}SSID", key.0))
+                    .map(|p| p.value.clone())
+                    .unwrap_or_default(),
+                mac,
+                ip: pick(&["ipaddress"]),
+                signal: pick(&["rssi", "signalstrength"]),
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -360,6 +481,13 @@ pub fn hosts(ps: &Params) -> Vec<Host> {
 pub fn validate(f: &Field, raw: &str) -> Result<String, String> {
     let leaf = f.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let label = &f.label;
+    // Nilai vendor di luar standar tetap boleh bila memang itu yang sedang dipakai modem.
+    if !f.options.is_empty() && !f.options.contains(&raw) && raw != f.value {
+        return Err(format!(
+            "{label}: pilih salah satu dari {}",
+            f.options.join(", ")
+        ));
+    }
     match f.kind {
         "bool" => match raw.trim().to_ascii_lowercase().as_str() {
             "true" | "1" | "on" => Ok("true".into()),
@@ -375,6 +503,8 @@ pub fn validate(f: &Field, raw: &str) -> Result<String, String> {
                 "vlanid" | "vlanidmark" => Some((0, 4094)),
                 "channel" => Some((0, 196)),
                 "periodicinforminterval" => Some((30, 604_800)),
+                // -1 = otomatis (TR-181); selain itu persen.
+                "transmitpower" => Some((-1, 100)),
                 _ => None,
             };
             if let Some((lo, hi)) = range
@@ -393,9 +523,15 @@ pub fn validate(f: &Field, raw: &str) -> Result<String, String> {
             }
             let range = match leaf.as_str() {
                 "ssid" => Some((1, 32)),
-                "keypassphrase" | "presharedkey" => Some((8, 64)),
                 _ => None,
             };
+            // WPA: 8–63 karakter, atau kunci mentah 64 digit heksadesimal.
+            if matches!(leaf.as_str(), "keypassphrase" | "presharedkey")
+                && !((8..=63).contains(&raw.len())
+                    || (raw.len() == 64 && raw.bytes().all(|b| b.is_ascii_hexdigit())))
+            {
+                return Err(format!("{label}: 8–63 karakter"));
+            }
             if let Some((lo, hi)) = range
                 && !(lo..=hi).contains(&raw.len())
             {
@@ -436,6 +572,41 @@ mod tests {
         assert_eq!(wifi[1].also, [format!("{base}KeyPassphrase")]);
         assert!(validate(&wifi[1], "pendek").is_err());
         assert!(validate(&wifi[0], "Nama Baru").is_ok());
+    }
+
+    #[test]
+    fn wifi_security_channel_power_and_clients() {
+        let base = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.";
+        let ps: Params = [
+            (format!("{base}SSID"), p("Budi-5G", false)),
+            (format!("{base}BeaconType"), p("11i", false)),
+            (format!("{base}Channel"), p("36", false)),
+            (format!("{base}TransmitPower"), p("100", false)),
+            (format!("{base}KeyPassphrase"), p("", true)),
+            (
+                format!("{base}AssociatedDevice.1.AssociatedDeviceMACAddress"),
+                p("AA:BB:CC:00:11:22", false),
+            ),
+            (
+                format!("{base}AssociatedDevice.1.X_FH_RSSI"),
+                p("-55", false),
+            ),
+        ]
+        .into();
+        let s = build("tr098", &ps);
+        assert_eq!(s[0].title.as_deref(), Some("WiFi 5 · 5 GHz"));
+        let f = |n: &str| s[0].fields.iter().find(|f| f.label == n).unwrap();
+        assert!(f("BeaconType").editable);
+        assert!(validate(f("BeaconType"), "WPAand11i").is_ok());
+        assert!(validate(f("BeaconType"), "apa-saja").is_err());
+        assert!(validate(f("TransmitPower"), "101").is_err());
+        assert!(validate(f("KeyPassphrase"), &"a".repeat(64)).is_ok());
+        assert!(validate(f("KeyPassphrase"), &"z".repeat(64)).is_err());
+        let c = wifi_clients(&ps);
+        assert_eq!(
+            (c[0].ssid.as_str(), c[0].signal.as_str()),
+            ("Budi-5G", "-55")
+        );
     }
 
     #[test]

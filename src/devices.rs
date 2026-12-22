@@ -95,6 +95,7 @@ pub async fn list(
     online: Option<bool>,
     presence: Option<&str>,
     tag: Option<&str>,
+    sort: Option<&str>,
     limit: i64,
     offset: i64,
 ) -> Result<Value, String> {
@@ -110,7 +111,10 @@ pub async fn list(
         where_.push(
             "(LOWER(serial_number) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(mac_address,'')) LIKE $1 ESCAPE '\\' \
              OR LOWER(COALESCE(model_name,'')) LIKE $1 ESCAPE '\\' OR LOWER(device_key) LIKE $1 ESCAPE '\\' \
-             OR LOWER(COALESCE(last_ip,'')) LIKE $1 ESCAPE '\\')"
+             OR LOWER(COALESCE(last_ip,'')) LIKE $1 ESCAPE '\\' \
+             OR EXISTS (SELECT 1 FROM acs_device_state st WHERE st.device_id = acs_devices.id \
+                AND st.domain IN ('wan.pppoe_username','wan.ip','wifi.ssid_24','wifi.ssid_5') \
+                AND LOWER(COALESCE(st.value,'')) LIKE $1 ESCAPE '\\'))"
                 .into(),
         );
     }
@@ -130,8 +134,19 @@ pub async fn list(
     }
     let w = where_.join(" AND ");
     let (lim_p, off_p) = if like.is_some() { (2, 3) } else { (1, 2) };
+    // `sort` hanya memilih dari daftar tetap ini.
+    let order = match sort {
+        Some("inform") => "(last_inform_at IS NULL), last_inform_at DESC, id".to_string(),
+        // Redaman terburuk dulu; modem tanpa data redaman di akhir.
+        Some("rx") => {
+            let rx = "(SELECT CAST(st.value AS DOUBLE PRECISION) FROM acs_device_state st \
+                      WHERE st.device_id = acs_devices.id AND st.domain = 'optical.rx_power' AND st.valid AND st.value <> '')";
+            format!("({rx} IS NULL), {rx}, id")
+        }
+        _ => "id".to_string(),
+    };
     let list_sql = d.sql(&format!(
-        "SELECT {} FROM acs_devices WHERE {w} ORDER BY id LIMIT ${lim_p} OFFSET ${off_p}",
+        "SELECT {} FROM acs_devices WHERE {w} ORDER BY {order} LIMIT ${lim_p} OFFSET ${off_p}",
         cols(d)
     ));
     let count_sql = d.sql(&format!("SELECT COUNT(*) AS n FROM acs_devices WHERE {w}"));
@@ -152,10 +167,63 @@ pub async fn list(
         .await
         .map(|r| i(&r, "n"))
         .map_err(|e| e.to_string())?;
-    Ok(json!({
-        "total": total, "limit": limit, "offset": offset,
-        "devices": rows.iter().map(|r| dev_json(d, r)).collect::<Vec<_>>(),
-    }))
+    let mut devices: Vec<Value> = rows.iter().map(|r| dev_json(d, r)).collect();
+    let ids: Vec<i64> = rows.iter().map(|r| i(r, "id")).collect();
+    enrich(pool, &ids, &mut devices).await?;
+    Ok(json!({ "total": total, "limit": limit, "offset": offset, "devices": devices }))
+}
+
+/// Lengkapi baris daftar: `summary` (nilai ternormalisasi yang valid), `tags`, `pending_tasks`.
+async fn enrich(pool: &AnyPool, ids: &[i64], devices: &mut [Value]) -> Result<(), String> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    // Angka dari DB sendiri, aman ditanam ke SQL.
+    let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let query = |sql: String| async move {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .fetch_all(pool)
+            .await
+            .map_err(|e| e.to_string())
+    };
+    let state = query(format!(
+        "SELECT device_id, domain, value FROM acs_device_state WHERE valid AND device_id IN ({list})"
+    ))
+    .await?;
+    // Tabel tag hanya ada di mode mandiri.
+    let tags = query(format!(
+        "SELECT device_id, tag FROM acs_device_tags WHERE device_id IN ({list}) ORDER BY tag"
+    ))
+    .await
+    .unwrap_or_default();
+    let pending = query(format!(
+        "SELECT v.id AS device_id, COUNT(*) AS n FROM acs_tasks t JOIN acs_devices v ON v.device_key = t.device_key \
+         WHERE t.status IN ('queued','running') AND v.id IN ({list}) GROUP BY v.id"
+    ))
+    .await?;
+    for (id, dev) in ids.iter().zip(devices.iter_mut()) {
+        let summary: serde_json::Map<String, Value> = state
+            .iter()
+            .filter(|r| i(r, "device_id") == *id)
+            .filter_map(|r| {
+                let value = s(r, "value").filter(|v| !v.is_empty())?;
+                Some((s(r, "domain")?, Value::String(value)))
+            })
+            .collect();
+        dev["summary"] = Value::Object(summary);
+        dev["tags"] = tags
+            .iter()
+            .filter(|r| i(r, "device_id") == *id)
+            .map(|r| json!(s(r, "tag")))
+            .collect();
+        dev["pending_tasks"] = json!(
+            pending
+                .iter()
+                .find(|r| i(r, "device_id") == *id)
+                .map_or(0, |r| i(r, "n"))
+        );
+    }
+    Ok(())
 }
 
 /// Detail satu perangkat + parameter (tanpa yang rahasia). `prefix` membatasi path parameter.

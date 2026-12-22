@@ -1,12 +1,7 @@
 import { Card } from '../ui';
 import type { StateItem } from '../types';
+import { rxTone, uptime } from '../reading';
 
-/** Ambang redaman terima ONU GPON: di bawah −27 dBm di luar batas, −27 s.d. −25 mepet. */
-const rxTone = (v: number) => (v < -27 ? 'bad' : v < -25 ? 'warn' : 'ok');
-const uptime = (v: string) => {
-  const s = Number(v);
-  return s >= 86400 ? `${Math.floor(s / 86400)} hari ${Math.floor((s % 86400) / 3600)} jam` : `${Math.floor(s / 3600)} jam ${Math.floor((s % 3600) / 60)} menit`;
-};
 const ITEMS: [string, string, ((v: string) => string)?][] = [
   ['optical.rx_power', 'Redaman terima (RX)', (v) => v + ' dBm'], ['optical.tx_power', 'Daya pancar (TX)', (v) => v + ' dBm'],
   ['optical.temperature', 'Suhu optik', (v) => v + ' °C'], ['wan.pppoe_username', 'Akun PPPoE'], ['wan.ip', 'IP WAN'], ['wan.status', 'Status WAN'],

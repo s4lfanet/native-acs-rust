@@ -340,6 +340,7 @@ async fn config_get(State(s): State<Shared>, Path(key): Path<String>) -> Respons
     Json(json!({
         "sections": devconfig::build(&d.data_model, &d.params),
         "hosts": devconfig::hosts(&d.params),
+        "wifi_clients": devconfig::wifi_clients(&d.params),
         "tags": d.tags,
     }))
     .into_response()

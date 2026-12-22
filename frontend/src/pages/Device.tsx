@@ -18,6 +18,18 @@ import PortForward from '../device/PortForward';
 import { TaskTable } from './Tasks';
 
 const TYPES = ['string', 'unsignedInt', 'int', 'boolean'];
+
+/* Info jaringan yang dibaca langsung dari parameter; baris tanpa data tidak ditampilkan. */
+const NETWORK: [string, RegExp][] = [
+  ['MAC WAN', /WAN(?:PPP|IP)Connection\.\d+\.MACAddress$/],
+  ['VLAN', /WANDevice\..*(?:\.|_)VLANID(?:Mark)?$/i],
+  ['Interval Inform (detik)', /ManagementServer\.PeriodicInformInterval$/],
+  ['URL Connection Request', /ManagementServer\.ConnectionRequestURL$/],
+];
+const network = (params: Param[]) => NETWORK.flatMap(([label, re]) => {
+  const values = [...new Set(params.filter((p) => re.test(p.path) && p.value && !['0', '-1', '00:00:00:00:00:00'].includes(p.value)).map((p) => p.value!))];
+  return values.length ? [[label, values.join(', ')] as [string, string]] : [];
+});
 type Note = { text: string; tone: 'ok' | 'warn' | 'bad' } | null;
 
 export default function Device() {
@@ -92,7 +104,7 @@ export default function Device() {
     ...(canOperate ? [['pemeliharaan', 'Pemeliharaan'] as [string, string]] : [])];
   const tab = tabs.find(([k]) => k === search.get('tab'))?.[0] ?? 'ringkasan';
   const panel = (name: string, children: ReactNode) => <div className="tabpanel" role="tabpanel" aria-labelledby={'dev-' + name} hidden={tab !== name}>{children}</div>;
-  const facts = [['Produsen', d.manufacturer], ['Model', d.model_name], ['Product class', d.product_class], ['Firmware', d.software_version],
+  const facts = [['Produsen', d.manufacturer], ['Model', d.model_name], ['Product class', d.product_class], ['OUI', d.oui], ['Firmware', d.software_version], ['Hardware', d.hardware_version], ...network(d.parameters),
     ['Data model', d.data_model], ['Boot terakhir', exact(d.last_boot_at)], ['Pertama terlihat', exact(d.first_seen_at)], ['Jumlah Inform', d.inform_count]] as const;
 
   return (

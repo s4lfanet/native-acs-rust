@@ -65,13 +65,16 @@
   .table.devices tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s3);align-items:center}
   .table.devices td{width:auto;justify-content:flex-start;text-align:left}
   .table.devices td::before{content:none}
-  .table.devices .c-model{grid-area:1/1;font-weight:600;font-size:14px}
+  .table.devices td{flex-wrap:wrap;column-gap:var(--s2)}
+  .table.devices .c-serial{grid-area:1/1;display:block}
   .table.devices .c-status{grid-area:1/2;justify-content:flex-end}
-  .table.devices .c-serial{grid-area:2/1/3/3}
-  .table.devices .c-ip{grid-area:3/1}
-  .table.devices .c-seen{grid-area:4/1;color:var(--muted)}
+  .table.devices .c-ip{grid-area:2/1/3/3}
+  .table.devices .c-rx{grid-area:3/1/4/3}
+  .table.devices .c-wifi{grid-area:4/1/5/3}
+  .table.devices .c-up{display:none}
+  .table.devices .c-seen{grid-area:5/1;color:var(--muted)}
   .table.devices .c-seen::before{content:"Inform";}
-  .table.devices .c-menu{grid-area:3/2/5/3;justify-content:flex-end;align-self:end}
+  .table.devices .c-menu{grid-area:5/2;justify-content:flex-end;align-self:end}
 
   .param,.param.two{grid-template-columns:minmax(0,1fr) 44px}
   .param>:first-child{grid-column:1/-1}

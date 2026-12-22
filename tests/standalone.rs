@@ -1073,3 +1073,59 @@ async fn cwmp_account_is_changed_from_web_and_stored_encrypted() {
     let stored = auto.setting("cwmp_password").await.unwrap().unwrap();
     assert!(!stored.contains("sandi-baru"));
 }
+
+#[tokio::test]
+async fn device_list_carries_readings_and_sorts_by_worst_signal() {
+    let (_d, s) = standalone(None).await;
+    seed(&s).await;
+    for (id, domain, value) in [
+        (1, "optical.rx_power", "-18.5"),
+        (2, "optical.rx_power", "-28.1"),
+        (1, "wan.pppoe_username", "budi@isp"),
+    ] {
+        sqlx::query("INSERT INTO acs_device_state (device_id, domain, raw_path, raw_value, value, unit, encoding, valid, profile_key, profile_version, updated_at) VALUES (?1, ?2, 'x', ?3, ?3, '', 'string', 1, 'generic-tr098', 1, strftime('%Y-%m-%d %H:%M:%S','now'))")
+            .bind(id as i64).bind(domain).bind(value)
+            .execute(&s.pool).await.unwrap();
+    }
+    let list = |q: &'static str| {
+        let s = s.clone();
+        async move {
+            let (st, body) = call(&s, get(q, true)).await;
+            assert_eq!(st, StatusCode::OK, "{body}");
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()
+        }
+    };
+    let v = list("/api/v1/devices?sort=rx").await;
+    assert_eq!(v["devices"][0]["serial_number"], "OLD1");
+    assert_eq!(v["devices"][1]["summary"]["wan.pppoe_username"], "budi@isp");
+    assert_eq!(v["devices"][1]["pending_tasks"], 0);
+    assert_eq!(list("/api/v1/devices?q=budi").await["total"], 1);
+    assert_eq!(
+        list("/api/v1/devices?sort=inform").await["devices"][0]["serial_number"],
+        "ZTEG0001"
+    );
+}
+
+#[tokio::test]
+async fn credential_probe_does_not_postpone_full_refresh() {
+    use salfanet_acs::tasks::TaskQueue;
+
+    let (_d, s) = standalone(None).await;
+    seed(&s).await;
+    let mut s = Arc::into_inner(s).unwrap();
+    s.tasks = Some(Arc::new(TaskQueue::new(
+        s.pool.clone(),
+        Dialect::Sqlite,
+        None,
+    )));
+    sqlx::query("UPDATE acs_devices SET data_model = 'tr098' WHERE id = 1")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    // Pembacaan kredensial CR yang baru saja selesai (tanpa kunci idempotensi).
+    sqlx::query("INSERT INTO acs_tasks (device_key, rpc, payload, payload_encrypted, status, priority, attempts, max_attempts, created_at, finished_at, created_by) VALUES ('AABBCC-F670L-ZTEG0001', 'GetParameterValues', '{}', 0, 'completed', 50, 1, 1, strftime('%Y-%m-%d %H:%M:%S','now'), strftime('%Y-%m-%d %H:%M:%S','now'), 'acs-auto')")
+        .execute(&s.pool).await.unwrap();
+    let auto = salfanet_acs::automation_api::context(&s).unwrap();
+    assert_eq!(auto.run_autorefresh().await.unwrap(), 1);
+    assert_eq!(auto.run_autorefresh().await.unwrap(), 0); // sudah antre
+}

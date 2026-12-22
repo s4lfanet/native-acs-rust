@@ -1,3 +1,4 @@
+import { rxTone, uptime } from './reading';
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
@@ -51,17 +52,36 @@ export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onO
   if (!devices.length) return <Empty>{empty}</Empty>;
   return (
     <table className="table devices sticky">
-      <thead><tr><th>Serial</th><th>Model</th><th>Alamat IP</th><th>Inform terakhir</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead>
+      <thead><tr><th>Perangkat</th><th>PPPoE / IP</th><th>Redaman</th><th>WiFi</th><th>Menyala</th><th>Inform terakhir</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead>
       <tbody>
         {devices.map((d) => {
           const to = '/perangkat/' + encodeURIComponent(d.device_key);
+          const s = d.summary ?? {};
+          const rx = s['optical.rx_power'], temp = s['optical.temperature'];
+          const ssid = [s['wifi.ssid_24'], s['wifi.ssid_5']].filter(Boolean).join(' / ');
+          const clients = [s['wifi.clients_24'], s['wifi.clients_5']].filter((v) => v !== undefined);
           return (
             <tr key={d.id} className="clickable" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,.menu-list')) onOpen(d.device_key); }}>
-              <td className="c-serial"><Link className="link mono" to={to} onClick={(e) => { e.preventDefault(); onOpen(d.device_key); }}>{d.serial_number}</Link></td>
-              <td className="c-model">{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || '-'}</td>
-              <td className="c-ip mono">{d.last_ip || '-'}</td>
+              <td className="c-serial">
+                <Link className="link mono" to={to} onClick={(e) => { e.preventDefault(); onOpen(d.device_key); }}>{d.serial_number}</Link>
+                <small>{[d.manufacturer, d.model_name || d.product_class].filter(Boolean).join(' ') || '-'}{d.software_version ? ' · ' + d.software_version : ''}</small>
+                {!!d.tags?.length && <small>{d.tags.join(', ')}</small>}
+              </td>
+              <td className="c-ip">
+                <span>{s['wan.pppoe_username'] || '-'}</span>
+                <small className="mono">{s['wan.ip'] || d.last_ip || '-'}</small>
+              </td>
+              <td className="c-rx">
+                <span className={rx === undefined ? '' : 'tone-' + rxTone(Number(rx))}>{rx === undefined ? '-' : rx + ' dBm'}</span>
+                {temp !== undefined && <small>{temp} °C</small>}
+              </td>
+              <td className="c-wifi">
+                <span>{ssid || '-'}</span>
+                {clients.length > 0 && <small>{clients.reduce((n, v) => n + Number(v), 0)} klien</small>}
+              </td>
+              <td className="c-up">{s['device.uptime'] ? uptime(s['device.uptime']) : '-'}</td>
               <td className="c-seen"><Time value={d.last_inform_at} /></td>
-              <td className="c-status"><PresenceBadge value={d.presence} /></td>
+              <td className="c-status"><PresenceBadge value={d.presence} />{!!d.pending_tasks && <small>{d.pending_tasks} tugas antre</small>}</td>
               <td className="c-menu end">
                 <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
                   <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+- **Perbaikan:** pengambilan parameter otomatis tidak lagi tertunda terus oleh pembacaan kredensial Connection Request (modem baru tampak kosong)
+- **Pengaturan WiFi lengkap:** jenis keamanan dan enkripsi, kanal otomatis, daya pancar, judul per band, dan daftar perangkat WiFi beserta sinyal. Peringatan sebelum membuat WiFi terbuka
+- **Daftar perangkat:** PPPoE/IP, redaman, suhu, WiFi, lama menyala, tag, tugas antre; cari lewat PPPoE/SSID; urutkan redaman terburuk
+- **Detail perangkat:** OUI, hardware, MAC WAN, VLAN, interval Inform, URL Connection Request
+
 ## 0.16.1
 - **Akun modem (CWMP) bisa diatur dari web** di Pengaturan (admin). Langsung berlaku tanpa restart, blokir IP dilepas, kata sandi disimpan terenkripsi dan mengalahkan `ACS_CWMP_USERNAME/PASSWORD`
 

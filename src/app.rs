@@ -205,6 +205,7 @@ struct DevQuery {
     online: Option<bool>,
     presence: Option<String>,
     tag: Option<String>,
+    sort: Option<String>,
     page: Option<i64>,
     per_page: Option<i64>,
 }
@@ -219,6 +220,7 @@ async fn list_devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Res
         q.online,
         q.presence.as_deref(),
         q.tag.as_deref().filter(|_| s.cfg.auto_schema),
+        q.sort.as_deref(),
         per,
         (page - 1) * per,
     )
