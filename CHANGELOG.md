@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.4
+- **Database lebih kecil pada jaringan dengan ratusan modem**: laporan berkala modem disimpan 7 hari (sebelumnya 30), dan pembacaan otomatis yang berhasil 14 hari (sebelumnya 90)
+- Kejadian lain seperti boot tetap 30 hari. Tugas buatan pengguna dan tugas yang gagal tetap 90 hari
+- Cadangan sebelum pembaruan disimpan 3 terakhir (sebelumnya 5)
+
 ## 0.22.3
 - **Informasi sistem** menampilkan batas RAM dan swap container Proxmox (LXC) yang sebenarnya. Pada pemasangan lama, jalankan ulang perintah pasang satu kali; konfigurasi dan data tidak berubah. Tanpa itu tampilannya tetap seperti v0.22.2
 

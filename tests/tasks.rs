@@ -501,6 +501,32 @@ async fn suite(env: Env) {
     .await;
     let (_, pruned) = q.maintain().await.unwrap();
     assert_eq!(pruned, 1);
+
+    // Baca otomatis yang berhasil disimpan 14 hari; yang gagal dan tugas teknisi tetap 90 hari.
+    for (by, status, days, kept) in [
+        ("acs-auto", "completed", 15, 0),
+        ("acs-auto", "completed", 13, 1),
+        ("acs-auto", "failed", 15, 1),
+        ("teknisi", "completed", 15, 1),
+    ] {
+        let mut t = task(AcsRequest::GetRpcMethods);
+        t.created_by = Some(by.into());
+        let id = q.create(t).await.unwrap().0["id"].as_i64().unwrap();
+        let at = match env.dialect {
+            Dialect::Sqlite => format!("strftime('%Y-%m-%d %H:%M:%S', 'now', '-{days} days')"),
+            Dialect::Postgres => format!("(NOW() AT TIME ZONE 'UTC') - INTERVAL '{days} days'"),
+        };
+        let sql =
+            format!("UPDATE acs_tasks SET status = '{status}', finished_at = {at} WHERE id = {id}");
+        exec(&env.pool, &sql).await;
+        q.maintain().await.unwrap();
+        let count = format!("SELECT COUNT(*) FROM acs_tasks WHERE id = {id}");
+        assert_eq!(
+            int(&raw(&env.pool, &count).await, 0),
+            kept,
+            "{by} {status} {days}"
+        );
+    }
     assert!(q.get(spv_id).await.unwrap().is_none());
 
     // Daftar & filter.
