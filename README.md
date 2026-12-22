@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deplo
 
 Opsi: `--version X.Y.Z`, `--cwmp-port 7547`, `--admin-bind 0.0.0.0:7549`. Installer membuat user `native-acs`, database SQLite sendiri di `/var/lib/native-acs/acs.db` (skema dibuat otomatis), konfigurasi di `/etc/native-acs/native-acs.env` (token admin dan kredensial CWMP dibuat acak dan ditampilkan sekali), dan layanan `native-acs`. Aman dijalankan ulang: konfigurasi dan data tidak ditimpa.
 
-- **Web admin:** `http://IP-SERVER:7549/` — masuk dengan token admin. Ada Beranda, Perangkat (cari, filter Aktif/Stale/Offline, detail, parameter), Tugas, Gangguan, dan Pembaruan.
+- **Web admin:** `http://IP-SERVER:7549/` — masuk dengan `admin` / `admin12345`, lalu ganti sandinya. Ada Beranda, Perangkat (cari, filter Aktif/Stale/Offline, detail, parameter), Tugas, Gangguan, dan Pembaruan.
 - **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan password dari installer.
 - **Perbarui:** dari web (menu *Pembaruan* → *Perbarui sekarang*) atau `sudo -u native-acs /opt/native-acs/bin/native-acs-update --apply`. Rilis diunduh dari GitHub Releases repo ini, SHA-256 diverifikasi, biner diganti atomik, lalu layanan restart sendiri. Sebelum mengganti biner, updater menguji biner baru dan mencadangkan database SQLite ke `/var/lib/native-acs/backups` (5 terbaru; PostgreSQL: gunakan `pg_dump`). Kembali ke versi sebelumnya: `native-acs-update --rollback` lalu `systemctl restart native-acs`.
 - **Copot:** `sudo /opt/native-acs/bin/native-acs-uninstall` (config dan data disimpan) atau tambahkan `--purge` untuk menghapus semuanya.
@@ -117,7 +117,15 @@ cargo audit
 ```
 
 ## Akun & peran (web admin)
-Masuk pertama kali dengan **token admin** (`ACS_INTERNAL_TOKEN` di `/etc/native-acs/native-acs.env`), lalu buat akun di tab **Pengguna**.
+Masuk pertama kali dengan nama pengguna `admin` dan kata sandi `admin12345`, lalu ganti di menu **Akun saya** (peringatan tampil sampai diganti). Akun bawaan hanya dibuat bila belum ada akun sama sekali. Karena sandinya umum, batasi port admin sejak awal.
+
+Lupa sandi: jalankan di server (ganti `PREFIX` bila pemasangan Anda lain), lalu masuk lagi dengan sandi bawaan:
+
+```
+sudo -u native-acs sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --reset-admin'
+```
+
+`ACS_INTERNAL_TOKEN` tetap ada hanya untuk integrasi mesin (API/NMS), bukan untuk login web.
 
 | Peran | Boleh |
 | --- | --- |

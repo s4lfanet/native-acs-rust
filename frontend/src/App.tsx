@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AlertTriangle, LayoutDashboard, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, RefreshCwOff, Router, SlidersHorizontal, Wrench, Zap, Sun, UserCog, Users as UsersIcon, Download, HardDriveUpload, Layers } from 'lucide-react';
 import { AUTO_KEY, EXPIRED, api, getToken, setToken, storage } from './api';
 import { AskProvider, MeContext } from './ui';
@@ -114,6 +114,7 @@ function Shell({ me, leave }: { me: Me; leave: (m?: string) => void }) {
           <button type="button" className="btn icon" title="Ganti tema" aria-label="Ganti tema" onClick={toggleTheme}><Sun size={16} className="when-dark" /><Moon size={16} className="when-light" /></button>
         </div>
         <main>
+          {me.default_password && <p className="notice" role="alert">Anda masih memakai kata sandi bawaan. <Link to="/akun">Ganti sekarang</Link></p>}
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/perangkat" element={<Devices />} />

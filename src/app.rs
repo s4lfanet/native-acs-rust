@@ -669,8 +669,12 @@ async fn auth_login(State(s): State<Shared>, req: Request) -> Response {
     }
 }
 
-async fn auth_me(Extension(p): Extension<Principal>) -> Response {
-    Json(json!({ "username": p.username, "role": p.role.as_str(), "machine_token": p.user_id.is_none() })).into_response()
+async fn auth_me(State(s): State<Shared>, Extension(p): Extension<Principal>) -> Response {
+    let default_password = match p.user_id {
+        Some(id) => crate::auth::uses_default_password(&s.pool, dialect(&s), id).await,
+        None => false,
+    };
+    Json(json!({ "username": p.username, "role": p.role.as_str(), "machine_token": p.user_id.is_none(), "default_password": default_password })).into_response()
 }
 
 async fn auth_logout(State(s): State<Shared>, Extension(t): Extension<BearerToken>) -> Response {

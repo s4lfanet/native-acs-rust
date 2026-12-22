@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+- **Login web cukup nama pengguna dan kata sandi.** Pilihan "Masuk dengan token admin" dihapus; token hanya untuk integrasi mesin
+- **Akun awal** `admin` / `admin12345` dibuat otomatis bila belum ada akun (termasuk setelah pembaruan pada server yang selama ini memakai token). Segera ganti sandinya
+- Peringatan di web selama masih memakai sandi bawaan; `--reset-admin` untuk lupa sandi
+
 ## 0.13.0
 - **Parameter virtual genieacs-multitab** di NBI: redaman, getponmode/PonMode, WanIP, WanMac, WanType, PonMac, pppMac, IPTR069, WlanSSID, ssidActive, activedevices, uptime terformat, serial, username admin modem, dan lainnya. Daftar yang pernah Anda ubah hanya ditambah, tidak ditimpa
 - Sumber baru: `sum:`, `duration:`, dan `calc:`; alamat `0.0.0.0` dan MAC nol dianggap kosong

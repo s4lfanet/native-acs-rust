@@ -176,3 +176,4 @@ textarea{width:100%;padding:8px 12px;background:var(--card);border:1px solid var
 .formrow.reset{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
 .preview .mono{white-space:pre-line;overflow-wrap:anywhere}
 input[type=file]{max-width:100%}
+.notice{margin:0 0 16px;padding:12px 16px;border:1px solid var(--late);border-radius:8px;color:var(--late)}.notice a{color:inherit;font-weight:600;text-decoration:underline}

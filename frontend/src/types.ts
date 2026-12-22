@@ -1,4 +1,4 @@
-export type Me = { username: string; role: 'admin' | 'operator' | 'viewer'; machine_token?: boolean };
+export type Me = { username: string; role: 'admin' | 'operator' | 'viewer'; machine_token?: boolean; default_password?: boolean };
 export type Presence = 'active' | 'stale' | 'offline';
 export type Device = {
   id: number; device_key: string; serial_number: string; product_class: string | null; manufacturer: string | null; model_name: string | null;

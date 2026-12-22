@@ -26,6 +26,8 @@ export default function Login({ notice, onDone }: { notice: string; onDone: () =
       await onDone();
     } catch (err) {
       setToken('');
+      // Mode terpadu (dipasang bersama NMS) tidak punya akun web; di sana tetap memakai token.
+      if (!useToken && (err as Error).message.includes('mode mandiri')) { setUseToken(true); setSecret(''); }
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -52,7 +54,7 @@ export default function Login({ notice, onDone }: { notice: string; onDone: () =
       <section className="pane">
         <form onSubmit={submit}>
           <h2>{useToken ? 'Masuk dengan token' : 'Masuk'}</h2>
-          <p className="muted">{useToken ? 'Token ada di file konfigurasi server.' : 'Gunakan akun yang dibuat admin.'}</p>
+          <p className="muted">{useToken ? 'Token ada di file konfigurasi server.' : 'Masukkan nama pengguna dan kata sandi.'}</p>
           {!useToken && <Field label="Nama pengguna"><input required autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} /></Field>}
           <Field label={useToken ? 'Token admin' : 'Kata sandi'}>
             <span className="reveal">
@@ -62,7 +64,6 @@ export default function Login({ notice, onDone }: { notice: string; onDone: () =
           </Field>
           {(error || notice) && <p className="msg bad" role="alert">{error || notice}</p>}
           <button type="submit" className="btn primary wide" disabled={busy}>{busy ? 'Memeriksa…' : 'Masuk'}</button>
-          <button type="button" className="link" onClick={() => { setUseToken(!useToken); setSecret(''); setError(''); }}>{useToken ? 'Masuk dengan akun' : 'Masuk dengan token admin'}</button>
         </form>
       </section>
     </div>

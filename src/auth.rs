@@ -199,6 +199,73 @@ fn clear_failures(ip: &str, user: &str) {
 
 // ---------------------------------------------------------------- akun & sesi
 
+/// Akun awal pada instalasi tanpa akun apa pun. Web menampilkan peringatan sampai sandinya diganti.
+pub const DEFAULT_USERNAME: &str = "admin";
+pub const DEFAULT_PASSWORD: &str = "admin12345";
+
+/// Buat akun bawaan bila belum ada akun sama sekali. `true` = baru dibuat.
+pub async fn ensure_default_admin(pool: &AnyPool, d: Dialect) -> Result<bool, AuthError> {
+    let any = sqlx::query("SELECT id FROM acs_users LIMIT 1")
+        .fetch_optional(pool)
+        .await?;
+    if any.is_some() {
+        return Ok(false);
+    }
+    create_user(pool, d, DEFAULT_USERNAME, DEFAULT_PASSWORD, Role::Admin).await?;
+    Ok(true)
+}
+
+/// Pemulihan lupa sandi (dijalankan di server): akun `admin` aktif lagi dengan sandi bawaan.
+pub async fn reset_default_admin(pool: &AnyPool, d: Dialect) -> Result<(), AuthError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(
+        d.sql("SELECT id FROM acs_users WHERE username = $1"),
+    ))
+    .bind(DEFAULT_USERNAME.to_string())
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        Some(r) => {
+            let patch = UserPatch {
+                role: Some(Role::Admin),
+                active: Some(true),
+                password: Some(DEFAULT_PASSWORD.into()),
+            };
+            update_user(pool, d, gi(&r, "id"), patch).await
+        }
+        None => create_user(pool, d, DEFAULT_USERNAME, DEFAULT_PASSWORD, Role::Admin)
+            .await
+            .map(|_| ()),
+    }
+}
+
+async fn password_matches(
+    pool: &AnyPool,
+    d: Dialect,
+    user_id: i64,
+    password: &str,
+) -> Result<bool, AuthError> {
+    let r = sqlx::query(sqlx::AssertSqlSafe(
+        d.sql("SELECT password_hash FROM acs_users WHERE id = $1"),
+    ))
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(AuthError::NotFound)?;
+    let (hash, pw) = (
+        gs(&r, "password_hash").unwrap_or_default(),
+        password.to_string(),
+    );
+    tokio::task::spawn_blocking(move || verify_password(&hash, &pw))
+        .await
+        .map_err(|e| AuthError::Db(e.to_string()))
+}
+
+pub async fn uses_default_password(pool: &AnyPool, d: Dialect, user_id: i64) -> bool {
+    password_matches(pool, d, user_id, DEFAULT_PASSWORD)
+        .await
+        .unwrap_or(false)
+}
+
 fn gi(r: &sqlx::any::AnyRow, c: &str) -> i64 {
     r.try_get::<i64, _>(c)
         .or_else(|_| r.try_get::<i32, _>(c).map(i64::from))
@@ -453,18 +520,12 @@ pub async fn change_own_password(
     new: &str,
 ) -> Result<(), AuthError> {
     validate_password(new)?;
-    let r = sqlx::query(sqlx::AssertSqlSafe(
-        d.sql("SELECT password_hash FROM acs_users WHERE id = $1"),
-    ))
-    .bind(user_id)
-    .fetch_optional(pool)
-    .await?
-    .ok_or(AuthError::NotFound)?;
-    let (hash, oldp) = (gs(&r, "password_hash").unwrap_or_default(), old.to_string());
-    if !tokio::task::spawn_blocking(move || verify_password(&hash, &oldp))
-        .await
-        .map_err(|e| AuthError::Db(e.to_string()))?
-    {
+    if new == DEFAULT_PASSWORD {
+        return Err(AuthError::Bad(
+            "kata sandi baru tidak boleh sama dengan sandi bawaan".into(),
+        ));
+    }
+    if !password_matches(pool, d, user_id, old).await? {
         return Err(AuthError::Invalid);
     }
     update_user(
