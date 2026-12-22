@@ -155,8 +155,11 @@ async fn main() -> ExitCode {
         tasks: Some(queue),
         connreq,
     });
-    let server =
-        axum::serve(listener, app::router(state)).with_graceful_shutdown(shutdown_signal());
+    let server = axum::serve(
+        listener,
+        app::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal());
 
     tracing::info!("API internal siap");
     // Server berhenti menerima koneksi baru saat sinyal datang; permintaan yang sedang

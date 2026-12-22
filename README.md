@@ -36,7 +36,7 @@ Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml
 
 ### API data (Bearer `ACS_INTERNAL_TOKEN`)
 
-`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&presence=active|stale|offline&page=&per_page=`, `GET /api/v1/faults?device_key=&code=`, `POST /api/v1/devices/{key}/tasks/clear`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
+`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&presence=active|stale|offline&page=&per_page=`, `GET /api/v1/faults?device_key=&code=`, `POST /api/v1/devices/{key}/tasks/clear`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`, `POST /api/v1/auth/login|logout|password`, `GET /api/v1/auth/me`, `GET|POST /api/v1/users`, `PATCH|DELETE /api/v1/users/{id}`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
 
 ## Menjalankan (mode terpadu dengan NMS)
 
@@ -115,3 +115,14 @@ cargo test --locked          # tes PostgreSQL aktif bila ACS_TEST_POSTGRES_URL d
 cargo build --release --locked
 cargo audit
 ```
+
+## Akun & peran (web admin)
+Masuk pertama kali dengan **token admin** (`ACS_INTERNAL_TOKEN` di `/etc/native-acs/native-acs.env`), lalu buat akun di tab **Pengguna**.
+
+| Peran | Boleh |
+| --- | --- |
+| admin | semua: akun, pembaruan, data sinkronisasi |
+| operator | melihat + aksi operasional (tugas, reboot, bersihkan antrean, connection request) |
+| viewer | hanya melihat |
+
+Kata sandi minimal 10 karakter (Argon2id). Sesi berlaku 12 jam. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
