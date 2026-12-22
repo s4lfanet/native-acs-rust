@@ -9,6 +9,7 @@ import Summary from '../device/Summary';
 import Config from '../device/Config';
 import Tags from '../device/Tags';
 import Workflows from '../device/Workflows';
+import Maintenance from '../device/Maintenance';
 import { TaskTable } from './Tasks';
 
 const PER = 100;
@@ -23,7 +24,8 @@ export default function Device() {
     api<{ state: StateItem[] }>(`/devices/${enc}/state`),
   ]), [key]);
   const ask = useAsk();
-  const canOperate = useMe().role !== 'viewer';
+  const role = useMe().role;
+  const canOperate = role !== 'viewer';
   const [note, setNote] = useState<Note>(null);
   const [path, setPath] = useState('');
   const [value, setValue] = useState('');
@@ -93,6 +95,7 @@ export default function Device() {
       <Summary state={state} />
       <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
       <Workflows key={'wf' + d.device_key} deviceKey={d.device_key} manufacturer={d.manufacturer ?? ''} canEdit={canOperate} />
+      {role === 'admin' && <Maintenance key={'mt' + d.device_key} deviceKey={d.device_key} model={d.product_class ?? ''} onQueued={refresh} />}
       {canOperate && (
         <Card title="Aksi">
           <div className="actions">

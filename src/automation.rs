@@ -228,6 +228,32 @@ impl Automation {
             .map(|r| int(r, "id")))
     }
 
+    /// Akar data model modem (`InternetGatewayDevice` atau `Device`).
+    pub async fn root_of(&self, device_id: i64) -> Res<&'static str> {
+        let row = sqlx::query(self.sql("SELECT data_model FROM acs_devices WHERE id = $1"))
+            .bind(device_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(match row.map(|r| text(&r, "data_model")).as_deref() {
+            Some("tr181") => "Device",
+            _ => "InternetGatewayDevice",
+        })
+    }
+
+    /// Masih ada tugas sejenis yang menunggu/berjalan untuk modem ini?
+    pub async fn has_active_rpc(&self, device_id: i64, rpc: &str) -> Res<bool> {
+        let row = sqlx::query(self.sql(
+            "SELECT t.id FROM acs_tasks t JOIN acs_devices d ON d.device_key = t.device_key WHERE d.id = $1 AND t.rpc = $2 AND t.status IN ('queued', 'running') LIMIT 1",
+        ))
+        .bind(device_id)
+        .bind(rpc.to_string())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(row.is_some())
+    }
+
     pub async fn device_maker(&self, key: &str) -> Res<Option<(i64, String)>> {
         Ok(self
             .rows(

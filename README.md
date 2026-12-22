@@ -140,6 +140,14 @@ Aktifkan di **Pengaturan → NBI**, lalu isi di aplikasi klien: alamat `http://S
 Didukung: `GET /devices` (query sebagian + projection), tugas (`getParameterValues`, `refreshObject`, `setParameterValues`, `reboot`, `addObject`, `deleteObject`), tag, `GET /tasks`, `DELETE /tasks/{id}`, `GET /faults`.
 Tidak didukung: factory reset, download firmware, hapus perangkat, preset/provision/file GenieACS.
 
+## Firmware dan aksi massal (admin)
+
+1. Isi **Pengaturan → URL ACS untuk modem** (alamat server dan port CWMP, mis. `http://10.0.0.1:7547`).
+2. Unggah berkas di **Firmware**; isi model persis seperti product class modem.
+3. Jalankan dari **Aksi massal** atau kartu **Pemeliharaan** di halaman modem.
+
+Berkas disimpan di subfolder `firmware` pada folder database (ubah dengan `ACS_DATA_DIR`). "Selesai" berarti modem sudah melaporkan TransferComplete tanpa galat.
+
 ## Web admin
 Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
 

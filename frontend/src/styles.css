@@ -170,3 +170,9 @@ input:disabled,select:disabled{background:var(--soft);color:var(--mute)}
 textarea{width:100%;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:8px;font:inherit;font-family:var(--mono);font-size:13px;color:inherit;resize:vertical}
 .vp{border-top:1px solid var(--line);padding:8px 0}.vp summary{cursor:pointer}.vp .param{margin-top:8px;align-items:start}
 .run{margin-top:10px;overflow-wrap:anywhere}
+.check{display:flex;align-items:center;gap:8px;min-height:40px}.check input{width:auto;margin:0}
+.fw{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.run .badge{margin-right:6px}.run .item{margin-top:6px}.run+.run{border-top:1px solid var(--line);padding-top:10px}
+.formrow.reset{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+.preview .mono{white-space:pre-line;overflow-wrap:anywhere}
+input[type=file]{max-width:100%}

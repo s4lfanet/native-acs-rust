@@ -134,6 +134,9 @@ async fn main() -> ExitCode {
             let st = CwmpState::new(cc.clone(), queue.clone(), sink);
             cwmp_server::spawn_sweeper(st.clone());
             let svc = cwmp_server::router(st.clone())
+                .merge(salfanet_acs::bulk::download_routes(
+                    salfanet_acs::bulk::firmware_dir(&cfg),
+                ))
                 .into_make_service_with_connect_info::<std::net::SocketAddr>();
             tracing::info!(bind = %cc.bind, "endpoint CWMP siap");
             cwmp_task = Some(tokio::spawn(async move {

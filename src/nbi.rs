@@ -846,7 +846,7 @@ async fn post_task(
 }
 
 /// Connection Request best-effort; gagal → tugas jalan di Inform berikutnya.
-async fn kick(s: &Shared, a: &Automation, key: &str) {
+pub(crate) async fn kick(s: &Shared, a: &Automation, key: &str) {
     let sql =
         a.d.sql("SELECT id, conn_req_url, last_ip FROM acs_devices WHERE device_key = $1");
     let Ok(Some(r)) = sqlx::query(AssertSqlSafe(sql))

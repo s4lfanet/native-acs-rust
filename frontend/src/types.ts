@@ -1,7 +1,7 @@
 export type Me = { username: string; role: 'admin' | 'operator' | 'viewer'; machine_token?: boolean };
 export type Presence = 'active' | 'stale' | 'offline';
 export type Device = {
-  id: number; device_key: string; serial_number: string; manufacturer: string | null; model_name: string | null;
+  id: number; device_key: string; serial_number: string; product_class: string | null; manufacturer: string | null; model_name: string | null;
   software_version: string | null; mac_address: string | null; data_model: string | null; last_ip: string | null;
   inform_count: number; first_seen_at: string | null; last_inform_at: string | null; last_boot_at: string | null; presence: Presence;
 };

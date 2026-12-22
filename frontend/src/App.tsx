@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AlertTriangle, LayoutDashboard, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, RefreshCwOff, Router, SlidersHorizontal, Wrench, Zap, Sun, UserCog, Users as UsersIcon, Download } from 'lucide-react';
+import { AlertTriangle, LayoutDashboard, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, RefreshCwOff, Router, SlidersHorizontal, Wrench, Zap, Sun, UserCog, Users as UsersIcon, Download, HardDriveUpload, Layers } from 'lucide-react';
 import { AUTO_KEY, EXPIRED, api, getToken, setToken, storage } from './api';
 import { AskProvider, MeContext } from './ui';
 import type { Me, Status } from './types';
@@ -15,6 +15,8 @@ import Account from './pages/Account';
 import Updates from './pages/Updates';
 import Provision from './pages/Provision';
 import Presets from './pages/Presets';
+import Bulk from './pages/Bulk';
+import FirmwarePage from './pages/Firmware';
 import Settings from './pages/Settings';
 
 const savedTheme = storage.get('localStorage', 'acs_theme');
@@ -65,7 +67,7 @@ function Shell({ me, leave }: { me: Me; leave: (m?: string) => void }) {
 
   const groups = [
     { name: 'Pantau', items: [['/', 'Ringkasan', LayoutDashboard], ['/perangkat', 'Perangkat', Router], ['/tugas', 'Tugas', ListChecks], ['/gangguan', 'Gangguan', AlertTriangle]] },
-    { name: 'Otomasi', items: [['/provision', 'Provision', Wrench], ['/preset', 'Preset', Zap], ['/pengaturan', 'Pengaturan', SlidersHorizontal]] },
+    { name: 'Otomasi', items: [['/provision', 'Provision', Wrench], ['/preset', 'Preset', Zap], ...(me.role === 'admin' ? [['/massal', 'Aksi massal', Layers], ['/firmware', 'Firmware', HardDriveUpload]] : []), ['/pengaturan', 'Pengaturan', SlidersHorizontal]] },
     { name: 'Kelola', items: [...(me.role === 'admin' ? [['/pengguna', 'Pengguna', UsersIcon], ['/pembaruan', 'Pembaruan', Download]] : []), ...(me.machine_token ? [] : [['/akun', 'Akun saya', UserCog]])] },
   ] as { name: string; items: [string, string, typeof Router][] }[];
   const current = groups.flatMap((g) => g.items).find(([to]) => (to === '/' ? pathname === '/' : pathname.startsWith(to)));
@@ -120,6 +122,8 @@ function Shell({ me, leave }: { me: Me; leave: (m?: string) => void }) {
             <Route path="/gangguan" element={<Faults />} />
             <Route path="/provision" element={<Provision />} />
             <Route path="/preset" element={<Presets />} />
+            {me.role === 'admin' && <Route path="/massal" element={<Bulk />} />}
+            {me.role === 'admin' && <Route path="/firmware" element={<FirmwarePage />} />}
             <Route path="/pengaturan" element={<Settings />} />
             {me.role === 'admin' && <Route path="/pengguna" element={<Users />} />}
             {me.role === 'admin' && <Route path="/pembaruan" element={<Updates />} />}

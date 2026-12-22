@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+Skema database naik ke versi 5 secara otomatis.
+- **Firmware**: unggah dari web (maks 256 MB), diunduh modem lewat port CWMP dengan URL bertoken. Hanya bisa dikirim ke product class yang sama. Butuh "URL ACS untuk modem" di Pengaturan
+- **Aksi massal** (refresh, reboot, firmware): saring per tag/model/produsen/aktif, pratinjau, konfirmasi jumlah, maks 500 modem, status per modem, batalkan antrean
+- **Factory reset** per modem dengan konfirmasi ketik "FACTORY RESET"
+- **Berubah:** factory reset, download, dan upload lewat API tugas sekarang hanya untuk admin (sebelumnya operator)
+
 ## 0.10.0
 Skema database naik ke versi 4 secara otomatis.
 - **NBI kompatibel GenieACS** di `/nbi` (dipindahkan dari Salfanet NMS): Salfanet Radius bisa diarahkan ke ACS ini. **Mati** sampai admin membuat kata sandi NBI di halaman Pengaturan. Factory reset lewat NBI ditolak; preset/provision GenieACS tidak didukung
