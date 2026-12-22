@@ -15,7 +15,22 @@ export function setToken(next: string) {
 }
 export const EXPIRED = 'acs:expired';
 
-export async function api<T = unknown>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}): Promise<T> {
+/* Beberapa bagian halaman membutuhkan data yang sama; permintaan GET yang masih berjalan dipakai bersama. */
+const inflight = new Map<string, Promise<unknown>>();
+export function api<T = unknown>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  if (options.method && options.method !== 'GET') {
+    // Bacaan yang dimulai sebelum perubahan tidak boleh dipakai untuk menampilkan hasilnya.
+    inflight.clear();
+    return request<T>(path, options).finally(() => inflight.clear());
+  }
+  const running = inflight.get(path);
+  if (running) return running as Promise<T>;
+  const next: Promise<T> = request<T>(path, options).finally(() => { if (inflight.get(path) === next) inflight.delete(path); });
+  inflight.set(path, next);
+  return next;
+}
+
+async function request<T>(path: string, { method = 'GET', body }: { method?: string; body?: unknown }): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch('/api/v1' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });

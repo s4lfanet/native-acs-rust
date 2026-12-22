@@ -44,6 +44,7 @@ pub struct Section {
     pub fields: Vec<Field>,
 }
 
+type Leaf3 = (&'static str, &'static str, &'static str, bool);
 type Leaf = (&'static str, &'static str, bool); // (suffix, jenis, boleh diubah)
 
 const WIFI: &[Leaf] = &[
@@ -71,17 +72,27 @@ const WAN: &[Leaf] = &[
     ("Password", "text", true),
     ("VLANID", "number", true),
     ("VLANEnable", "bool", true),
+    ("NATEnabled", "bool", true),
     ("MaxMTUSize", "number", true),
+    ("MaxMRUSize", "number", true),
     ("DNSServers", "text", true),
     ("ConnectionStatus", "text", false),
     ("ExternalIPAddress", "text", false),
     ("MACAddress", "text", false),
 ];
-const WANLINK: &[Leaf] = &[
-    ("X_FH_WANGponLinkConfig.VLANID", "number", true),
-    ("X_FH_WANGponLinkConfig.VLANIDMark", "number", true),
-    ("X_FH_WANEponLinkConfig.VLANID", "number", true),
-    ("X_FH_WANEponLinkConfig.VLANIDMark", "number", true),
+/// Parameter WAN bernama vendor: akhir nama (tanpa tanda baca) → label umum, jenis, boleh diubah.
+/// Urutan penting: `vlanenable` sebelum `vlan`.
+const WAN_VENDOR: &[Leaf3] = &[
+    ("vlanenable", "VLANEnable", "bool", true),
+    ("vlanmode", "VLANMode", "number", true),
+    ("8021p", "8021p", "number", true),
+    ("8021pmark", "8021p", "number", true),
+    ("hwpri", "8021p", "number", true),
+    ("vlanidmark", "VLANID", "number", true),
+    ("vlanid", "VLANID", "number", true),
+    ("vlan", "VLANID", "number", true),
+    ("ipmode", "IPMode", "text", true),
+    ("servicelist", "ServiceList", "text", false),
 ];
 const LAN: &[Leaf] = &[
     ("DHCPServerEnable", "bool", true),
@@ -121,7 +132,7 @@ static TR098: LazyLock<Vec<Spec>> = LazyLock::new(|| {
         (
             "wanlink",
             rx(r"^(InternetGatewayDevice\.WANDevice\.\d+\.WANConnectionDevice\.\d+\.)"),
-            WANLINK,
+            &[],
         ),
         (
             "lan",
@@ -296,6 +307,43 @@ fn merge_wifi_password(base: &str, mut fields: Vec<Field>) -> Vec<Field> {
     fields
 }
 
+/// Tambahkan parameter WAN khas vendor yang belum ada padanannya di daftar standar.
+fn add_vendor_wan(base: &str, link: bool, ps: &Params, fields: &mut Vec<Field>) {
+    for (path, p) in ps.range(base.to_string()..) {
+        let Some(rest) = path.strip_prefix(base) else {
+            break;
+        };
+        let leaf = match (link, rest.split_once('.')) {
+            (false, None) => rest,
+            (true, Some((o, l))) if o.starts_with("X_") && o.contains("ponLinkConfig") => l,
+            _ => continue,
+        };
+        let plain = crate::wan::plain_leaf(leaf);
+        let found = if link && plain == "mode" {
+            Some(&("mode", "Mode", "number", true))
+        } else {
+            WAN_VENDOR.iter().find(|(end, ..)| plain.ends_with(end))
+        };
+        let Some((_, label, kind, editable)) = found else {
+            continue;
+        };
+        if fields.iter().any(|f| f.label == *label) {
+            continue;
+        }
+        let mut f = field(path, p, kind, *editable);
+        f.label = (*label).to_string();
+        fields.push(f);
+    }
+}
+
+/// WAN (atau WANConnectionDevice) ini membawa TR-069?
+fn carries_acs(base: &str, ps: &Params) -> bool {
+    ps.range(base.to_string()..)
+        .take_while(|(k, _)| k.starts_with(base))
+        .filter(|(k, _)| k.ends_with(".Name") || k.to_ascii_lowercase().ends_with("servicelist"))
+        .any(|(_, p)| p.value.to_ascii_uppercase().contains("TR069"))
+}
+
 pub fn build(data_model: &str, ps: &Params) -> Vec<Section> {
     let specs: &[Spec] = match data_model {
         "tr098" => &TR098,
@@ -318,14 +366,34 @@ pub fn build(data_model: &str, ps: &Params) -> Vec<Section> {
                     ps.get(&name).map(|p| field(&name, p, kind, *ed))
                 })
                 .collect();
-            if *section == "wifi" {
-                fields = merge_wifi_password(base, fields);
+            match *section {
+                "wifi" => fields = merge_wifi_password(base, fields),
+                "wan" | "wanlink" => {
+                    add_vendor_wan(base, *section == "wanlink", ps, &mut fields);
+                    // Salah VLAN atau mematikan WAN manajemen memutus modem dari ACS untuk selamanya.
+                    if carries_acs(base, ps) {
+                        for f in fields.iter_mut().filter(|f| {
+                            f.label.starts_with("VLAN")
+                                || ["8021p", "Mode", "Enable"].contains(&f.label.as_str())
+                        }) {
+                            f.editable = false;
+                        }
+                    }
+                }
+                _ => {}
             }
             if !fields.is_empty() {
                 out.push(Section {
                     section,
                     base: base.to_string(),
-                    title: (*section == "wifi").then(|| wifi_title(base, ps)),
+                    title: match *section {
+                        "wifi" => Some(wifi_title(base, ps)),
+                        "wan" => ps
+                            .get(&format!("{base}Name"))
+                            .map(|p| p.value.clone())
+                            .filter(|n| !n.is_empty()),
+                        _ => None,
+                    },
                     fields,
                 });
             }
@@ -433,7 +501,8 @@ pub struct Host {
     pub ip: String,
     pub mac: String,
     pub iface: String,
-    pub active: bool,
+    /// `None` = modem tidak melaporkannya.
+    pub active: Option<bool>,
 }
 
 /// Daftar host LAN (baca saja) dari tabel Hosts.Host.
@@ -468,13 +537,89 @@ pub fn hosts(ps: &Params) -> Vec<Host> {
                 ip: pick(&["IPAddress"]),
                 mac: pick(&["MACAddress", "PhysAddress"]),
                 iface: pick(&["InterfaceType", "Layer1Interface"]),
-                active: matches!(
-                    pick(&["Active"]).to_ascii_lowercase().as_str(),
-                    "1" | "true"
-                ),
+                active: Some(pick(&["Active"]).to_ascii_lowercase())
+                    .filter(|v| !v.is_empty())
+                    .map(|v| matches!(v.as_str(), "1" | "true")),
             }
         })
         .collect()
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Client {
+    pub name: String,
+    pub ip: String,
+    pub mac: String,
+    /// `wifi`, `lan`, atau kosong bila modem tidak menyebutkannya.
+    pub link: &'static str,
+    /// Nomor dan nama WiFi tempat perangkat tersambung.
+    pub wifi: String,
+    pub ssid: String,
+    pub signal: String,
+}
+
+/// Perangkat yang sedang tersambung: tabel WiFi digabung dengan daftar host lewat MAC, karena nama
+/// hanya ada di host dan sinyal hanya ada di WiFi.
+pub fn clients(ps: &Params) -> Vec<Client> {
+    let key = |m: &str| -> String {
+        m.chars()
+            .filter(char::is_ascii_hexdigit)
+            .map(|c| c.to_ascii_uppercase())
+            .collect()
+    };
+    let hosts = hosts(ps);
+    let radio = wifi_clients(ps);
+    let mut out: Vec<Client> = radio
+        .iter()
+        .map(|c| {
+            let h = hosts.iter().find(|h| key(&h.mac) == key(&c.mac));
+            Client {
+                name: h.map(|h| h.name.clone()).unwrap_or_default(),
+                ip: Some(c.ip.clone())
+                    .filter(|v| !v.is_empty())
+                    .or_else(|| h.map(|h| h.ip.clone()))
+                    .unwrap_or_default(),
+                mac: c.mac.clone(),
+                link: "wifi",
+                wifi: c.wifi.clone(),
+                ssid: c.ssid.clone(),
+                signal: c.signal.clone(),
+            }
+        })
+        .collect();
+    for h in &hosts {
+        if h.active == Some(false)
+            || (h.mac.is_empty() && h.ip.is_empty())
+            || radio.iter().any(|c| key(&c.mac) == key(&h.mac))
+        {
+            continue;
+        }
+        let low = h.iface.to_ascii_lowercase();
+        let number = h
+            .iface
+            .split_once("WLANConfiguration.")
+            .map(|(_, n)| n.trim_end_matches('.').to_string())
+            .unwrap_or_default();
+        out.push(Client {
+            name: h.name.clone(),
+            ip: h.ip.clone(),
+            mac: h.mac.clone(),
+            link: match () {
+                _ if !number.is_empty() || low.contains("802.11") || low.contains("wi") => "wifi",
+                _ if low.contains("ethernet") => "lan",
+                _ => "",
+            },
+            ssid: ps
+                .get(&format!(
+                    "InternetGatewayDevice.LANDevice.1.WLANConfiguration.{number}.SSID"
+                ))
+                .map(|p| p.value.clone())
+                .unwrap_or_default(),
+            wifi: number,
+            signal: String::new(),
+        });
+    }
+    out
 }
 
 /// Validasi nilai baru menurut jenis parameter. `Ok` = teks yang dikirim ke modem.
@@ -500,7 +645,9 @@ pub fn validate(f: &Field, raw: &str) -> Result<String, String> {
                 .parse()
                 .map_err(|_| format!("{label}: harus angka"))?;
             let range = match leaf.as_str() {
-                "vlanid" | "vlanidmark" => Some((0, 4094)),
+                _ if label == "VLANID" => Some((0, 4094)),
+                _ if label == "8021p" => Some((0, 7)),
+                "maxmtusize" | "maxmrusize" => Some((576, 1540)),
                 "channel" => Some((0, 196)),
                 "periodicinforminterval" => Some((30, 604_800)),
                 // -1 = otomatis (TR-181); selain itu persen.
@@ -572,6 +719,88 @@ mod tests {
         assert_eq!(wifi[1].also, [format!("{base}KeyPassphrase")]);
         assert!(validate(&wifi[1], "pendek").is_err());
         assert!(validate(&wifi[0], "Nama Baru").is_ok());
+    }
+
+    #[test]
+    fn clients_join_wifi_and_hosts_by_mac() {
+        let lan = "InternetGatewayDevice.LANDevice.1.";
+        let mut ps = Params::new();
+        let mut put = |k: &str, v: &str| {
+            ps.insert(format!("{lan}{k}"), p(v, false));
+        };
+        put("WLANConfiguration.1.SSID", "Rumah");
+        put("WLANConfiguration.5.SSID", "Rumah-5G");
+        let w = "WLANConfiguration.1.AssociatedDevice.1.";
+        put(
+            &format!("{w}AssociatedDeviceMACAddress"),
+            "aa:bb:cc:00:11:22",
+        );
+        put(&format!("{w}X_HW_RSSI"), "-48");
+        for (n, mac, name, iface, active) in [
+            (1, "AA-BB-CC-00-11-22", "hp-budi", "802.11", "1"),
+            (2, "AA:BB:CC:00:11:33", "laptop", "Ethernet", "1"),
+            (3, "AA:BB:CC:00:11:44", "sudah-pergi", "802.11", "0"),
+            (
+                4,
+                "AA:BB:CC:00:11:55",
+                "tv",
+                "InternetGatewayDevice.LANDevice.1.WLANConfiguration.5",
+                "",
+            ),
+        ] {
+            let h = format!("Hosts.Host.{n}.");
+            put(&format!("{h}MACAddress"), mac);
+            put(&format!("{h}HostName"), name);
+            put(&format!("{h}IPAddress"), &format!("192.168.1.{n}"));
+            put(&format!("{h}InterfaceType"), iface);
+            put(&format!("{h}Active"), active);
+        }
+        let c = clients(&ps);
+        let got: Vec<_> = c
+            .iter()
+            .map(|c| (c.name.as_str(), c.link, c.ssid.as_str(), c.signal.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("hp-budi", "wifi", "Rumah", "-48"),
+                ("laptop", "lan", "", ""),
+                ("tv", "wifi", "Rumah-5G", ""),
+            ]
+        );
+        assert_eq!(c[0].ip, "192.168.1.1");
+    }
+
+    #[test]
+    fn vendor_wan_fields_and_management_vlan_is_read_only() {
+        let wan = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.";
+        let ps: Params = [
+            ("1.WANIPConnection.1.Name", "1_TR069_R_VID_10"),
+            ("1.WANIPConnection.1.X_HW_VLAN", "10"),
+            ("1.WANIPConnection.1.Enable", "1"),
+            ("2.WANPPPConnection.1.Name", "2_INTERNET_R_VID_30"),
+            ("2.WANPPPConnection.1.X_HW_VLAN", "30"),
+            ("2.WANPPPConnection.1.X_HW_VlanMux8021p", "0"),
+            ("2.X_CT-COM_WANGponLinkConfig.Mode", "2"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (format!("{wan}{k}"), p(v, false)))
+        .collect();
+        let s = build("tr098", &ps);
+        let vlan = |i: usize| s[i].fields.iter().find(|f| f.label == "VLANID").unwrap();
+        assert_eq!(s[1].title.as_deref(), Some("2_INTERNET_R_VID_30"));
+        assert!(!vlan(0).editable);
+        assert!(
+            !s[0]
+                .fields
+                .iter()
+                .any(|f| f.label == "Enable" && f.editable)
+        );
+        assert!(vlan(1).editable);
+        assert!(validate(vlan(1), "4095").is_err());
+        let prio = s[1].fields.iter().find(|f| f.label == "8021p").unwrap();
+        assert!(validate(prio, "8").is_err());
+        assert_eq!(s[2].fields[0].label, "Mode");
     }
 
     #[test]

@@ -143,3 +143,17 @@ dialog.modal p{overflow-wrap:anywhere}
 .group>header h3{margin:0;font-size:14px;line-height:20px}
 @container main (min-width:900px){.group{grid-template-columns:260px minmax(0,1fr);gap:var(--s8)}}
 .c-rx,.c-seen{white-space:nowrap}
+.row>.grow{flex:1}
+.checks.flat{margin-top:0}
+.accordion{border:1px solid var(--border);border-radius:var(--r-button);margin-top:var(--s4)}
+.accordion>li+li{border-top:1px solid var(--divider)}
+.accordion-head{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:52px;padding:var(--s2) var(--s4);border:0;border-radius:var(--r-button);background:none;text-align:left;cursor:pointer}
+.accordion-head:hover{background:var(--surface-hover)}
+.accordion-head>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.accordion-head strong{display:block;font-weight:500}
+.accordion-head small,.accordion-head>svg{color:var(--text-muted)}
+.accordion-head>svg{flex:none}
+.accordion-head[aria-expanded=true]{background:var(--surface-secondary)}
+.accordion-head[aria-expanded=true]>svg{transform:rotate(180deg)}
+.accordion-body{padding:var(--s4)}
+.plain li{display:flex;flex-wrap:wrap;gap:0 var(--s3);padding:var(--s1) 0;overflow-wrap:anywhere}

@@ -149,3 +149,5 @@
 .row>.stack{flex:1;gap:0}
 .feed a:not([href]):hover{background:none}
 details>summary{cursor:pointer;overflow-wrap:anywhere}
+.facts.tight{gap:var(--s2) var(--s4);margin:var(--s2) 0;grid-template-columns:repeat(auto-fill,minmax(min(116px,100%),1fr))}
+@container main (min-width:760px){.facts.tight{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
