@@ -10,6 +10,7 @@ import Config from '../device/Config';
 import Tags from '../device/Tags';
 import Workflows from '../device/Workflows';
 import Maintenance from '../device/Maintenance';
+import PortForward from '../device/PortForward';
 import { TaskTable } from './Tasks';
 
 const PER = 100;
@@ -95,6 +96,7 @@ export default function Device() {
       <Summary state={state} />
       <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
       <Workflows key={'wf' + d.device_key} deviceKey={d.device_key} manufacturer={d.manufacturer ?? ''} canEdit={canOperate} />
+      <PortForward key={'pf' + d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
       {role === 'admin' && <Maintenance key={'mt' + d.device_key} deviceKey={d.device_key} model={d.product_class ?? ''} onQueued={refresh} />}
       {canOperate && (
         <Card title="Aksi">

@@ -14,7 +14,12 @@ use crate::cwmp::model::{AcsRequest, ParamValue};
 use crate::provision::same;
 use crate::tasks::NewTask;
 
-pub const KINDS: &[&str] = &["nokia_pppoe", "fh_acl_rules", "zte_http_wan"];
+pub const KINDS: &[&str] = &[
+    "nokia_pppoe",
+    "fh_acl_rules",
+    "zte_http_wan",
+    "port_forward",
+];
 /// Jenis tanpa argumen, boleh dipakai aksi preset.
 pub const PRESET_KINDS: &[&str] = &["fh_acl_rules", "zte_http_wan"];
 const MAX_STEPS: i64 = 24;
@@ -38,6 +43,18 @@ pub struct Args {
     pub username: Option<String>,
     #[serde(default)]
     pub has_password: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internal_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// Ingatan antar-langkah.
@@ -310,11 +327,75 @@ fn plan_zte(manufacturer: &str, p: &Params, memo: &mut Memo) -> Step {
     }
 }
 
+fn plan_port(p: &Params, args: &Args, memo: &mut Memo) -> Step {
+    let (Some(base), Some(ext), Some(int_port), Some(client), Some(protocol)) = (
+        args.base.as_deref(),
+        args.external_port,
+        args.internal_port,
+        args.client.as_deref(),
+        args.protocol.as_deref(),
+    ) else {
+        return Step::Fail("data port forwarding tidak lengkap".into());
+    };
+    let table = format!("{base}PortMapping.");
+    let (enable, proto, description) = crate::portmap::leaves(base);
+    let (ext, int_port) = (ext.to_string(), int_port.to_string());
+    let externals = rows(p, &table, "ExternalPort");
+    let protocols = rows(p, &table, proto);
+    let clients = rows(p, &table, "InternalClient");
+    let existing = externals
+        .iter()
+        .find(|(i, v)| {
+            **v == ext
+                && protocols
+                    .get(i)
+                    .is_some_and(|x| x.eq_ignore_ascii_case(protocol))
+        })
+        .map(|(i, _)| *i);
+    let slot = existing.or_else(|| clients.iter().find(|(_, v)| v.is_empty()).map(|(i, _)| *i));
+    let Some(n) = slot else {
+        // Baca ulang koneksinya dulu (tabel kosong tidak bisa diminta langsung pada sebagian modem).
+        if !memo.probed {
+            memo.probed = true;
+            return Step::Refresh(vec![base.to_string()], "ambil data port forwarding".into());
+        }
+        if memo.adds >= 1 {
+            return Step::Fail("entri baru tidak muncul setelah ditambah".into());
+        }
+        memo.adds += 1;
+        return Step::Add(table, "tambah entri port forwarding".into());
+    };
+    let r = format!("{table}{n}.");
+    let note = args.description.as_deref().unwrap_or_default();
+    let mut want = vec![
+        (format!("{r}ExternalPort"), ext.as_str(), "unsignedInt"),
+        (format!("{r}InternalPort"), int_port.as_str(), "unsignedInt"),
+        (format!("{r}{proto}"), protocol, "string"),
+        (format!("{r}InternalClient"), client, "string"),
+        (format!("{r}{enable}"), "true", "boolean"),
+    ];
+    if p.contains_key(&format!("{r}{description}")) {
+        want.push((format!("{r}{description}"), note, "string"));
+    }
+    if p.contains_key(&format!("{r}AllInterfaces")) {
+        want.push((format!("{r}AllInterfaces"), "true", "boolean"));
+    }
+    let todo = diff(p, &want);
+    if todo.is_empty() {
+        Step::Done(format!(
+            "port {ext}/{protocol} diteruskan ke {client}:{int_port}"
+        ))
+    } else {
+        Step::Set(todo, "isi entri port forwarding".into())
+    }
+}
+
 pub fn plan(kind: &str, manufacturer: &str, p: &Params, args: &Args, memo: &mut Memo) -> Step {
     match kind {
         "nokia_pppoe" => plan_nokia(manufacturer, p, args, memo),
         "fh_acl_rules" => plan_fh(manufacturer, p, memo),
         "zte_http_wan" => plan_zte(manufacturer, p, memo),
+        "port_forward" => plan_port(p, args, memo),
         _ => Step::Fail("jenis workflow tidak dikenal".into()),
     }
 }
@@ -327,7 +408,7 @@ pub fn validate(
     username: Option<&str>,
     password: Option<&str>,
 ) -> Res<(Args, Option<String>)> {
-    if !KINDS.contains(&kind) {
+    if !KINDS.contains(&kind) || kind == crate::portmap::KIND {
         return Err("jenis workflow tidak dikenal".into());
     }
     if kind != "nokia_pppoe" {
@@ -351,6 +432,7 @@ pub fn validate(
         vlan: Some(vlan as u16),
         username: Some(user.into()),
         has_password: password.is_some(),
+        ..Args::default()
     };
     Ok((args, password.map(str::to_string)))
 }
@@ -725,9 +807,41 @@ mod tests {
     }
 
     #[test]
+    fn port_forward_adds_one_entry_and_fills_it() {
+        let base = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.";
+        let args = Args {
+            base: Some(base.into()),
+            external_port: Some(8080),
+            internal_port: Some(80),
+            client: Some("192.168.1.10".into()),
+            protocol: Some("TCP".into()),
+            ..Args::default()
+        };
+        let blank = [
+            ("InternalClient", ""),
+            ("ExternalPort", "0"),
+            ("InternalPort", "0"),
+            ("PortMappingProtocol", ""),
+            ("PortMappingEnabled", "0"),
+        ];
+        let (end, _, p) = drive("port_forward", "ZTE", Params::new(), &args, &blank);
+        assert!(matches!(end, Step::Done(_)), "{end:?}");
+        let table = format!("{base}PortMapping.");
+        assert_eq!(rows(&p, &table, "InternalClient").len(), 1);
+        // Diulang pada modem yang sudah benar: tidak menambah apa pun.
+        let (end, steps, p) = drive("port_forward", "ZTE", p, &args, &blank);
+        assert!(
+            matches!(end, Step::Done(_)) && steps == 0,
+            "{end:?} {steps}"
+        );
+        assert_eq!(rows(&p, &table, "InternalClient").len(), 1);
+    }
+
+    #[test]
     fn other_vendors_are_skipped() {
         let mut memo = Memo::default();
-        for kind in KINDS {
+        // port_forward tidak tergantung produsen.
+        for kind in KINDS.iter().filter(|k| **k != crate::portmap::KIND) {
             assert!(matches!(
                 plan(kind, "Huawei", &Params::new(), &Args::default(), &mut memo),
                 Step::Done(_)

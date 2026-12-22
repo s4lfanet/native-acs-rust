@@ -148,6 +148,12 @@ Tidak didukung: factory reset, download firmware, hapus perangkat, preset/provis
 
 Berkas disimpan di subfolder `firmware` pada folder database (ubah dengan `ACS_DATA_DIR`). "Selesai" berarti modem sudah melaporkan TransferComplete tanpa galat.
 
+## Pindah dari GenieACS
+
+1. Di server GenieACS: `curl http://127.0.0.1:7557/devices -o devices.json`
+2. Di Native ACS: **Pengaturan → Impor dari GenieACS**.
+3. Ubah URL ACS di modem ke server ini. Preset dan provision GenieACS dibuat ulang lewat **Provision** dan **Preset**.
+
 ## Web admin
 Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
 

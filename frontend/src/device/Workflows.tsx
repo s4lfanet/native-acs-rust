@@ -3,7 +3,7 @@ import { api, useLoad } from '../api';
 import { Badge, Card, Field, Time, useAsk } from '../ui';
 
 type Run = { id: number; kind: string; status: string; note: string; created_at: string };
-const KIND = new Map([['nokia_pppoe', 'WAN PPPoE (Nokia)'], ['fh_acl_rules', 'Aturan ACL FiberHome'], ['zte_http_wan', 'Web modem dari WAN (ZTE)']]);
+const KIND = new Map([['nokia_pppoe', 'WAN PPPoE (Nokia)'], ['fh_acl_rules', 'Aturan ACL FiberHome'], ['zte_http_wan', 'Web modem dari WAN (ZTE)'], ['port_forward', 'Port forwarding']]);
 const STATE = new Map([['running', ['running', 'Berjalan']], ['done', ['completed', 'Selesai']], ['failed', ['failed', 'Gagal']]]);
 
 /** Jenis yang cocok dengan produsen modem. */
