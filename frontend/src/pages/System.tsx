@@ -4,10 +4,11 @@ import { Badge, Card, Empty, Loading, PageHead, STATUS, Stale, Time, Updated } f
 import { uptime } from '../reading';
 import type { Task } from '../types';
 
-type Usage = { total: number; used: number } | null;
+/** `total` kosong bila batas container tidak terbaca dari dalam. */
+type Usage = { total: number | null; used: number } | null;
 type Job = { name: string; label: string; every_secs: number; runs: number; failures: number; last_run: number; last_ms: number; ok: boolean; message: string };
 type Info = {
-  host: { hostname: string | null; kernel: string | null; uptime_secs: number | null; cpu_cores: number | null; cpu_percent: number | null; load: number[]; memory: Usage; swap: Usage; disk: (Usage & { path: string }) | null };
+  host: { container: boolean; hostname: string | null; kernel: string | null; uptime_secs: number | null; cpu_cores: number | null; cpu_percent: number | null; load: number[]; memory: Usage; swap: Usage; disk: (Usage & { path: string }) | null };
   process: { pid: number; version: string; uptime_secs: number; cpu_percent: number | null; rss: number | null; threads: number | null; open_files: number | null };
   database: { engine: string; size: number | null };
   jobs: Job[];
@@ -23,6 +24,11 @@ function size(n: number | null | undefined) {
 const percent = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString('id-ID') + '%');
 const every = (s: number) => (s >= 3600 ? `${s / 3600} jam` : s >= 60 ? `${s / 60} menit` : `${s} detik`);
 const share = (u: Usage) => (u && u.total ? Math.round((u.used / u.total) * 1000) / 10 : null);
+
+function UsageGauge({ label, usage }: { label: string; usage: Usage }) {
+  if (usage && usage.total == null) return <div><dt>{label}</dt><dd>{size(usage.used)}<small>batas tidak terbaca</small></dd></div>;
+  return <Gauge label={label} value={share(usage)} note={usage?.total ? `${size(usage.used)} dari ${size(usage.total)}` : 'tidak ada'} />;
+}
 
 function Gauge({ label, value, note }: { label: string; value: number | null; note: string }) {
   return (
@@ -42,14 +48,15 @@ export default function System() {
     <>
       <PageHead title="Informasi sistem" sub={<Updated at={at} />} />
       <Stale error={error} at={at} retry={reload} />
-      <Card title="Server">
+      <Card title={host.container ? 'Container' : 'Server'}>
+        {host.container && <p className="muted">Hanya pemakaian container ini, tidak termasuk server fisik dan VM lain.</p>}
         <dl className="facts">
           <Gauge label="CPU" value={host.cpu_percent} note={[host.cpu_cores && host.cpu_cores + ' core', host.load.length && 'load ' + host.load.join(' / ')].filter(Boolean).join(', ')} />
-          <Gauge label="RAM" value={share(host.memory)} note={host.memory ? `${size(host.memory.used)} dari ${size(host.memory.total)}` : ''} />
-          <Gauge label="Disk" value={share(host.disk)} note={host.disk ? `${size(host.disk.used)} dari ${size(host.disk.total)}` : ''} />
-          <Gauge label="Swap" value={share(host.swap)} note={host.swap?.total ? `${size(host.swap.used)} dari ${size(host.swap.total)}` : 'tidak ada'} />
+          <UsageGauge label="RAM" usage={host.memory} />
+          <UsageGauge label="Disk" usage={host.disk} />
+          <UsageGauge label="Swap" usage={host.swap} />
           <div><dt>Host</dt><dd>{host.hostname || '-'}<small>{host.kernel && 'kernel ' + host.kernel}</small></dd></div>
-          <div><dt>Server menyala</dt><dd>{host.uptime_secs == null ? '-' : uptime(String(host.uptime_secs))}</dd></div>
+          <div><dt>{host.container ? 'Container menyala' : 'Server menyala'}</dt><dd>{host.uptime_secs == null ? '-' : uptime(String(host.uptime_secs))}</dd></div>
         </dl>
       </Card>
       <Card title="Layanan ACS">

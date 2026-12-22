@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.1
+- **Perbaikan Informasi sistem di container (Proxmox LXC, Docker)**: CPU, RAM, swap, dan lama menyala kini milik container itu sendiri. Sebelumnya bisa menampilkan angka seluruh server fisik
+- Bila batas RAM atau swap container tidak terbaca dari dalam, yang tampil hanya pemakaiannya
+
 ## 0.22.0
 - **Operasi massal, mode uplink Huawei**: GPON, EPON, atau Auto (`X_HW_UpPortMode`). Berlaku setelah reboot; reboot dijalankan terpisah dari riwayat. Bila mode tidak cocok dengan link yang sedang dipakai, harus mengetik UBAH
 - **Operasi massal, ganti URL ACS**, opsional beserta akun ACS. Harus mengetik PINDAH
