@@ -23,6 +23,7 @@ pub mod nbi;
 pub mod normalize;
 pub mod persist;
 pub mod portmap;
+pub mod probe;
 pub mod profiles;
 pub mod provision;
 pub mod schema;

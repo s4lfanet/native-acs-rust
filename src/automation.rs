@@ -1441,6 +1441,7 @@ pub fn install_hooks(auto: &Arc<Automation>, connreq: Arc<crate::connreq::ConnRe
             })
         })
     }));
+    crate::probe::spawn(auto.pool.clone(), auto.d, connreq.clone());
     crate::wake::spawn(auto.tasks.clone(), connreq);
 }
 

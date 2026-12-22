@@ -16,6 +16,16 @@ const TONE: Record<string, string> = { active: 'up', completed: 'up', stale: 'la
 
 export const Badge = ({ kind, children }: { kind: string; children: ReactNode }) => <span className={'badge ' + (TONE[kind] || '')}>{children}</span>;
 export const PresenceBadge = ({ value }: { value: Presence }) => <Badge kind={value}>{PRESENCE[value] || '-'}</Badge>;
+const PROBE: Record<string, string> = {
+  sent: 'menerima panggilan, menunggu Inform', unreachable: 'tidak menjawab panggilan', auth_failed: 'menolak akun panggilan',
+  cred_unknown: 'akun panggilan belum diketahui', blocked: 'alamat panggilan diblokir', http_error: 'membalas panggilan dengan error',
+};
+const every = (secs: number) => secs >= 3600 ? `${Math.round(secs / 3600)} jam` : secs >= 60 ? `${Math.round(secs / 60)} menit` : `${secs} detik`;
+/** Mengapa modem tidak Aktif: jadwal lapornya dan hasil panggilan terakhir. */
+export function presenceNote(d: Device): string {
+  if (d.presence === 'active') return '';
+  return [d.inform_interval ? 'jadwal lapor tiap ' + every(d.inform_interval) : '', (d.probe && PROBE[d.probe.status]) || ''].filter(Boolean).join(', ');
+}
 export const Time = ({ value }: { value: string | null }) => <time title={exact(value)}>{ago(value)}</time>;
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}</label>;
 
@@ -86,6 +96,7 @@ export function DeviceTable({ devices, onOpen, onTag, pick, empty }: { devices: 
               <td className="c-ip">
                 <span>{s['wan.pppoe_username'] || '-'}</span>
                 <small className="mono">{s['wan.ip'] || d.last_ip || '-'}</small>
+                {d.presence !== 'active' && !!s['wan.pppoe_username'] && <small>data terakhir</small>}
               </td>
               <td className="c-rx">
                 <span className={rx === undefined ? '' : 'tone-' + rxTone(Number(rx))}>{rx === undefined ? '-' : rx + ' dBm'}</span>
@@ -97,7 +108,7 @@ export function DeviceTable({ devices, onOpen, onTag, pick, empty }: { devices: 
               </td>
               <td className="c-up">{s['device.uptime'] ? uptime(s['device.uptime']) : '-'}</td>
               <td className="c-seen"><Time value={d.last_inform_at} /></td>
-              <td className="c-status"><PresenceBadge value={d.presence} />{!!d.pending_tasks && <small>{d.pending_tasks} tugas antre</small>}</td>
+              <td className="c-status"><PresenceBadge value={d.presence} />{presenceNote(d) && <small>{presenceNote(d)}</small>}{!!d.pending_tasks && <small>{d.pending_tasks} tugas antre</small>}</td>
               <td className="c-menu end">
                 <DeviceMenu device={d} onOpen={onOpen} onTag={onTag} />
               </td>

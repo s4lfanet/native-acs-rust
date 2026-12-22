@@ -389,6 +389,54 @@ async fn bulk_parameters(s: &Arc<AppState>, d: Dialect, zte: i64) {
     exec(s, d, "DELETE FROM acs_devices WHERE device_key = 'HW-1'").await;
 }
 
+/// Status Aktif/Terlambat/Offline mengikuti interval Inform tiap modem.
+async fn presence_by_interval(s: &Arc<AppState>, d: Dialect) {
+    let ago = |secs: u32| match d {
+        Dialect::Sqlite => format!("datetime('now','-{secs} seconds')"),
+        Dialect::Postgres => format!("(NOW() AT TIME ZONE 'UTC') - INTERVAL '{secs} seconds'"),
+    };
+    // (kunci, interval dilaporkan, umur Inform terakhir, status yang diharapkan)
+    let cases = [
+        ("PI-A", "300", 600, "active"),
+        ("PI-B", "300", 1200, "stale"),
+        ("PI-C", "300", 4000, "offline"),
+        ("PI-D", "", 4000, "active"),
+        ("PI-E", "abc", 10_000, "stale"),
+        ("PI-F", "43200", 80_000, "active"),
+        ("PI-G", "43200", 100_000, "stale"),
+        ("PI-H", "43200", 140_000, "offline"),
+        ("PI-I", "3600", 7000, "active"),
+        ("PI-J", "3600", 9000, "stale"),
+    ];
+    for (key, interval, age, _) in cases {
+        let at = ago(age);
+        exec(s, d, &format!("INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, data_model, inform_count, first_seen_at, last_inform_at) VALUES ('{key}', '0', 'PI', '{key}', 'Uji Jadwal', 'tr098', 1, {at}, {at})")).await;
+        if !interval.is_empty() {
+            exec(s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, secret, updated_at) SELECT id, 'InternetGatewayDevice.ManagementServer.PeriodicInformInterval', '{interval}', 'unsignedInt', FALSE, {{now}} FROM acs_devices WHERE device_key = '{key}'")).await;
+        }
+    }
+    for (key, _, _, want) in cases {
+        for p in ["active", "stale", "offline"] {
+            let (st, b) = api(
+                s,
+                "GET",
+                &format!("/devices?q={key}&presence={p}"),
+                TOKEN,
+                Value::Null,
+            )
+            .await;
+            assert_eq!(st, StatusCode::OK, "{b}");
+            assert_eq!(b["total"], i64::from(p == want), "{key} {p}: {b}");
+            if p == want {
+                assert_eq!(b["devices"][0]["presence"], want, "{key}");
+            }
+        }
+    }
+    let (_, b) = api(s, "GET", "/devices?q=PI-B", TOKEN, Value::Null).await;
+    assert_eq!(b["devices"][0]["inform_interval"], 300, "{b}");
+    exec(s, d, "DELETE FROM acs_devices WHERE product_class = 'PI'").await;
+}
+
 /// Saringan daftar dan perubahan tag banyak modem.
 async fn device_filters(s: &Arc<AppState>, d: Dialect) {
     let mut ids = Vec::new();
@@ -764,6 +812,7 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     let (_, b) = api(&s, "GET", "/devices?tag=lain", TOKEN, Value::Null).await;
     assert_eq!(b["total"], 0, "{b}");
     device_filters(&s, d).await;
+    presence_by_interval(&s, d).await;
 
     // konfigurasi satu modem
     let (st, c) = api(

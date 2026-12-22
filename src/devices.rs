@@ -6,10 +6,9 @@ use sqlx::{AnyPool, Row};
 
 use crate::persist::Dialect;
 
-/// Perangkat dianggap online bila Inform terakhir dalam jendela ini (sama dengan NMS).
-pub const ONLINE_WINDOW_SECS: u32 = 7200;
-/// Lewat jendela online tetapi masih dalam batas ini = "stale" (mungkin sedang mati listrik); lebih lama = offline.
-pub const STALE_WINDOW_SECS: u32 = 86_400;
+/// Jendela bawaan bila modem belum melaporkan interval Inform-nya.
+const ONLINE_DEFAULT_SECS: u32 = 7200;
+const STALE_DEFAULT_SECS: u32 = 86_400;
 
 fn s(row: &sqlx::any::AnyRow, c: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(c).ok().flatten()
@@ -20,25 +19,61 @@ fn i(row: &sqlx::any::AnyRow, c: &str) -> i64 {
         .unwrap_or(0)
 }
 
-fn within_expr(d: Dialect, secs: u32) -> String {
+/// Interval Periodic Inform yang dilaporkan modem (detik); 0 bila belum diketahui.
+fn interval_expr(d: Dialect) -> String {
+    let valid = match d {
+        Dialect::Sqlite => "p.value GLOB '[1-9]*' AND length(p.value) <= 7",
+        Dialect::Postgres => "p.value ~ '^[1-9][0-9]{0,6}$'",
+    };
+    format!(
+        "COALESCE((SELECT CAST(p.value AS INTEGER) FROM acs_parameters p WHERE p.device_id = acs_devices.id \
+         AND p.path IN ('InternetGatewayDevice.ManagementServer.PeriodicInformInterval', \
+         'Device.ManagementServer.PeriodicInformInterval') AND {valid} LIMIT 1), 0)"
+    )
+}
+
+/// Batas "Aktif": dua kali interval + 5 menit, antara 15 menit dan 2 hari.
+fn online_window(d: Dialect) -> String {
+    let i = interval_expr(d);
+    format!(
+        "(CASE WHEN {i} <= 0 THEN {ONLINE_DEFAULT_SECS} WHEN {i} * 2 + 300 < 900 THEN 900 \
+         WHEN {i} * 2 + 300 > 172800 THEN 172800 ELSE {i} * 2 + 300 END)"
+    )
+}
+
+/// Batas "Terlambat": empat kali batas aktif, minimal 1 jam; paling lama 1 hari
+/// atau batas aktif + satu interval bila itu lebih panjang.
+fn stale_window(d: Dialect) -> String {
+    let (i, w) = (interval_expr(d), online_window(d));
+    format!(
+        "(CASE WHEN {i} <= 0 THEN {STALE_DEFAULT_SECS} WHEN {w} * 4 < 3600 THEN 3600 \
+         WHEN {w} * 4 <= 86400 THEN {w} * 4 WHEN {w} + {i} > 86400 THEN {w} + {i} ELSE 86400 END)"
+    )
+}
+
+fn within_expr(d: Dialect, secs: &str) -> String {
     match d {
         Dialect::Sqlite => format!(
-            "(last_inform_at IS NOT NULL AND substr(CAST(last_inform_at AS TEXT),1,19) >= strftime('%Y-%m-%d %H:%M:%S','now','-{secs} seconds'))"
+            "(last_inform_at IS NOT NULL AND substr(CAST(last_inform_at AS TEXT),1,19) >= strftime('%Y-%m-%d %H:%M:%S','now','-' || {secs} || ' seconds'))"
         ),
         Dialect::Postgres => format!(
-            "(last_inform_at IS NOT NULL AND last_inform_at >= ((NOW() AT TIME ZONE 'UTC') - INTERVAL '{secs} seconds'))"
+            "(last_inform_at IS NOT NULL AND last_inform_at >= ((NOW() AT TIME ZONE 'UTC') - {secs} * INTERVAL '1 second'))"
         ),
     }
 }
 
 pub(crate) fn online_expr(d: Dialect) -> String {
-    within_expr(d, ONLINE_WINDOW_SECS)
+    within_expr(d, &online_window(d))
+}
+
+fn recent_expr(d: Dialect) -> String {
+    within_expr(d, &stale_window(d))
 }
 
 /// Kondisi SQL untuk status kehadiran: `active` | `stale` | `offline`.
 pub(crate) fn presence_expr(d: Dialect, presence: &str) -> Option<String> {
     let on = online_expr(d);
-    let st = within_expr(d, STALE_WINDOW_SECS);
+    let st = recent_expr(d);
     match presence {
         "active" => Some(on),
         "stale" => Some(format!("({st} AND NOT {on})")),
@@ -68,6 +103,8 @@ fn dev_json(d: Dialect, r: &sqlx::any::AnyRow) -> Value {
         "last_boot_at": s(r, "last_boot"),
         "online": i(r, "online") == 1,
         "presence": s(r, "presence"),
+        "inform_interval": Some(i(r, "interval_secs")).filter(|n| *n > 0),
+        "probe": crate::probe::result(i(r, "id")),
     })
 }
 
@@ -76,13 +113,14 @@ fn cols(d: Dialect) -> String {
         "id, device_key, oui, product_class, serial_number, manufacturer, model_name, software_version, hardware_version, \
          data_model, last_ip, mac_address, inform_count, {} AS first_seen, {} AS last_inform, {} AS last_boot, \
          CASE WHEN {} THEN 1 ELSE 0 END AS online, \
-         CASE WHEN {} THEN 'active' WHEN {} THEN 'stale' ELSE 'offline' END AS presence",
+         CASE WHEN {} THEN 'active' WHEN {} THEN 'stale' ELSE 'offline' END AS presence, {} AS interval_secs",
         d.ts("first_seen_at"),
         d.ts("last_inform_at"),
         d.ts("last_boot_at"),
         online_expr(d),
         online_expr(d),
-        within_expr(d, STALE_WINDOW_SECS)
+        recent_expr(d),
+        interval_expr(d)
     )
 }
 
@@ -279,7 +317,7 @@ pub async fn overview(pool: &AnyPool, d: Dialect) -> Result<Value, String> {
         "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN {on} THEN 1 ELSE 0 END),0) AS online, \
          COALESCE(SUM(CASE WHEN {st} AND NOT {on} THEN 1 ELSE 0 END),0) AS stale FROM acs_devices",
         on = online_expr(d),
-        st = within_expr(d, STALE_WINDOW_SECS)
+        st = recent_expr(d)
     );
     let r = sqlx::query(sqlx::AssertSqlSafe(sql))
         .fetch_one(pool)
