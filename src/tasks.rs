@@ -783,6 +783,49 @@ impl TaskQueue {
     /// Bila kredensial Connection Request modem belum dikenal, antrekan pembacaan
     /// `ManagementServer.ConnectionRequestUsername/Password` (dua tugas terpisah supaya
     /// modem yang menolak membaca password tetap menyerahkan username). Dibatasi sekali per 15 menit.
+    /// Setelah modem selesai menjalankan diagnostik yang diminta ACS ini, antrekan pembacaan
+    /// objek hasilnya. Kunci idempotensi `diag-{id tugas}` mencegah antrean ganda.
+    async fn queue_diagnostics_read(&self, device_key: &str) -> Result<(), TaskError> {
+        let sql = format!(
+            "SELECT id, payload FROM acs_tasks WHERE device_key = $1 AND rpc = 'SetParameterValues' \
+             AND status = 'completed' AND payload LIKE '%.DiagnosticsState%' AND finished_at >= {} \
+             ORDER BY id DESC LIMIT 1",
+            self.d.secs_ago(600)
+        );
+        let Some(row) = sqlx::query(self.q(&sql))
+            .bind(device_key)
+            .fetch_optional(&self.pool)
+            .await?
+        else {
+            return Ok(());
+        };
+        let id = get_i64(&row, "id");
+        let payload = get_str(&row, "payload").unwrap_or_default();
+        let Ok(AcsRequest::SetParameterValues { params, .. }) = serde_json::from_str(&payload)
+        else {
+            return Ok(());
+        };
+        let Some(object) = params
+            .iter()
+            .find_map(|p| p.name.strip_suffix("DiagnosticsState"))
+        else {
+            return Ok(());
+        };
+        self.create(NewTask {
+            device_key: device_key.to_string(),
+            request: AcsRequest::GetParameterValues {
+                names: vec![object.to_string()],
+            },
+            priority: 50,
+            idempotency_key: Some(format!("diag-{id}")),
+            expires_in_secs: Some(600),
+            max_attempts: None,
+            created_by: Some("diagnostik".into()),
+        })
+        .await?;
+        Ok(())
+    }
+
     async fn probe_cr_credentials(&self, device_key: &str) {
         let row =
             sqlx::query(self.q("SELECT id, data_model FROM acs_devices WHERE device_key = $1"))
@@ -819,6 +862,14 @@ impl TaskQueue {
 }
 
 impl WorkSource for TaskQueue {
+    fn diagnostics_complete<'a>(&'a self, device_key: &'a str) -> BoxFut<'a, ()> {
+        Box::pin(async move {
+            if let Err(e) = self.queue_diagnostics_read(device_key).await {
+                tracing::warn!(device = device_key, error = %e, "gagal mengantrekan hasil diagnostik");
+            }
+        })
+    }
+
     fn next<'a>(&'a self, device_key: &'a str) -> BoxFut<'a, Option<(u64, AcsRequest)>> {
         Box::pin(async move {
             self.probe_cr_credentials(device_key).await;

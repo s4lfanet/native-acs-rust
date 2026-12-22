@@ -6,7 +6,7 @@ export type Device = {
   inform_count: number; first_seen_at: string | null; last_inform_at: string | null; last_boot_at: string | null; presence: Presence;
 };
 export type Param = { path: string; value: string | null; type: string | null; writable: boolean | null };
-export type Task = { id: number; device_key: string; rpc: string; status: string; created_at: string | null; fault_string: string | null };
+export type Task = { id: number; device_key: string; rpc: string; status: string; created_at: string | null; fault_string: string | null; idempotency_key: string | null };
 export type Fault = { task_id: number; device_key: string; rpc: string; status: string; fault_code: number | null; fault_string: string | null; finished_at: string | null };
 export type Status = {
   version: string; database: string; schema: string;
@@ -16,3 +16,4 @@ export type Status = {
 export type Overview = { devices: { total: number; online: number; stale: number; offline: number }; tasks: Record<string, number> };
 export type User = { id: number; username: string; role: Me['role']; active: boolean; last_login_at: string | null };
 export type Update = { enabled: boolean; current: string; latest?: string; update_available?: boolean; message?: string; error?: string; progress?: { state: string; message: string } };
+export type StateItem = { domain: string; raw_path: string; raw_value: string; value: string | null; valid: boolean; note: string | null };

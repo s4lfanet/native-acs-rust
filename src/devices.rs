@@ -201,6 +201,17 @@ pub async fn detail(
             })
             .collect(),
     );
+    // Nama parameter rahasia saja (tanpa nilai): UI perlu tahu path kata sandi WiFi yang dimiliki modem.
+    let ssql = d.sql(&format!(
+        "SELECT path FROM acs_parameters WHERE device_id = $1 AND secret = {} ORDER BY path LIMIT 500",
+        if d == Dialect::Sqlite { "1" } else { "TRUE" }
+    ));
+    let names = sqlx::query(sqlx::AssertSqlSafe(ssql))
+        .bind(id)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    out["secret_paths"] = names.iter().map(|r| json!(s(r, "path"))).collect();
     Ok(Some(out))
 }
 

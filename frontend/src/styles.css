@@ -136,3 +136,10 @@ dialog::backdrop{background:rgb(0 0 0/.55)}dialog form{display:flex;flex-directi
  .table td.end{justify-content:flex-end;flex-wrap:wrap}.table td.end:empty{display:none}
 }
 @media (prefers-reduced-motion:no-preference){.side{transition:transform .18s ease-out,visibility .18s}.btn,.side nav a{transition:background-color .12s ease-out,color .12s ease-out}}
+
+.facts small { display: block; color: var(--sub); }
+.tone-ok { color: var(--up); }
+.tone-warn { color: var(--late); }
+.tone-bad { color: var(--down); }
+
+.formrow ~ .facts, .formrow ~ .muted { margin-top: 12px; }
