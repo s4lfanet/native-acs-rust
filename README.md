@@ -134,7 +134,7 @@ sudo -u native-acs sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-
 | operator | melihat + aksi operasional (tugas, reboot, bersihkan antrean, connection request) |
 | viewer | hanya melihat |
 
-Kata sandi minimal 10 karakter (Argon2id). Sesi berlaku 12 jam. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
+Kata sandi minimal 10 karakter (Argon2id). Sesi berakhir setelah 7 hari tidak dipakai. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
 
 ## Otomasi (mode mandiri)
 

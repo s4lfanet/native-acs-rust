@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.2
+- **Perbaikan login web yang sering keluar sendiri**: sesi tetap ada setelah tab atau browser ditutup, dan tidak hilang saat server dimulai ulang, diperbarui, atau jaringan putus
+- Sesi berakhir setelah 7 hari tidak dipakai (sebelumnya selalu 12 jam sejak masuk). Tombol Keluar tetap mengakhirinya saat itu juga, di semua tab
+- **Informasi sistem**: bila batas RAM container tidak terbaca dari dalam, pemakaiannya dibandingkan dengan RAM server fisik dan ditandai jelas
+
 ## 0.22.1
 - **Perbaikan Informasi sistem di container (Proxmox LXC, Docker)**: CPU, RAM, swap, dan lama menyala kini milik container itu sendiri. Sebelumnya bisa menampilkan angka seluruh server fisik
 - Bila batas RAM atau swap container tidak terbaca dari dalam, yang tampil hanya pemakaiannya

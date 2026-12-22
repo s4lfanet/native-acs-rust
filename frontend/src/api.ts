@@ -6,13 +6,25 @@ export const storage = {
   del(area: 'localStorage' | 'sessionStorage', key: string) { try { window[area].removeItem(key); } catch { /* penyimpanan diblokir */ } },
 };
 
-let token = storage.get('sessionStorage', 'acs_token') || '';
+const TOKEN_KEY = 'acs_token';
+let token = storage.get('localStorage', TOKEN_KEY) || storage.get('sessionStorage', TOKEN_KEY) || '';
 export const getToken = () => token;
+/** Sesi akun tetap ada setelah tab atau browser ditutup; server yang menentukan kapan berakhir. */
 export function setToken(next: string) {
+  const old = token;
   token = next;
-  if (next) storage.set('sessionStorage', 'acs_token', next);
-  else storage.del('sessionStorage', 'acs_token');
+  storage.del('sessionStorage', TOKEN_KEY);
+  if (next) storage.set('localStorage', TOKEN_KEY, next);
+  // Tab lain mungkin sudah masuk lagi dengan sesi baru; jangan ikut terhapus.
+  else if (storage.get('localStorage', TOKEN_KEY) === old) storage.del('localStorage', TOKEN_KEY);
 }
+/** Token mesin tidak pernah kedaluwarsa, jadi hanya disimpan selama tab ini terbuka. */
+export function setMachineToken(next: string) {
+  token = next;
+  storage.set('sessionStorage', TOKEN_KEY, next);
+}
+/** Masuk atau keluar di satu tab berlaku di tab lain. */
+addEventListener('storage', (e) => { if (e.key === TOKEN_KEY && (e.newValue ?? '') !== token) location.reload(); });
 export const EXPIRED = 'acs:expired';
 
 /* Beberapa bagian halaman membutuhkan data yang sama; permintaan GET yang masih berjalan dipakai bersama. */

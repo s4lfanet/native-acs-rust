@@ -535,6 +535,37 @@ fn req(
     }
 }
 
+async fn time_text(s: &Arc<AppState>, secs: i64) -> String {
+    let sql = if s.cfg.database_url.starts_with("postgres") {
+        format!(
+            "SELECT TO_CHAR((NOW() AT TIME ZONE 'UTC') + INTERVAL '{secs} seconds', 'YYYY-MM-DD HH24:MI:SS')"
+        )
+    } else {
+        format!("SELECT strftime('%Y-%m-%d %H:%M:%S', 'now', '+{secs} seconds')")
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(&s.pool)
+        .await
+        .unwrap()
+}
+
+async fn set_expiry(s: &Arc<AppState>, at: &str) {
+    let sql = format!("UPDATE acs_sessions SET expires_at = '{at}'");
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(&s.pool)
+        .await
+        .unwrap();
+}
+
+async fn status_of(s: &Arc<AppState>, token: &str) -> StatusCode {
+    let req = Request::builder()
+        .uri("/api/v1/auth/me")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    router(s.clone()).oneshot(req).await.unwrap().status()
+}
+
 async fn login_as(s: &Arc<AppState>, user: &str, pw: &str) -> (StatusCode, serde_json::Value) {
     let (st, b) = call(
         s,
@@ -607,6 +638,23 @@ async fn accounts_roles_lockout_and_session_revocation() {
 
     // token sesi + peran
     let (st, op) = login_as(&s, "acc-operator", pw).await;
+    // sesi yang dipakai diperpanjang; yang sudah lewat tetap ditolak
+    let fresh = op["token"].as_str().unwrap().to_string();
+    let (now, soon) = (time_text(&s, 0).await, time_text(&s, 7200).await);
+    set_expiry(&s, &soon).await;
+    assert_eq!(status_of(&s, &fresh).await, StatusCode::OK);
+    let left: String = sqlx::query_scalar("SELECT CAST(MAX(expires_at) AS TEXT) FROM acs_sessions")
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    assert!(
+        left[..19] > soon[..19],
+        "{left} harus lebih lama dari {soon}"
+    );
+    let keep = left[..19].to_string();
+    set_expiry(&s, &now).await;
+    assert_eq!(status_of(&s, &fresh).await, StatusCode::UNAUTHORIZED);
+    set_expiry(&s, &keep).await;
     assert_eq!(st, StatusCode::OK);
     let optok = op["token"].as_str().unwrap().to_string();
     assert_eq!(op["role"], "operator");

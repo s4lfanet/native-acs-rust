@@ -20,21 +20,29 @@ import FirmwarePage from './pages/Firmware';
 import Settings from './pages/Settings';
 import System from './pages/System';
 
+const RETRY_MS = 3000;
+
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [checking, setChecking] = useState(Boolean(getToken()));
   const [notice, setNotice] = useState('');
 
   const enter = useCallback(async () => {
-    try {
-      setMe(await api<Me>('/auth/me'));
-      setNotice('');
-    } catch (e) {
-      setToken('');
-      setNotice((e as Error).message);
-    } finally {
-      setChecking(false);
+    // Hanya token yang ditolak server (401, lihat EXPIRED) yang mengakhiri sesi. Server yang sedang
+    // dimulai ulang atau jaringan putus ditunggu.
+    setChecking(true);
+    while (getToken()) {
+      try {
+        setMe(await api<Me>('/auth/me'));
+        setNotice('');
+        break;
+      } catch (e) {
+        if (!getToken()) break;
+        setNotice((e as Error).message);
+        await new Promise((done) => setTimeout(done, RETRY_MS));
+      }
     }
+    setChecking(false);
   }, []);
   const leave = useCallback((message = '') => { setToken(''); setMe(null); setNotice(message); }, []);
 
@@ -45,7 +53,14 @@ export default function App() {
     return () => removeEventListener(EXPIRED, expired);
   }, [leave]);
 
-  if (checking) return <p className="empty" role="status">Memeriksa sesi…</p>;
+  if (checking) {
+    return (
+      <div className="empty" role="status">
+        <p>{notice ? 'Server belum bisa dihubungi, mencoba lagi…' : 'Memeriksa sesi…'}</p>
+        {notice && <button type="button" className="btn small" onClick={() => leave()}>Keluar</button>}
+      </div>
+    );
+  }
   if (!me) return <Login notice={notice} onDone={enter} />;
   const admin = me.role === 'admin';
   return (

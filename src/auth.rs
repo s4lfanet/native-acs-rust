@@ -19,7 +19,10 @@ use sqlx::{AnyPool, Row};
 
 use crate::persist::Dialect;
 
-pub const SESSION_SECS: u64 = 12 * 3600;
+/// Sesi berakhir setelah selama ini tidak dipakai; pemakaian memperpanjangnya.
+pub const SESSION_SECS: u64 = 7 * 24 * 3600;
+/// Perpanjangan ditulis paling sering sekali per selang ini, bukan setiap permintaan.
+const RENEW_SECS: u64 = 3600;
 pub const MAX_FAILS: u32 = 5;
 pub const LOCK_SECS: u64 = 15 * 60;
 const MAX_TRACKED: usize = 10_000;
@@ -387,22 +390,44 @@ fn dummy_hash() -> &'static str {
     })
 }
 
-/// Pemilik token sesi yang masih berlaku dan aktif.
-pub async fn principal_for(pool: &AnyPool, d: Dialect, token: &str) -> Option<Principal> {
-    let sql = d.sql(
-        "SELECT u.id, u.username, u.role FROM acs_sessions s JOIN acs_users u ON u.id = s.user_id \
-         WHERE s.token_hash = $1 AND s.expires_at > {now} AND u.active = 1",
-    );
+/// Pemilik token sesi yang masih berlaku dan aktif. `Err` = database bermasalah, bukan token salah.
+pub async fn principal_for(
+    pool: &AnyPool,
+    d: Dialect,
+    token: &str,
+) -> Result<Option<Principal>, AuthError> {
+    let sql = d.sql(&format!(
+        "SELECT u.id, u.username, u.role, CASE WHEN s.expires_at < {} THEN 1 ELSE 0 END AS renew \
+         FROM acs_sessions s JOIN acs_users u ON u.id = s.user_id \
+         WHERE s.token_hash = $1 AND s.expires_at > {{now}} AND u.active = 1",
+        d.in_secs(SESSION_SECS - RENEW_SECS)
+    ));
     let r = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(token_hash(token))
         .fetch_optional(pool)
-        .await
-        .ok()??;
-    Some(Principal {
-        username: gs(&r, "username")?,
-        role: Role::parse(&gs(&r, "role")?)?,
-        user_id: Some(gi(&r, "id")),
-    })
+        .await?;
+    let Some(r) = r else { return Ok(None) };
+    if gi(&r, "renew") == 1 {
+        let sql = d.sql(&format!(
+            "UPDATE acs_sessions SET expires_at = {} WHERE token_hash = $1",
+            d.in_secs(SESSION_SECS)
+        ));
+        let renewed = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(token_hash(token))
+            .execute(pool)
+            .await;
+        if let Err(e) = renewed {
+            tracing::warn!(error = %e, "sesi web belum diperpanjang; dicoba lagi nanti");
+        }
+    }
+    let role = gs(&r, "role").and_then(|v| Role::parse(&v));
+    Ok(gs(&r, "username")
+        .zip(role)
+        .map(|(username, role)| Principal {
+            username,
+            role,
+            user_id: Some(gi(&r, "id")),
+        }))
 }
 
 pub async fn logout(pool: &AnyPool, d: Dialect, token: &str) {
