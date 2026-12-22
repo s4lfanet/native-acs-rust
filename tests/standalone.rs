@@ -907,6 +907,7 @@ async fn schema_v1_database_is_migrated_to_accounts() {
     let (_d, s) = standalone(None).await;
     // simulasi DB buatan v0.3.0: tanpa tabel akun, versi skema 1
     for t in [
+        "acs_workflows",
         "acs_presets",
         "acs_prov_state",
         "acs_prov_rules",

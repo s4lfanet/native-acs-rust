@@ -20,6 +20,7 @@ const TOKEN: &str = "test-token-0123456789abcdef";
 const DEV: &str = "AABBCC-F670L-ZTEG0001";
 const SSID: &str = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID";
 const TABLES: &[&str] = &[
+    "acs_workflows",
     "acs_presets",
     "acs_prov_state",
     "acs_prov_rules",
@@ -420,6 +421,201 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
         .await
         .0,
         StatusCode::OK
+    );
+
+    // workflow: berjalan bertahap, satu per jenis
+    let wf = format!("/devices/{DEV}/workflows");
+    let (st, b) = api(&s, "POST", &wf, TOKEN, json!({ "kind": "zte_http_wan" })).await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(
+        api(&s, "POST", &wf, TOKEN, json!({ "kind": "zte_http_wan" }))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        api(
+            &s,
+            "POST",
+            &wf,
+            TOKEN,
+            json!({ "kind": "nokia_pppoe", "vlan": 100, "username": "a" })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    a.run_workflows().await.unwrap();
+    a.run_workflows().await.unwrap();
+    assert_eq!(
+        count(
+            &s,
+            d,
+            "SELECT COUNT(*) FROM acs_tasks WHERE created_by = 'acs-workflow'"
+        )
+        .await,
+        1
+    );
+    exec(&s, d, "UPDATE acs_tasks SET status = 'failed', fault_string = 'ditolak modem' WHERE created_by = 'acs-workflow'").await;
+    a.run_workflows().await.unwrap();
+    let (_, b) = api(&s, "GET", &wf, TOKEN, Value::Null).await;
+    assert_eq!(b["workflows"][0]["status"], "failed", "{b}");
+
+    // NBI: mati sampai diaktifkan admin
+    async fn nbi(
+        s: &Arc<AppState>,
+        method: &str,
+        uri: &str,
+        auth: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let b = Request::builder()
+            .method(method)
+            .uri(format!("/nbi{uri}"))
+            .header(header::AUTHORIZATION, auth);
+        let body = if body.is_null() {
+            Body::empty()
+        } else {
+            Body::from(body.to_string())
+        };
+        let r = router(s.clone())
+            .oneshot(b.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = r.status();
+        let bytes = r.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+    assert_eq!(
+        nbi(
+            &s,
+            "GET",
+            "/devices",
+            &format!("Bearer {TOKEN}"),
+            Value::Null
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api(&s, "POST", "/settings/nbi", &op, Value::Null).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (st, b) = api(&s, "POST", "/settings/nbi", TOKEN, Value::Null).await;
+    assert_eq!(st, StatusCode::OK);
+    let basic = {
+        use base64::Engine;
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD
+                .encode(format!("radius:{}", b["password"].as_str().unwrap()))
+        )
+    };
+    let wrong = format!(
+        "Basic {}",
+        base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            ["x", "y"].join(":")
+        )
+    );
+    assert_eq!(
+        nbi(&s, "GET", "/devices", &wrong, Value::Null).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // query gaya Radius, termasuk VirtualParameters
+    let q = "/devices?query=%7B%22VirtualParameters.softwareVersion%22%3A%22V1%22%7D";
+    exec(&s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({dev}, 'InternetGatewayDevice.DeviceInfo.SoftwareVersion', 'V1', 'xsd:string', FALSE, FALSE, {{now}})")).await;
+    let psk = ["jangan", "bocor"].join("-");
+    exec(&s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({dev}, 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.KeyPassphrase', '{psk}', 'xsd:string', TRUE, TRUE, {{now}})")).await;
+    let (st, list) = nbi(&s, "GET", q, &basic, Value::Null).await;
+    assert_eq!(st, StatusCode::OK, "{list}");
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    assert_eq!(list[0]["_id"], DEV);
+    assert_eq!(list[0]["_deviceId"]["_SerialNumber"], "ZTEG0001");
+    assert_eq!(
+        list[0]["InternetGatewayDevice"]["LANDevice"]["1"]["WLANConfiguration"]["1"]["SSID"]["_value"],
+        "baru"
+    );
+    assert_eq!(
+        list[0]["VirtualParameters"]["softwareVersion"]["_value"],
+        "V1"
+    );
+    assert!(!list.to_string().contains(&psk));
+    let (_, one) = nbi(
+        &s,
+        "GET",
+        "/devices?projection=_lastInform",
+        &basic,
+        Value::Null,
+    )
+    .await;
+    assert!(one[0].get("InternetGatewayDevice").is_none(), "{one}");
+    let uri = format!("/devices/{DEV}/tasks?timeout=3000&connection_request");
+    let (st, t) = nbi(&s, "POST", &uri, &basic, json!({ "name": "setParameterValues", "parameterValues": [[SSID, "dari-radius", "xsd:string"]] })).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{t}");
+    let (st, _) = nbi(&s, "POST", &uri, &basic, json!({ "name": "setParameterValues", "parameterValues": [["InternetGatewayDevice.ManagementServer.URL", "http://jahat"]] })).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        nbi(&s, "POST", &uri, &basic, json!({ "name": "factoryReset" }))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, list) = nbi(
+        &s,
+        "GET",
+        &format!("/tasks?query=%7B%22device%22%3A%22{DEV}%22%7D"),
+        &basic,
+        Value::Null,
+    )
+    .await;
+    let id = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["_id"] == t["_id"])
+        .unwrap()["_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        nbi(&s, "DELETE", &format!("/tasks/{id}"), &basic, Value::Null)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        nbi(
+            &s,
+            "POST",
+            &format!("/devices/{DEV}/tags/vip"),
+            &basic,
+            Value::Null
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert!(a.tags(dev).await.unwrap().contains(&"vip".to_string()));
+    for empty in ["/presets", "/provisions", "/faults"] {
+        assert_eq!(
+            nbi(&s, "GET", empty, &basic, Value::Null).await.0,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(
+        api(&s, "DELETE", "/settings/nbi", TOKEN, Value::Null)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        nbi(&s, "GET", "/devices", &basic, Value::Null).await.0,
+        StatusCode::NOT_FOUND
     );
 
     // pengaturan

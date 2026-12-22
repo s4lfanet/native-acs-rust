@@ -4,21 +4,22 @@ import { api, useLoad } from '../api';
 import { Badge, Card, Empty, Field, Loading, PageHead, useAsk, useMe } from '../ui';
 import { stateLabel, stateTone, type Rule } from './Provision';
 
-type Action = { type: string; tag?: string; rule_id?: number };
+type Action = { type: string; tag?: string; rule_id?: number; workflow?: string };
+const WORKFLOW = new Map([['fh_acl_rules', 'ACL FiberHome'], ['zte_http_wan', 'web ZTE dari WAN']]);
 type Preset = {
   id: number; name: string; enabled: boolean; mode: string; events: string; require_tag: string; data_model: string;
   manufacturers: string; products: string; skip_products: string; actions: Action[]; matched: number; executed: number;
 };
 type Data = { presets: Preset[]; event_codes: string[] };
 
-const KIND: Record<string, string> = { add_tag: 'Tambah tag', remove_tag: 'Hapus tag', refresh_params: 'Ambil parameter', run_provision: 'Periksa aturan provision' };
+const KIND: Record<string, string> = { add_tag: 'Tambah tag', remove_tag: 'Hapus tag', refresh_params: 'Ambil parameter', run_provision: 'Periksa aturan provision', run_workflow: 'Jalankan workflow' };
 
 export default function Presets() {
   const { data, error, reload } = useLoad(() => Promise.all([api<Data>('/automation/presets'), api<{ rules: Rule[] }>('/automation/rules')]), []);
   const [open, setOpen] = useState<number | 'new' | null>(null);
   const admin = useMe().role === 'admin';
   const done = () => { setOpen(null); reload(); };
-  const describe = (a: Action, rules: Rule[]) => `${KIND[a.type] || a.type}${a.tag ? ' “' + a.tag + '”' : ''}${a.rule_id ? ': ' + (rules.find((r) => r.id === a.rule_id)?.name ?? 'aturan sudah dihapus') : ''}`;
+  const describe = (a: Action, rules: Rule[]) => `${KIND[a.type] || a.type}${a.tag ? ' “' + a.tag + '”' : ''}${a.rule_id ? ': ' + (rules.find((r) => r.id === a.rule_id)?.name ?? 'aturan sudah dihapus') : ''}${a.workflow ? ': ' + (WORKFLOW.get(a.workflow) ?? a.workflow) : ''}`;
   return (
     <>
       <PageHead title="Preset" sub="Yang dilakukan ACS saat modem mengirim event tertentu">
@@ -80,8 +81,9 @@ function Editor({ preset, codes, rules, done }: { preset?: Preset; codes: string
       <h3>Aksi</h3>
       {p.actions.map((a, i) => (
         <div className="param two" key={i}>
-          <select aria-label="Aksi" value={a.type} onChange={(e) => action(i, { type: e.target.value, ...(e.target.value === 'run_provision' ? { rule_id: rules[0]?.id } : {}) })}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          <select aria-label="Aksi" value={a.type} onChange={(e) => action(i, { type: e.target.value, ...(e.target.value === 'run_provision' ? { rule_id: rules[0]?.id } : e.target.value === 'run_workflow' ? { workflow: 'fh_acl_rules' } : {}) })}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           {a.type === 'run_provision' ? <select aria-label="Aturan" value={a.rule_id ?? ''} onChange={(e) => action(i, { type: a.type, rule_id: Number(e.target.value) })}>{rules.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
+            : a.type === 'run_workflow' ? <select aria-label="Workflow" value={a.workflow ?? ''} onChange={(e) => action(i, { type: a.type, workflow: e.target.value })}>{[...WORKFLOW].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             : a.type.endsWith('_tag') ? <input aria-label="Tag" required placeholder="nama tag" value={a.tag ?? ''} onChange={(e) => action(i, { type: a.type, tag: e.target.value.toLowerCase() })} /> : <span />}
           <button type="button" className="btn icon" aria-label="Hapus aksi" disabled={p.actions.length < 2} onClick={() => set({ actions: p.actions.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>
         </div>

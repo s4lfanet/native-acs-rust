@@ -10,8 +10,9 @@ use crate::db;
 use crate::persist::Dialect;
 
 /// Versi skema yang dibuat biner ini (DDL dasar = versi 1; versi 2 = akun & sesi web;
-/// versi 3 = pengaturan, tag, aturan provision, preset).
-pub const SCHEMA_VERSION: i64 = 3;
+/// versi 3 = pengaturan, tag, aturan provision, preset;
+/// versi 4 = workflow).
+pub const SCHEMA_VERSION: i64 = 4;
 
 const SQLITE_DDL: &str = include_str!("../schema/sqlite.sql");
 const POSTGRES_DDL: &str = include_str!("../schema/postgres.sql");
@@ -42,6 +43,13 @@ const SQLITE_MIGRATIONS: Migrations = &[
             "CREATE TABLE acs_presets (id INTEGER PRIMARY KEY AUTOINCREMENT, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, last_event_id INTEGER NOT NULL DEFAULT 0, matched INTEGER NOT NULL DEFAULT 0, executed INTEGER NOT NULL DEFAULT 0, last_run_at DATETIME, updated_at DATETIME NOT NULL, updated_by VARCHAR(100))",
         ],
     ),
+    (
+        4,
+        &[
+            "CREATE TABLE acs_workflows (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, kind VARCHAR(32) NOT NULL, args TEXT NOT NULL, secret TEXT, memo TEXT NOT NULL, status VARCHAR(12) NOT NULL, note VARCHAR(400), steps INTEGER NOT NULL DEFAULT 0, last_task_id INTEGER, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, finished_at DATETIME, created_by VARCHAR(100))",
+            "CREATE INDEX ix_acs_workflows_status ON acs_workflows (status, updated_at)",
+        ],
+    ),
 ];
 const POSTGRES_MIGRATIONS: Migrations = &[
     (
@@ -64,6 +72,13 @@ const POSTGRES_MIGRATIONS: Migrations = &[
             "CREATE TABLE acs_prov_rules (id SERIAL PRIMARY KEY, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, updated_at TIMESTAMP NOT NULL, updated_by VARCHAR(100))",
             "CREATE TABLE acs_prov_state (device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, rule_id INTEGER NOT NULL REFERENCES acs_prov_rules (id) ON DELETE CASCADE, rule_hash VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, note VARCHAR(400), applied_at TIMESTAMP, checked_at TIMESTAMP, PRIMARY KEY (device_id, rule_id))",
             "CREATE TABLE acs_presets (id SERIAL PRIMARY KEY, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, last_event_id INTEGER NOT NULL DEFAULT 0, matched INTEGER NOT NULL DEFAULT 0, executed INTEGER NOT NULL DEFAULT 0, last_run_at TIMESTAMP, updated_at TIMESTAMP NOT NULL, updated_by VARCHAR(100))",
+        ],
+    ),
+    (
+        4,
+        &[
+            "CREATE TABLE acs_workflows (id SERIAL PRIMARY KEY, device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, kind VARCHAR(32) NOT NULL, args TEXT NOT NULL, secret TEXT, memo TEXT NOT NULL, status VARCHAR(12) NOT NULL, note VARCHAR(400), steps INTEGER NOT NULL DEFAULT 0, last_task_id INTEGER, created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL, finished_at TIMESTAMP, created_by VARCHAR(100))",
+            "CREATE INDEX ix_acs_workflows_status ON acs_workflows (status, updated_at)",
         ],
     ),
 ];

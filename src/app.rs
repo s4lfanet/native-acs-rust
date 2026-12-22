@@ -81,6 +81,7 @@ pub fn router(state: Shared) -> Router {
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
         .nest("/api/v1", api)
+        .nest("/nbi", crate::nbi::routes(state.clone()))
         .layer(middleware::from_fn_with_state(state.clone(), count))
         .layer(RequestBodyLimitLayer::new(state.cfg.max_body_bytes))
         .layer(TimeoutLayer::with_status_code(
@@ -568,7 +569,7 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
         axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
     );
     // Aturan, preset, dan pengaturan berlaku ke banyak modem: hanya admin yang mengubah.
-    if write && (path.starts_with("/automation") || path == "/settings") {
+    if write && (path.starts_with("/automation") || path.starts_with("/settings")) {
         return Role::Admin;
     }
     if path.starts_with("/auth/") {
@@ -853,7 +854,7 @@ fn token_ok(headers: &HeaderMap, expected: &str) -> bool {
     constant_time_eq(got.as_bytes(), expected.as_bytes())
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
