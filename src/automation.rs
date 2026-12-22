@@ -63,6 +63,8 @@ pub struct Action {
     pub tag: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -152,7 +154,7 @@ fn target(r: &AnyRow) -> Target {
 }
 
 impl Automation {
-    fn sql(&self, s: &str) -> AssertSqlSafe<String> {
+    pub(crate) fn sql(&self, s: &str) -> AssertSqlSafe<String> {
         AssertSqlSafe(self.d.sql(s))
     }
 
@@ -224,6 +226,17 @@ impl Automation {
             .await?
             .first()
             .map(|r| int(r, "id")))
+    }
+
+    pub async fn device_maker(&self, key: &str) -> Res<Option<(i64, String)>> {
+        Ok(self
+            .rows(
+                "SELECT id, manufacturer FROM acs_devices WHERE device_key = $1",
+                &[key],
+            )
+            .await?
+            .first()
+            .map(|r| (int(r, "id"), text(r, "manufacturer"))))
     }
 
     pub async fn tags(&self, device_id: i64) -> Res<Vec<String>> {
@@ -421,7 +434,7 @@ impl Automation {
         Ok(Var { value, secret })
     }
 
-    async fn params_of(&self, device_id: i64) -> Res<BTreeMap<String, (String, bool)>> {
+    pub(crate) async fn params_of(&self, device_id: i64) -> Res<BTreeMap<String, (String, bool)>> {
         let rows = sqlx::query(self.sql(
             "SELECT path, value, CASE WHEN secret THEN 1 ELSE 0 END AS secret FROM acs_parameters WHERE device_id = $1",
         ))
@@ -876,6 +889,20 @@ impl Automation {
                 self.remove_tag(t.id, tag).await?;
                 Ok(true)
             }
+            ("run_workflow", _, _) => {
+                let Some(kind) = a
+                    .workflow
+                    .as_deref()
+                    .filter(|k| crate::workflows::PRESET_KINDS.contains(k))
+                else {
+                    return Ok(false);
+                };
+                let args = crate::workflows::Args::default();
+                Ok(self
+                    .create_workflow(t.id, kind, &args, None, BY_PRESET, true)
+                    .await?
+                    .is_some())
+            }
             ("run_provision", _, Some(rule)) => {
                 // Majukan giliran pemeriksaan; aturan tetap mengikuti dry_run/apply-nya sendiri.
                 let r = sqlx::query(self.sql("UPDATE acs_prov_state SET checked_at = '1970-01-01 00:00:00' WHERE device_id = $1 AND rule_id = $2"))
@@ -990,17 +1017,28 @@ impl Automation {
             kind: "add_tag".into(),
             tag: Some(t.into()),
             rule_id: None,
+            workflow: None,
         };
         let refresh = || Action {
             kind: "refresh_params".into(),
             tag: None,
             rule_id: None,
+            workflow: None,
         };
         let prov = |k: &str| {
             rules.get(k).map(|id| Action {
                 kind: "run_provision".into(),
                 tag: None,
                 rule_id: Some(*id),
+                workflow: None,
+            })
+        };
+        let workflow = |k: &str| {
+            Some(Action {
+                kind: "run_workflow".into(),
+                tag: None,
+                rule_id: None,
+                workflow: Some(k.into()),
             })
         };
         // Padanan preset GenieACS multitab.
@@ -1039,7 +1077,11 @@ impl Automation {
                 "remoteweb",
                 "remoteweb — akses web remote (WAN)",
                 "",
-                vec![prov("acs_remote_web")],
+                vec![
+                    prov("acs_remote_web"),
+                    workflow("fh_acl_rules"),
+                    workflow("zte_http_wan"),
+                ],
             ),
         ];
         let mut n = 0;
@@ -1074,9 +1116,34 @@ impl Automation {
 
     /// Pasang bawaan SEKALI (yang dihapus operator tidak dipasang ulang otomatis).
     pub async fn seed_once(&self) -> Res<()> {
-        if self.setting("seed_version").await?.as_deref() != Some("1") {
-            self.seed_presets("system").await?;
-            self.set_setting("seed_version", "1").await?;
+        match self.setting("seed_version").await?.as_deref() {
+            Some("2") => return Ok(()),
+            Some("1") => self.upgrade_remoteweb().await?,
+            _ => {
+                self.seed_presets("system").await?;
+            }
+        }
+        self.set_setting("seed_version", "2").await
+    }
+
+    /// 0.9.0 memasang preset `remoteweb` tanpa workflow. Lengkapi hanya bila belum disentuh operator.
+    async fn upgrade_remoteweb(&self) -> Res<()> {
+        for mut p in self.presets().await? {
+            let untouched = p.builtin_key.as_deref() == Some("remoteweb")
+                && !p.enabled
+                && p.def.actions.len() == 1
+                && p.def.actions[0].kind == "run_provision";
+            if untouched {
+                for kind in crate::workflows::PRESET_KINDS {
+                    p.def.actions.push(Action {
+                        kind: "run_workflow".into(),
+                        tag: None,
+                        rule_id: None,
+                        workflow: Some(kind.to_string()),
+                    });
+                }
+                self.save_preset(&p, false, "system").await?;
+            }
         }
         Ok(())
     }
@@ -1150,6 +1217,9 @@ impl Automation {
             Ok(n) if n > 0 => tracing::info!(tasks = n, "ambil parameter otomatis"),
             Ok(_) => {}
             Err(e) => tracing::warn!(error = %e, "ambil parameter otomatis gagal"),
+        }
+        if let Err(e) = self.run_workflows().await {
+            tracing::warn!(error = %e, "putaran workflow gagal");
         }
         match self.run_rules().await {
             Ok(n) if n > 0 => tracing::info!(tasks = n, "provision diterapkan"),
