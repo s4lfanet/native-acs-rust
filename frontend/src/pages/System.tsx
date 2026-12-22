@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
-import { RotateCw } from 'lucide-react';
 import { api, useLoad } from '../api';
-import { Badge, Card, Empty, Loading, PageHead, STATUS, Stale, Time, clockTime } from '../ui';
+import { Badge, Card, Empty, Loading, PageHead, STATUS, Stale, Time, Updated } from '../ui';
 import { uptime } from '../reading';
 import type { Task } from '../types';
 
@@ -41,9 +40,7 @@ export default function System() {
   const automatic = tasks.filter((t) => t.created_by?.startsWith('acs-')).slice(0, 10);
   return (
     <>
-      <PageHead title="Sistem" sub={at ? 'Diperbarui pukul ' + clockTime(at) : undefined}>
-        <button type="button" className="btn" onClick={reload}><RotateCw size={16} aria-hidden="true" />Muat ulang</button>
-      </PageHead>
+      <PageHead title="Informasi sistem" sub={<Updated at={at} />} />
       <Stale error={error} at={at} retry={reload} />
       <Card title="Server">
         <dl className="facts">
@@ -85,7 +82,7 @@ export default function System() {
       <Card title="Tugas otomatis terbaru" aside={<Link to="/tugas">Semua tugas</Link>} flush>
         {automatic.length ? (
           <ul className="feed">{automatic.map((t) => (
-            <li key={t.id}><Link to={'/perangkat/' + encodeURIComponent(t.device_key)}><span className="mono">{t.device_key}</span><small>#{t.id} {t.rpc} · {t.created_by} · {STATUS[t.status] || t.status} · <Time value={t.created_at} /></small></Link></li>
+            <li key={t.id}><Link to={'/perangkat/' + encodeURIComponent(t.device_key)}><span className="mono">{t.device_key}</span><small>#{t.id} {t.rpc}, {t.created_by}, {(STATUS[t.status] || t.status).toLowerCase()}, <Time value={t.created_at} /></small></Link></li>
           ))}</ul>
         ) : <Empty>Belum ada tugas otomatis.</Empty>}
       </Card>

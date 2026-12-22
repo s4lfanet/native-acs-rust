@@ -29,6 +29,23 @@ export async function api<T = unknown>(path: string, { method = 'GET', body }: {
 
 export const AUTO_KEY = 'acs_auto';
 
+/* Bilah atas memicu muat ulang semua data di halaman dan menampilkan waktu data terakhir. */
+const REFRESH = 'acs:refresh', ACTIVITY = 'acs:activity';
+let running = 0;
+let latest: Date | null = null;
+const note = (step: number, at?: Date) => { running += step; if (at) latest = at; dispatchEvent(new Event(ACTIVITY)); };
+export const refreshAll = () => dispatchEvent(new Event(REFRESH));
+export function useActivity() {
+  const [state, setState] = useState({ at: latest, busy: running > 0 });
+  useEffect(() => {
+    const read = () => setState({ at: latest, busy: running > 0 });
+    addEventListener(ACTIVITY, read);
+    read();
+    return () => removeEventListener(ACTIVITY, read);
+  }, []);
+  return state;
+}
+
 /* Muat data, ulangi tiap 15 detik bila diminta; tidak mengganggu saat pengguna sedang mengisi sesuatu. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[], watch = false) {
   const [data, setData] = useState<T | null>(null);
@@ -39,15 +56,19 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], watch = fals
   loader.current = load;
   const run = useCallback(async () => {
     const mine = ++seq.current;
+    note(1);
+    let done: Date | undefined;
     try {
       const next = await loader.current();
-      if (mine === seq.current) { setData(next); setError(''); setAt(new Date()); }
+      if (mine === seq.current) { done = new Date(); setData(next); setError(''); setAt(done); }
     } catch (e) {
       if (mine === seq.current) setError((e as Error).message);
     }
+    note(-1, done);
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setData(null); run(); return () => { seq.current++; }; }, deps);
+  useEffect(() => { addEventListener(REFRESH, run); return () => removeEventListener(REFRESH, run); }, [run]);
   useEffect(() => {
     if (!watch) return;
     const id = setInterval(() => {

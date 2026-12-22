@@ -1,0 +1,40 @@
+.app{display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr);min-height:100dvh}
+.app[data-sidebar=closed]{grid-template-columns:var(--rail) minmax(0,1fr)}
+.sidebar{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;background:var(--sidebar-bg);color:var(--sidebar-text);border-right:1px solid var(--sidebar-border);z-index:35;padding-left:env(safe-area-inset-left)}
+.sidebar :focus-visible,.drawer :focus-visible{outline-color:var(--sidebar-indicator);outline-offset:-2px}
+.side-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex:none;min-height:var(--header);padding:0 var(--s3)}
+.brand{display:flex;align-items:center;gap:var(--s3);min-width:0;padding:0 var(--s3);color:var(--sidebar-text-active);font-weight:600;font-size:15px;line-height:20px;text-decoration:none;white-space:nowrap}
+.brand svg{flex:none}
+.side-toggle{display:grid;place-items:center;width:36px;height:36px;flex:none;border:0;border-radius:var(--r-button);background:none;color:var(--sidebar-muted);cursor:pointer}
+.side-toggle:hover{background:var(--sidebar-hover);color:var(--sidebar-text-active)}
+.side-nav{flex:1;min-height:0;overflow:hidden auto;padding:var(--s2) var(--s3) var(--s5);display:flex;flex-direction:column;gap:var(--s5);scrollbar-width:thin;scrollbar-color:var(--sidebar-active) transparent}
+.side-nav h2{padding:0 var(--s3) var(--s1);font-size:11px;line-height:16px;font-weight:600;color:var(--sidebar-muted)}
+.side-foot{flex:none;padding:var(--s2) var(--s3) max(var(--s3),env(safe-area-inset-bottom));border-top:1px solid var(--sidebar-border)}
+.navitem{position:relative;display:flex;align-items:center;gap:var(--s3);width:100%;min-height:42px;padding:0 var(--s3);border:0;border-radius:var(--r-button);background:none;color:var(--sidebar-text);font:500 14px/20px var(--sans);text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+.navitem svg{flex:none;color:var(--sidebar-muted)}
+.navitem:hover{background:var(--sidebar-hover);color:var(--sidebar-text-active)}
+.navitem.active{background:var(--sidebar-active);color:var(--sidebar-text-active);font-weight:600}
+.navitem.active svg{color:var(--sidebar-indicator)}
+.navitem.active::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--sidebar-indicator)}
+.navitem>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.side-foot .menu{display:block}
+
+/* Hanya ikon. Nama tetap ada untuk pembaca layar dan tooltip. */
+[data-sidebar=closed] .sidebar :is(.brand span,.navitem>span,.side-nav h2){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[data-sidebar=closed] .sidebar .side-head{flex-direction:column;justify-content:center;padding:var(--s4) 0 var(--s1)}
+[data-sidebar=closed] .sidebar .brand{padding:0}
+[data-sidebar=closed] .sidebar .navitem{justify-content:center;padding:0}
+[data-sidebar=closed] .sidebar .side-nav{gap:var(--s3)}
+[data-sidebar=closed] .sidebar .side-nav section+section{border-top:1px solid var(--sidebar-border);padding-top:var(--s3)}
+
+.drawer{margin:0;padding:0;border:0;width:min(288px,88vw);max-width:none;height:100dvh;max-height:100dvh;background:var(--sidebar-bg);color:var(--sidebar-text);overflow:hidden}
+.drawer[open]{display:flex;flex-direction:column}
+.drawer::backdrop{background:var(--backdrop)}
+.drawer .side-head{padding-top:env(safe-area-inset-top)}
+.drawer .navitem{min-height:44px}
+.drawer .side-toggle{width:44px;height:44px}
+/* Layar sangat pendek (HP mendatar): seluruh sidebar bergulir, bukan hanya menunya. */
+@media (max-height:480px){
+  .sidebar,.drawer{overflow:hidden auto}
+  .side-nav{flex:none;overflow:visible}
+}

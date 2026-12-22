@@ -29,7 +29,7 @@ export default function Presets() {
         <>
           {open === 'new' && <Editor codes={data[0].event_codes} rules={data[1].rules} done={done} />}
           <Card title="Preset">
-            {!data[0].presets.length && <Empty>Belum ada preset. Bawaan bisa dipulihkan dari halaman Provision.</Empty>}
+            {!data[0].presets.length && <Empty>Belum ada preset. Bawaan bisa dipulihkan dari halaman Provisioning.</Empty>}
             {data[0].presets.map((p) => (
               <div key={p.id} className="row">
                 <div className="stack">

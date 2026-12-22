@@ -1,90 +1,104 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, LogOut, Menu as MenuIcon, RefreshCw, RefreshCwOff, UserCog, X } from 'lucide-react';
-import { AUTO_KEY, api, storage } from '../api';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RefreshCw, Timer, TimerOff, UserCog, X } from 'lucide-react';
+import { AUTO_KEY, api, refreshAll, storage, useActivity } from '../api';
 import type { Me, Status } from '../types';
+import { devicesPath } from '../pages/Devices';
+import { clockTime } from '../ui';
 import { Menu } from './Menu';
-import { ThemeMenu } from './ThemeMenu';
+import { SidebarBody, isAt, navFor } from './Sidebar';
+import { Tooltip } from './Tooltip';
 import { Toast } from './Copy';
 
-type Link_ = [string, string];
-const matches = (to: string, path: string) => (to === '/' ? path === '/' : path === to || path.startsWith(to + '/'));
+const SIDE_KEY = 'acs_sidebar';
+const wide = matchMedia('(min-width:1200px)');
+const tablet = matchMedia('(max-width:1023px)');
 
-/** Lambang: satu serat dari OLT bercabang ke tiga ONT. */
-export const Logo = () => (
-  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-    <path d="M3 11H10M10 11C13 11 13 4 18 4M10 11H18M10 11C13 11 13 18 18 18" fill="none" stroke="#66e7c9" strokeWidth="1.8" />
-    <g fill="#66e7c9"><circle cx="3" cy="11" r="2.6" /><circle cx="18.5" cy="4" r="2" /><circle cx="18.5" cy="11" r="2" /><circle cx="18.5" cy="18" r="2" /></g>
-  </svg>
-);
+/** Terbuka atau tertutup: pilihan pengguna, kalau belum ada mengikuti lebar layar. Tablet selalu rel ikon. */
+function useSidebar() {
+  const [choice, setChoice] = useState(() => storage.get('localStorage', SIDE_KEY));
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const changed = () => redraw((n) => n + 1);
+    wide.addEventListener('change', changed);
+    tablet.addEventListener('change', changed);
+    return () => { wide.removeEventListener('change', changed); tablet.removeEventListener('change', changed); };
+  }, []);
+  const open = !tablet.matches && (choice ? choice === 'open' : wide.matches);
+  const toggle = () => { const next = open ? 'closed' : 'open'; storage.set('localStorage', SIDE_KEY, next); setChoice(next); };
+  return { open, toggle };
+}
 
 export default function Shell({ me, leave, children }: { me: Me; leave: (m?: string) => void; children: ReactNode }) {
   const [auto, setAuto] = useState(storage.get('localStorage', AUTO_KEY) !== 'off');
   const [version, setVersion] = useState('');
+  const side = useSidebar();
+  const { at, busy } = useActivity();
   const drawer = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  const admin = me.role === 'admin';
   const name = me.machine_token ? 'Token admin' : me.username;
 
-  const primary: Link_[] = [['/', 'Ringkasan'], ['/perangkat', 'Perangkat']];
-  const groups: [string, Link_[]][] = [
-    ['Operasional', [['/tugas', 'Tugas'], ['/gangguan', 'Gangguan'], ...(admin ? [['/massal', 'Operasi massal'] as Link_] : [])]],
-    ['Provisioning', [['/provision', 'Provision'], ['/preset', 'Preset'], ...(admin ? [['/firmware', 'Firmware'] as Link_] : [])]],
-    ['Sistem', [...(admin ? [['/pengguna', 'Pengguna'] as Link_] : []), ['/sistem', 'Informasi sistem'], ['/pengaturan', 'Pengaturan'], ...(admin ? [['/pembaruan', 'Pembaruan'] as Link_] : []), ...(me.machine_token ? [] : [['/akun', 'Akun saya'] as Link_])]],
-  ];
+  const group = navFor(me).find((g) => g.items.some((i) => isAt(i.to, pathname)));
+  const entry = group?.items.find((i) => isAt(i.to, pathname));
+  const title = entry?.label ?? (pathname === '/akun' ? 'Akun saya' : 'Halaman');
+  const detail = pathname.startsWith('/perangkat/');
+  const crumbs: ReactNode[] = [group && group.items.length > 1 && <span>{group.name}</span>, detail ? <Link to={devicesPath()}>{title}</Link> : <span>{title}</span>, detail && <span>Detail perangkat</span>].filter(Boolean);
 
   useEffect(() => {
     drawer.current?.close();
     scrollTo(0, 0);
-    const title = [...primary, ...groups.flatMap((g) => g[1])].find(([to]) => matches(to, pathname))?.[1];
-    document.title = title ? title + ' · Native ACS' : 'Native ACS';
+    document.title = (detail ? 'Detail perangkat' : title) + ' · Native ACS';
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api<Status>('/status').then((s) => setVersion(s.version), () => {}); }, []);
+  // Laci hanya untuk layar sempit; tutup bila layar diputar atau dilebarkan.
+  useEffect(() => {
+    const close = () => { if (!tablet.matches) drawer.current?.close(); };
+    tablet.addEventListener('change', close);
+    return () => tablet.removeEventListener('change', close);
+  }, []);
 
   const toggleAuto = () => { setAuto(!auto); storage.set('localStorage', AUTO_KEY, auto ? 'off' : 'on'); };
   const logout = async () => { try { await api('/auth/logout', { method: 'POST' }); } catch { /* token mesin tidak punya sesi */ } leave(); };
-  const link = ([to, label]: Link_) => <NavLink key={to} to={to} end={to === '/'} className="navlink" onClick={() => drawer.current?.close()}>{label}</NavLink>;
+  const openDrawer = () => drawer.current?.showModal();
+  const sideLabel = side.open ? 'Ciutkan menu' : 'Lebarkan menu';
+  const autoLabel = auto ? 'Muat ulang otomatis: aktif, tiap 15 detik' : 'Muat ulang otomatis: mati';
 
   return (
-    <>
+    <div className="app" data-sidebar={side.open ? 'open' : 'closed'}>
       <button type="button" className="skip" onClick={() => main.current?.focus()}>Lewati ke isi</button>
-      <header className="topnav">
-        <div className="topnav-in">
-          <button type="button" className="navlink nav-compact" aria-label="Buka menu" onClick={() => drawer.current?.showModal()}><MenuIcon size={20} aria-hidden="true" /></button>
-          <Link to="/" className="brand" aria-label="Native ACS, ke Ringkasan"><Logo /><span>Native ACS</span></Link>
-          <nav className="mainnav" aria-label="Menu utama">
-            {primary.map(link)}
-            {groups.map(([group, links]) => (
-              <Menu key={group} buttonClass={'navlink' + (links.some(([to]) => matches(to, pathname)) ? ' active' : '')} label={<>{group}<ChevronDown size={14} aria-hidden="true" /></>}>
-                {links.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
-              </Menu>
-            ))}
-          </nav>
-          <div className="navtools">
-            <span className="version">{version && 'v' + version}</span>
-            <button type="button" className="navlink" aria-pressed={auto} title={auto ? 'Muat ulang otomatis aktif' : 'Muat ulang otomatis mati'} aria-label="Muat ulang otomatis" onClick={toggleAuto}>{auto ? <RefreshCw size={16} aria-hidden="true" /> : <RefreshCwOff size={16} aria-hidden="true" />}</button>
-            <ThemeMenu buttonClass="navlink" />
-            <Menu buttonClass="navlink" ariaLabel={'Menu pengguna ' + name} label={<><span className="userchip" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span className="username">{name}</span></>}>
+      <aside className="sidebar">
+        <SidebarBody me={me} compact={!side.open} logout={logout} toggle={
+          <button type="button" className="side-toggle" aria-label={sideLabel} aria-expanded={side.open} data-tip={sideLabel} onClick={tablet.matches ? openDrawer : side.toggle}>
+            {side.open ? <PanelLeftClose size={18} aria-hidden="true" /> : <PanelLeftOpen size={18} aria-hidden="true" />}
+          </button>
+        } />
+      </aside>
+      <dialog ref={drawer} className="drawer" aria-label="Menu utama" onClick={(e) => { if (e.target === e.currentTarget) drawer.current?.close(); }}>
+        <SidebarBody me={me} compact={false} logout={logout} onPick={() => drawer.current?.close()} toggle={<button type="button" className="side-toggle" aria-label="Tutup menu" onClick={() => drawer.current?.close()}><X size={20} aria-hidden="true" /></button>} />
+      </dialog>
+      <div className="work">
+        <header className="topbar">
+          <button type="button" className="toptool only-phone" aria-label="Buka menu" onClick={openDrawer}><MenuIcon size={20} aria-hidden="true" /></button>
+          <nav aria-label="Lokasi halaman" className="crumbnav"><ol className="breadcrumb">
+            {crumbs.map((c, i) => <li key={i} aria-current={i === crumbs.length - 1 ? 'page' : undefined}><Fragment>{i > 0 && <ChevronRight className="not-phone" size={14} aria-hidden="true" />}{c}</Fragment></li>)}
+          </ol></nav>
+          <div className="toptools">
+            {at && <span className="updated not-phone">Diperbarui {clockTime(at)}</span>}
+            <button type="button" className="toptool not-phone" aria-pressed={auto} data-tip={autoLabel} aria-label="Muat ulang otomatis" onClick={toggleAuto}>{auto ? <Timer size={18} aria-hidden="true" /> : <TimerOff size={18} aria-hidden="true" />}</button>
+            <button type="button" className="toptool" aria-label="Muat ulang" data-tip="Muat ulang" disabled={busy} onClick={refreshAll}><RefreshCw size={18} aria-hidden="true" /></button>
+            <Menu buttonClass="toptool" ariaLabel={'Menu pengguna ' + name} label={<span className="userchip" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}>
               <p><strong>{name}</strong><br /><small className="muted">{me.role}{version && ', versi ' + version}</small></p>
+              <button type="button" role="menuitemcheckbox" aria-checked={auto} onClick={toggleAuto}>{auto ? <Timer size={16} aria-hidden="true" /> : <TimerOff size={16} aria-hidden="true" />}Muat ulang otomatis: {auto ? 'aktif' : 'mati'}</button>
               {!me.machine_token && <Link to="/akun"><UserCog size={16} aria-hidden="true" />Akun saya</Link>}
               <button type="button" onClick={logout}><LogOut size={16} aria-hidden="true" />Keluar</button>
             </Menu>
           </div>
-        </div>
-      </header>
-      <dialog ref={drawer} className="drawer" aria-label="Menu utama" onClick={(e) => { if (e.target === e.currentTarget) drawer.current?.close(); }}>
-        <div className="drawer-in">
-          <div className="drawer-head">
-            <span className="brand"><Logo />Native ACS</span>
-            <button type="button" className="navlink nav-compact" aria-label="Tutup menu" onClick={() => drawer.current?.close()}><X size={20} aria-hidden="true" /></button>
-          </div>
-          <nav aria-label="Menu utama">{primary.map(link)}</nav>
-          {groups.map(([group, links]) => <nav key={group} aria-label={group}><h2>{group}</h2>{links.map(link)}</nav>)}
-        </div>
-      </dialog>
-      <main ref={main} tabIndex={-1}>{children}</main>
+        </header>
+        <main ref={main} tabIndex={-1}><div className="page">{children}</div></main>
+      </div>
+      <Tooltip />
       <Toast />
-    </>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { rxTone, uptime } from './reading';
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { ago, exact } from './api';
@@ -10,7 +10,7 @@ import type { Device, Me, Presence } from './types';
 export const MeContext = createContext<Me>({ username: '', role: 'viewer' });
 export const useMe = () => useContext(MeContext);
 
-export const PRESENCE: Record<Presence, string> = { active: 'Aktif', stale: 'Lama diam', offline: 'Offline' };
+export const PRESENCE: Record<Presence, string> = { active: 'Aktif', stale: 'Terlambat', offline: 'Offline' };
 export const STATUS: Record<string, string> = { queued: 'Antre', running: 'Berjalan', waiting_transfer: 'Menunggu transfer', completed: 'Selesai', failed: 'Gagal', unknown: 'Tidak pasti', cancelled: 'Dibatalkan', expired: 'Kedaluwarsa' };
 const TONE: Record<string, string> = { active: 'up', completed: 'up', stale: 'late', queued: 'late', running: 'info', waiting_transfer: 'info', offline: 'down', failed: 'down', unknown: 'down' };
 
@@ -31,6 +31,8 @@ export const Card = ({ title, aside, children, flush, className }: { title?: Rea
 export function Long({ text }: { text: string }) {
   return text.length > 80 ? <details><summary>{text.slice(0, 70)}…</summary>{text}</details> : <>{text}</>;
 }
+export const Denied = () => <Card><Empty>Halaman ini hanya untuk admin. Masuk dengan akun admin, atau minta admin mengubah peran Anda.</Empty></Card>;
+export const Updated = ({ at }: { at: Date | null }) => (at ? <span className="only-phone">Diperbarui {clockTime(at)}</span> : null);
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
 export function Loading({ error, retry }: { error: string; retry?: () => void }) {
   if (error) return <div className="empty bad" role="alert">{error}{retry && <><br /><button type="button" className="btn" onClick={retry}>Coba lagi</button></>}</div>;
@@ -48,11 +50,22 @@ export function Stale({ error, at, retry }: { error: string; at: Date | null; re
 }
 export const clockTime = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+export const DeviceMenu = ({ device: d, onOpen }: { device: Device; onOpen: (key: string) => void }) => (
+  <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
+    <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
+    <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
+    {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
+    {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
+  </Menu>
+);
+/** Klik di mana pun pada baris membuka detail, kecuali di tautan, tombol, atau menu. */
+export const rowClick = (open: () => void) => (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,.menu-list')) open(); };
+
 export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onOpen: (key: string) => void; empty: string }) {
   if (!devices.length) return <Empty>{empty}</Empty>;
   return (
     <table className="table devices sticky">
-      <thead><tr><th>Perangkat</th><th>PPPoE / IP</th><th>Redaman</th><th>WiFi</th><th>Menyala</th><th>Inform terakhir</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead>
+      <thead><tr><th>Perangkat</th><th>PPPoE / IP</th><th>Redaman</th><th className="c-wifi">WiFi</th><th className="c-up">Menyala</th><th>Inform terakhir</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead>
       <tbody>
         {devices.map((d) => {
           const to = '/perangkat/' + encodeURIComponent(d.device_key);
@@ -61,10 +74,10 @@ export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onO
           const ssid = [s['wifi.ssid_24'], s['wifi.ssid_5']].filter(Boolean).join(' / ');
           const clients = [s['wifi.clients_24'], s['wifi.clients_5']].filter((v) => v !== undefined);
           return (
-            <tr key={d.id} className="clickable" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,.menu-list')) onOpen(d.device_key); }}>
+            <tr key={d.id} className="clickable" onClick={rowClick(() => onOpen(d.device_key))}>
               <td className="c-serial">
                 <Link className="link mono" to={to} onClick={(e) => { e.preventDefault(); onOpen(d.device_key); }}>{d.serial_number}</Link>
-                <small>{[d.manufacturer, d.model_name || d.product_class].filter(Boolean).join(' ') || '-'}{d.software_version ? ' · ' + d.software_version : ''}</small>
+                <small>{[d.manufacturer, d.model_name || d.product_class].filter(Boolean).join(' ') || '-'}{d.software_version ? ', ' + d.software_version : ''}</small>
                 {!!d.tags?.length && <small>{d.tags.join(', ')}</small>}
               </td>
               <td className="c-ip">
@@ -83,12 +96,7 @@ export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onO
               <td className="c-seen"><Time value={d.last_inform_at} /></td>
               <td className="c-status"><PresenceBadge value={d.presence} />{!!d.pending_tasks && <small>{d.pending_tasks} tugas antre</small>}</td>
               <td className="c-menu end">
-                <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
-                  <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
-                  <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
-                  {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
-                  {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
-                </Menu>
+                <DeviceMenu device={d} onOpen={onOpen} />
               </td>
             </tr>
           );

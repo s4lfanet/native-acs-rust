@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Folder, Hash, X } from 'lucide-react';
 import { Badge, Card, Empty, Pager } from '../ui';
 import type { Param } from '../types';
 import { Copyable } from './Copy';
@@ -66,7 +66,7 @@ export function ParamExplorer({ parameters, canOperate, onEdit, onRead }: { para
         <input type="search" aria-label="Cari parameter" placeholder="Cari path atau nilai, mis. SSID, PPPoE, Uptime" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); setSelected(''); }} />
       </div>
       {!parameters.length ? <Empty>Modem belum melaporkan parameter.</Empty> : (
-        <div className="explorer">
+        <div className={'explorer' + (current ? ' picked' : '')}>
           <nav className="tree" aria-label="Pohon parameter">{tree(root)}</nav>
           <div className="nodes">
             {!needle && (
@@ -77,36 +77,38 @@ export function ParamExplorer({ parameters, canOperate, onEdit, onRead }: { para
                 {cwd && <Copyable value={cwd} what="path"><span className="sr-only">{cwd}</span></Copyable>}
               </div>
             )}
-            {current && (
-              <div className="paramdetail" role="region" aria-label="Rincian parameter">
-                <div className="panelhead"><h2>{leafName(current.path)}</h2><button type="button" className="ghost" aria-label="Tutup rincian" onClick={() => setSelected('')}><X size={16} aria-hidden="true" /></button></div>
-                <dl>
-                  <div><dt>Path</dt><dd className="mono"><Copyable value={current.path} what="path" /></dd></div>
-                  <div><dt>Nilai</dt><dd className="mono">{current.value ? <Copyable value={current.value} what="nilai" /> : '-'}</dd></div>
-                  <div><dt>Tipe</dt><dd className="mono">{(current.type || '-').replace('xsd:', '')}</dd></div>
-                  <div><dt>Akses</dt><dd><Badge kind={current.writable === false ? '' : 'active'}>{current.writable === false ? 'Hanya baca' : current.writable ? 'Bisa ditulis' : 'Belum diketahui'}</Badge></dd></div>
-                </dl>
-                {canOperate && (
-                  <div className="actions save">
-                    {current.writable !== false && <button type="button" className="btn primary" onClick={() => onEdit(current)}>Ubah nilai</button>}
-                    <button type="button" className="btn" onClick={() => onRead(current.path)}>Baca ulang dari modem</button>
-                  </div>
-                )}
-              </div>
-            )}
             {!needle && here.children.size > 0 && (
               <ul className="leaves branches">{sorted(here).map((c) => (
-                <li key={c.path}><button type="button" onClick={() => { go(c.path); setOpen((old) => new Set(old).add(here.path)); }}><span className="mono">{c.name}.</span><ChevronRight size={16} aria-hidden="true" /></button></li>
+                <li key={c.path}><button type="button" onClick={() => { go(c.path); setOpen((old) => new Set(old).add(here.path)); }}><Folder size={16} aria-hidden="true" /><span className="mono">{c.name}</span><ChevronRight size={16} aria-hidden="true" /></button></li>
               ))}</ul>
             )}
             <ul className="leaves">{leaves.slice((page - 1) * PER, page * PER).map((p) => (
               <li key={p.path}><button type="button" aria-current={p.path === selected} onClick={() => setSelected(p.path)}>
-                <span className="mono">{needle ? p.path : leafName(p.path)}</span><span className="mono">{p.value || '-'}</span><small className="muted">{p.writable ? 'tulis' : p.writable === false ? 'baca' : ''}</small>
+                <Hash size={14} aria-hidden="true" /><span className="mono">{needle ? p.path : leafName(p.path)}</span><span className="mono val">{p.value || '-'}</span><small className="muted">{p.writable ? 'bisa ditulis' : p.writable === false ? 'hanya baca' : ''}</small>
               </button></li>
             ))}</ul>
             {needle && !leaves.length && <Empty>Tidak ada parameter yang cocok.</Empty>}
             {leaves.length > PER && <div className="pad"><Pager page={page} per={PER} total={leaves.length} go={setPage} /></div>}
           </div>
+          {current && (
+            <div className="paramdetail" role="region" aria-label="Rincian parameter">
+              <button type="button" className="btn only-narrow" onClick={() => setSelected('')}><ArrowLeft size={16} aria-hidden="true" />Kembali ke daftar</button>
+              <div className="panelhead"><h2>{leafName(current.path)}</h2><button type="button" className="ghost not-phone" aria-label="Tutup rincian" onClick={() => setSelected('')}><X size={16} aria-hidden="true" /></button></div>
+              <dl>
+                <div><dt>Path</dt><dd className="mono"><Copyable value={current.path} what="path" /></dd></div>
+                <div><dt>Nilai</dt><dd className="mono">{current.value ? <Copyable value={current.value} what="nilai" /> : '-'}</dd></div>
+                <div><dt>Tipe</dt><dd className="mono">{(current.type || '-').replace('xsd:', '')}</dd></div>
+                <div><dt>Akses</dt><dd><Badge kind={current.writable ? 'active' : ''}>{current.writable === false ? 'Hanya baca' : current.writable ? 'Bisa ditulis' : 'Belum diketahui'}</Badge></dd></div>
+              </dl>
+              {canOperate && (
+                <div className="actions save">
+                  {current.writable !== false && <button type="button" className="btn primary" onClick={() => onEdit(current)}>Ubah nilai</button>}
+                  <button type="button" className="btn" onClick={() => onRead(current.path)}>Baca ulang dari modem</button>
+                </div>
+              )}
+            </div>
+          )}
+          {!current && <p className="paramdetail muted only-wide">Pilih parameter untuk melihat nilai lengkap, tipe, dan hak tulisnya.</p>}
         </div>
       )}
     </Card>

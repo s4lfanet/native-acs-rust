@@ -105,27 +105,28 @@ export default function Device() {
     ...(canOperate ? [['pemeliharaan', 'Pemeliharaan'] as [string, string]] : [])];
   const tab = tabs.find(([k]) => k === search.get('tab'))?.[0] ?? 'ringkasan';
   const panel = (name: string, children: ReactNode) => <div className="tabpanel" role="tabpanel" aria-labelledby={'dev-' + name} hidden={tab !== name}>{children}</div>;
-  const facts = [['Produsen', d.manufacturer], ['Model', d.model_name], ['Product class', d.product_class], ['OUI', d.oui], ['Firmware', d.software_version], ['Hardware', d.hardware_version], ...network(d.parameters),
+  const facts = [['Product class', d.product_class], ['OUI', d.oui], ['Hardware', d.hardware_version], ...network(d.parameters),
     ['Data model', d.data_model], ['Boot terakhir', exact(d.last_boot_at)], ['Pertama terlihat', exact(d.first_seen_at)], ['Jumlah Inform', d.inform_count]] as const;
 
   return (
     <>
       <Link to={devicesPath()} className="back"><ArrowLeft size={16} aria-hidden="true" />Perangkat</Link>
       <header className="devhead">
-        <div>
-          <p className="muted">{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || 'Model tidak dilaporkan'}</p>
+        <div className="devtop"><div>
           <h1><Copyable value={d.serial_number} what="serial"><span className="mono">{d.serial_number}</span></Copyable><PresenceBadge value={d.presence} /></h1>
-          <div className="meta">
-            {d.last_ip && <span>IP <Copyable value={d.last_ip} what="alamat IP"><span className="mono">{d.last_ip}</span></Copyable></span>}
-            {d.mac_address && <span>MAC <Copyable value={d.mac_address} what="MAC"><span className="mono">{d.mac_address}</span></Copyable></span>}
-            <span>Inform terakhir <Time value={d.last_inform_at} /></span>
-          </div>
           <Tags deviceKey={d.device_key} canEdit={canOperate} />
         </div>
         <div className="actions">
           {canOperate && <button type="button" className="btn primary" onClick={connect}><Plug size={16} aria-hidden="true" />Minta koneksi</button>}
           {canOperate && <button type="button" className="btn" onClick={() => send({ rpc: 'GetParameterValues', names: [root] }, 'Penyegaran dijadwalkan')}><RotateCw size={16} aria-hidden="true" />Segarkan parameter</button>}
-        </div>
+        </div></div>
+        <dl className="devmeta">
+          <div><dt>Model</dt><dd>{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || 'tidak dilaporkan'}</dd></div>
+          <div><dt>Firmware</dt><dd className="mono">{d.software_version || '-'}</dd></div>
+          <div><dt>Alamat IP</dt><dd className="mono">{d.last_ip ? <Copyable value={d.last_ip} what="alamat IP" /> : '-'}</dd></div>
+          <div><dt>MAC</dt><dd className="mono">{d.mac_address ? <Copyable value={d.mac_address} what="MAC" /> : '-'}</dd></div>
+          <div><dt>Inform terakhir</dt><dd><Time value={d.last_inform_at} /></dd></div>
+        </dl>
       </header>
       <Stale error={error} at={at} retry={reload} />
       {note && <p className={'banner' + (note.tone === 'bad' ? ' bad' : '')} role="status">{note.text}</p>}
@@ -160,7 +161,7 @@ export default function Device() {
       {panel('tugas', <>
         <Card title="Tugas terakhir" flush><TaskTable tasks={tasks} onChange={reload} /></Card>
         <Card title="Gangguan" flush>
-          {faults.length ? <ul className="feed">{faults.map((f) => <li key={f.task_id}><a><span>{f.fault_string || f.rpc}</span><small>#{f.task_id} {f.rpc}{f.fault_code != null && ', kode ' + f.fault_code} · <Time value={f.finished_at} /></small></a></li>)}</ul> : <Empty>Tidak ada gangguan untuk modem ini.</Empty>}
+          {faults.length ? <ul className="feed">{faults.map((f) => <li key={f.task_id}><a><span>{f.fault_string || f.rpc}</span><small>#{f.task_id} {f.rpc}{f.fault_code != null && ', kode ' + f.fault_code}, <Time value={f.finished_at} /></small></a></li>)}</ul> : <Empty>Tidak ada gangguan untuk modem ini.</Empty>}
         </Card>
       </>)}
       {canOperate && panel('pemeliharaan', <>

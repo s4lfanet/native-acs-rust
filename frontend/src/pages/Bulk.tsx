@@ -38,22 +38,36 @@ export default function Bulk() {
   return (
     <>
       <PageHead title="Operasi massal" sub="Tugas dikerjakan saat tiap modem berikutnya melapor" />
-      <Card title="Aksi baru">
-        <form className="formrow" onSubmit={look}>
-          <Field label="Aksi"><select value={action} onChange={(e) => { setAction(e.target.value); setPreview(null); }}><option value="refresh">Ambil parameter</option><option value="reboot">Reboot</option><option value="firmware">Pasang firmware</option></select></Field>
-          {action === 'firmware' && <Field label="Firmware"><select required value={fw} onChange={(e) => { setFw(e.target.value); setPreview(null); }}><option value="">Pilih…</option>{firmware.data?.firmware.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.model})</option>)}</select></Field>}
-          <Field label="Tag"><select value={filter.tag} onChange={(e) => change({ tag: e.target.value })}><option value="">Semua</option>{tags.data?.tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag}</option>)}</select></Field>
-          <Field label="Model"><input placeholder="product class" value={filter.model} onChange={(e) => change({ model: e.target.value })} /></Field>
-          <Field label="Produsen"><input value={filter.manufacturer} onChange={(e) => change({ manufacturer: e.target.value })} /></Field>
-          <label className="check"><input type="checkbox" checked={filter.online_only} onChange={(e) => change({ online_only: e.target.checked })} />Hanya yang aktif</label>
-          <label className="check"><input type="checkbox" checked={filter.all} onChange={(e) => change({ all: e.target.checked })} />Semua modem</label>
-          <button type="submit" className="btn">Pratinjau</button>
+      <Card title="Operasi baru">
+        <form onSubmit={look}>
+          <section className="group">
+            <header><h3>Aksi</h3><p>Yang dilakukan pada setiap modem target.</p></header>
+            <div className="fields">
+              <Field label="Jenis aksi"><select value={action} onChange={(e) => { setAction(e.target.value); setPreview(null); }}><option value="refresh">Ambil parameter</option><option value="reboot">Reboot</option><option value="firmware">Pasang firmware</option></select></Field>
+              {action === 'firmware' && <Field label="Firmware"><select required value={fw} onChange={(e) => { setFw(e.target.value); setPreview(null); }}><option value="">Pilih…</option>{firmware.data?.firmware.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.model})</option>)}</select></Field>}
+            </div>
+          </section>
+          <section className="group">
+            <header><h3>Target</h3><p>Isi minimal satu saringan, atau centang Semua modem.</p></header>
+            <div>
+              <div className="fields">
+                <Field label="Tag"><select value={filter.tag} onChange={(e) => change({ tag: e.target.value })}><option value="">Semua</option>{tags.data?.tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag}</option>)}</select></Field>
+                <Field label="Model"><input placeholder="product class" value={filter.model} onChange={(e) => change({ model: e.target.value })} /></Field>
+                <Field label="Produsen"><input value={filter.manufacturer} onChange={(e) => change({ manufacturer: e.target.value })} /></Field>
+              </div>
+              <div className="checks">
+                <label><input type="checkbox" checked={filter.online_only} onChange={(e) => change({ online_only: e.target.checked })} />Hanya yang aktif</label>
+                <label><input type="checkbox" checked={filter.all} onChange={(e) => change({ all: e.target.checked })} />Semua modem</label>
+              </div>
+            </div>
+          </section>
+          <div className="actions end"><button type="submit" className="btn primary">Pratinjau target</button></div>
         </form>
         {preview && (
           <div className="preview">
             <p><strong>{preview.count} modem</strong> cocok{preview.count > preview.max ? `, melebihi batas ${preview.max}` : ''}.</p>
             <p className="mono muted">{preview.devices.slice(0, 8).map((d) => d.device_key).join('\n')}{preview.count > 8 ? `\n…dan ${preview.count - 8} lainnya` : ''}</p>
-            {preview.count > 0 && preview.count <= preview.max && <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? 'Mengirim…' : 'Jalankan'}</button>}
+            {preview.count > 0 && preview.count <= preview.max && <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? 'Mengirim…' : `Jalankan pada ${preview.count} modem`}</button>}
           </div>
         )}
         {error && <p className="msg bad" role="alert">{error}</p>}

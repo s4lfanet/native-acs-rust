@@ -1,35 +1,38 @@
-# Ringkasan redesign Ocean Teal
+# Ringkasan redesign Nordic Blue
 
 ## Yang berubah
 
-- Tema grafit-kuning diganti Ocean Teal terang dan gelap (Deep Marine), dengan pilihan Terang, Gelap, Ikuti sistem.
-- Sidebar diganti navigasi atas; laci menu di bawah 1024px.
-- Ringkasan: panel kesehatan dengan donat, angka yang bisa diklik, waktu pembaruan, muat ulang manual.
-- Perangkat: menu aksi per baris, salin serial/IP/MAC, reset saringan, saringan dan posisi gulir kembali setelah dari detail, daftar adaptif di HP.
-- Detail perangkat: tab Ringkasan, Konfigurasi, Parameter, Diagnostik, Otomasi, Tugas & gangguan, Pemeliharaan.
-- Parameter: pohon dan rincian di desktop, breadcrumb di HP, salin path, baca ulang dari modem.
-- Tugas: waktu selesai dan hasil; antre diberi keterangan menunggu modem.
-- Provision dan Preset: satu daftar, editor di dalam baris.
-- Keadaan muat, kosong, gagal, dan data lama; tombol kirim dikunci selama proses.
+- Tema Ocean Teal diganti Nordic Blue terang dan gelap; font antarmuka menjadi Inter.
+- Navigasi atas diganti sidebar navy: terbuka, ciut (ikon dan tooltip), atau laci di HP. Pilihannya diingat.
+- Bilah atas baru: lokasi halaman, waktu data terakhir, muat ulang otomatis, dan satu tombol muat ulang untuk semua halaman.
+- Dashboard: empat statistik, distribusi status, aktivitas dan Inform terbaru, tabel perangkat bermasalah selebar halaman.
+- Perangkat: saringan status dan pencarian dalam satu baris; daftar lebih ringkas di HP.
+- Detail: identitas dalam satu panel; tab menjadi pilihan tarik-turun di area sempit.
+- Parameter: tiga panel di desktop; di HP rincian menggantikan daftar dengan tombol kembali.
+- Operasi massal: isian dikelompokkan menjadi Aksi dan Target; tombol jalankan menyebut jumlah modem.
+- Masuk: jalur ACS, OLT, splitter, ONT menggantikan slogan.
+- Halaman admin memberi penjelasan bila dibuka peran lain.
+- Istilah "Lama diam" menjadi "Terlambat".
 
-Backend, endpoint, database, CWMP, dan izin **tidak diubah**. Tidak ada dependensi baru.
+Kode Rust, endpoint, database, CWMP, dan izin **tidak diubah**. Satu dependensi baru: `@fontsource-variable/inter` (font saja).
+
+## Keputusan
+
+- **Inter di dalam `app.js`.** Menambah berkas font berarti menambah rute di Rust. Font sekitar 48 kB (64 kB sebagai base64) pindah ke `app.js`, dan IBM Plex Sans (70 kB) tidak lagi diunduh.
+- **Label grup bahasa Indonesia dan huruf kalimat**, menyesuaikan bahasa aplikasi dan aturan unslop.
+- **Lebar sidebar berubah tanpa animasi**, supaya tabel tidak dihitung ulang tiap bingkai.
 
 ## Ukuran build
 
 | Berkas | Sebelum | Sesudah | gzip sesudah |
 |---|---|---|---|
-| app.js | 347.784 B | ±361,7 kB | ±110,9 kB |
-| index.css | 16.969 B | ±29,6 kB | ±6,7 kB |
+| app.js | 374,5 kB | 453,4 kB (64 kB di antaranya font) | 169 kB |
+| index.css | 29,9 kB | 38,2 kB | 8,2 kB |
 
 Tanpa pemecahan kode: server hanya menyajikan nama berkas yang sudah ditanam.
 
 ## Belum ada karena backend tidak menyediakan
 
-- Tag pada daftar perangkat (daftar tidak mengirim tag; tersedia di detail dan saringan).
-- Pengurutan kolom dan pilih banyak baris di daftar perangkat (belum pernah ada).
-- Tingkat keparahan gangguan.
-
-## Batasan
-
-- File referensi `DESIGN-Ocean.md`, `Native-ACS-Ocean.html`, dan `Ocean-*.png` tidak tersedia.
-- Referensi lain dipakai sebagai acuan prinsip, tidak disalin.
+- Saringan vendor di daftar perangkat (pencarian teks tetap bisa dipakai).
+- Pilih banyak baris di daftar perangkat; tindakan banyak modem ada di Operasi massal.
+- Riwayat aktivitas untuk grafik tren.

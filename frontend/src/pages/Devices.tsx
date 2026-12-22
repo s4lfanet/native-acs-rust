@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { RotateCw, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { api, useLoad } from '../api';
-import { Card, DeviceTable, Loading, PageHead, Pager, Stale, clockTime } from '../ui';
+import { Card, DeviceTable, Loading, PageHead, Pager, Stale, Updated } from '../ui';
 import type { Device, Overview } from '../types';
 
 const PER = 50;
@@ -39,8 +39,13 @@ export default function Devices() {
   const d = data?.[1].devices;
   return (
     <>
-      <PageHead title="Perangkat" sub={at ? 'Diperbarui pukul ' + clockTime(at) : 'Modem yang terdaftar di server ini'} />
+      <PageHead title="Perangkat" sub={<Updated at={at} />} />
       <div className="toolbar">
+        <nav className="segmented" aria-label="Saring status">
+          {([['', 'Semua', d?.total], ['active', 'Aktif', d?.online], ['stale', 'Terlambat', d?.stale], ['offline', 'Offline', d?.offline]] as const).map(([key, label, n]) => (
+            <Link key={key} to={{ search: new URLSearchParams(link({ status: key, q, tag, sort })).toString() }} aria-current={key === status}>{label} <small>{n}</small></Link>
+          ))}
+        </nav>
         <form className="search" onSubmit={search} role="search">
           <Search size={16} aria-hidden="true" />
           <input type="search" aria-label="Cari perangkat" placeholder="Serial, MAC, model, IP, PPPoE, atau SSID" value={text} onChange={(e) => setText(e.target.value)} />
@@ -57,13 +62,7 @@ export default function Devices() {
           <option value="rx">Redaman terburuk</option>
         </select></div>
         {(q || status || tag) && <button type="button" className="btn" onClick={() => { setText(''); setParams({}); }}>Reset saringan</button>}
-        <button type="button" className="btn grow" onClick={reload}><RotateCw size={16} aria-hidden="true" />Muat ulang</button>
       </div>
-      <nav className="tabs" aria-label="Saring status">
-        {([['', 'Semua', d?.total], ['active', 'Aktif', d?.online], ['stale', 'Lama diam', d?.stale], ['offline', 'Offline', d?.offline]] as const).map(([key, label, n]) => (
-          <Link key={key} to={{ search: new URLSearchParams(link({ status: key, q, tag, sort })).toString() }} aria-current={key === status}>{label} <small>{n}</small></Link>
-        ))}
-      </nav>
       {!data ? <Loading error={error} retry={reload} /> : (
         <>
           <Stale error={error} at={at} retry={reload} />

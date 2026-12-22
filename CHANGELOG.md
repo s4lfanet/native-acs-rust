@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.0
+- **Tampilan baru Nordic Blue** terang dan gelap, dengan sidebar di kiri yang bisa diciutkan dan menjadi laci di HP
+- **Bilah atas**: lokasi halaman, waktu data terakhir, dan satu tombol muat ulang untuk semua halaman
+- **Dashboard**: empat statistik, distribusi status, Inform terbaru, dan tabel perangkat yang perlu diperiksa
+- **Parameter**: tiga panel di desktop; di HP rincian dibuka satu per satu
+- Tab detail perangkat menjadi pilihan tarik-turun di HP; daftar perangkat lebih ringkas
+- Halaman khusus admin memberi penjelasan bila dibuka peran lain
+
 ## 0.18.0
 - **Tambah dan hapus WAN** di tab Konfigurasi (khusus admin, TR-098): PPPoE, DHCP, atau bridge dengan VLAN. WAN pembawa TR-069, WAN yang dipakai modem menuju ACS, dan satu-satunya WAN tidak bisa dihapus
 - **Informasi sistem** (menu Sistem): CPU, RAM, disk, swap, proses ACS, ukuran database, pekerjaan terjadwal beserta hasil terakhirnya, dan tugas otomatis terbaru
