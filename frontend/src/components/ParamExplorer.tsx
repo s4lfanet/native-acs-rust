@@ -32,8 +32,10 @@ const sorted = (n: Node) => [...n.children.values()].sort((a, b) => a.name.local
 
 export function ParamExplorer({ parameters, canOperate, onEdit, onRead }: { parameters: Param[]; canOperate: boolean; onEdit: (p: Param) => void; onRead: (path: string) => void }) {
   const { root, index } = useMemo(() => build(parameters), [parameters]);
-  const [cwd, setCwd] = useState('');
-  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Satu objek akar (InternetGatewayDevice. atau Device.) langsung dibuka.
+  const first = root.children.size === 1 ? sorted(root)[0].path : '';
+  const [cwd, setCwd] = useState(first);
+  const [open, setOpen] = useState<Set<string>>(() => new Set(first ? [first] : []));
   const [selected, setSelected] = useState('');
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);

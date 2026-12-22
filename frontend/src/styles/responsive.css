@@ -68,10 +68,10 @@
   .table.devices .c-model{grid-area:1/1;font-weight:600;font-size:14px}
   .table.devices .c-status{grid-area:1/2;justify-content:flex-end}
   .table.devices .c-serial{grid-area:2/1/3/3}
-  .table.devices .c-ip{grid-area:3/1/4/3}
+  .table.devices .c-ip{grid-area:3/1}
   .table.devices .c-seen{grid-area:4/1;color:var(--muted)}
   .table.devices .c-seen::before{content:"Inform";}
-  .table.devices .c-menu{grid-area:4/2;justify-content:flex-end}
+  .table.devices .c-menu{grid-area:3/2/5/3;justify-content:flex-end;align-self:end}
 
   .param,.param.two{grid-template-columns:minmax(0,1fr) 44px}
   .param>:first-child{grid-column:1/-1}
@@ -82,7 +82,5 @@
   .devhead>.actions{width:100%}
   .devhead>.actions .btn{flex:1 1 auto}
 }
-@media (max-width:420px){
-  .brand span{display:none}
-  .summary-line span{font-size:12px}
-}
+@media (max-width:420px){ .summary-line span{font-size:12px} }
+@media (max-width:339px){ .brand span{display:none} .brand{margin:0} }

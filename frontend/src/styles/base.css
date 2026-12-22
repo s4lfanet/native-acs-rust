@@ -8,7 +8,6 @@ ul{list-style:none}
 h1{font-size:26px;line-height:34px;font-weight:600;overflow-wrap:anywhere}
 h2{font-size:15px;line-height:22px;font-weight:600}
 h3{font-size:13px;line-height:18px;font-weight:600;margin:var(--s5) 0 var(--s2)}
-.section-title{font-size:18px;line-height:26px}
 :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .mono,code{font-family:var(--mono);font-size:13px;line-height:20px}
 code{overflow-wrap:anywhere}
@@ -18,3 +17,4 @@ small{font-size:12px;line-height:18px}
 .skip{position:absolute;left:var(--s3);top:-60px;z-index:60;padding:var(--s2) var(--s4);background:var(--surface);border-radius:var(--r-button)}
 .skip:focus{top:var(--s2)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+h1 .mono{font-size:inherit;line-height:inherit}

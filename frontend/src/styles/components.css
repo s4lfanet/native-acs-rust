@@ -40,7 +40,6 @@ input[type=file]{padding:5px var(--s2)}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 legend{padding:0;font-size:12px;color:var(--muted);margin-bottom:var(--s2);overflow-wrap:anywhere}
 .editor{margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--divider)}
-.editor.plain{margin:0;padding:0;border:0}
 .save{margin-top:var(--s4)}
 .param{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 130px 36px;gap:var(--s2);margin-bottom:var(--s2);align-items:start}
 .param.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px}
