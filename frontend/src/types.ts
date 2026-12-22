@@ -1,3 +1,4 @@
+export interface Rejected { ip: string; username: string | null; first_seen: number; last_seen: number; attempts: number }
 export type Me = { username: string; role: 'admin' | 'operator' | 'viewer'; machine_token?: boolean; default_password?: boolean };
 export type Presence = 'active' | 'stale' | 'offline';
 export type Device = {

@@ -49,6 +49,7 @@ pub fn router(state: Shared) -> Router {
         .route("/profiles", get(list_profiles))
         .route("/profiles/{key}", get(get_profile))
         .route("/devices/{id}/connection-request", post(connection_request))
+        .route("/cwmp/rejected", get(list_rejected))
         .route("/enrolment", get(list_enrolment))
         .route("/enrolment/approve", post(approve_enrolment))
         .route("/enrolment/dismiss", post(dismiss_enrolment))
@@ -1093,6 +1094,18 @@ async fn get_profile(Path(key): Path<String>) -> Response {
 }
 
 // ------------------------------------------------------------------ pendaftaran (Phase 13)
+
+/// Modem yang login CWMP-nya ditolak (tanpa kata sandi), sejak layanan terakhir dijalankan.
+async fn list_rejected(State(s): State<Shared>) -> Response {
+    let Some(c) = &s.cwmp else {
+        return Json(json!({ "expected_user": null, "rejected": [] })).into_response();
+    };
+    Json(json!({
+        "expected_user": c.cfg.credentials.as_ref().map(|x| &x.0),
+        "rejected": c.rejected.list(),
+    }))
+    .into_response()
+}
 
 async fn list_enrolment(State(s): State<Shared>) -> Response {
     let Some(c) = &s.cwmp else {

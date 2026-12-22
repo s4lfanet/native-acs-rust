@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { RotateCw } from 'lucide-react';
 import { api, useLoad } from '../api';
 import { Card, DeviceTable, Empty, Loading, PageHead, Stale, Time, clockTime } from '../ui';
-import type { Device, Fault, Overview, Status } from '../types';
+import type { Device, Fault, Overview, Rejected, Status } from '../types';
 
 const R = 70;
 const LEN = 2 * Math.PI * R;
@@ -31,9 +31,10 @@ export default function Dashboard() {
     api<Status>('/status'), api<Overview>('/overview'),
     api<{ devices: Device[] }>('/devices?presence=offline&per_page=8'), api<{ devices: Device[] }>('/devices?presence=stale&per_page=8'),
     api<{ faults: Fault[]; total: number }>('/faults?per_page=5'),
+    api<{ expected_user: string | null; rejected: Rejected[] }>('/cwmp/rejected'),
   ]), [], true);
   if (!data) return <Loading error={error} retry={reload} />;
-  const [s, o, off, late, faults] = data;
+  const [s, o, off, late, faults, cwmp] = data;
   const d = o.devices;
   const attention = [...off.devices, ...late.devices].slice(0, 8);
   const stats = [['up', 'Aktif', d.online, 'Lapor di bawah 2 jam', 'active'], ['late', 'Lama diam', d.stale, 'Terakhir lapor 2–24 jam', 'stale'], ['down', 'Offline', d.offline, 'Diam lebih dari 24 jam', 'offline']] as const;
@@ -62,6 +63,14 @@ export default function Dashboard() {
         <Link to="/tugas?status=failed"><b className={o.tasks.failed ? 'bad' : ''}>{o.tasks.failed || 0}</b><span>tugas gagal</span></Link>
         <Link to="/gangguan"><b className={faults.total ? 'bad' : ''}>{faults.total}</b><span>gangguan tercatat</span></Link>
       </nav>
+      {cwmp.rejected.length > 0 && (
+        <Card title="Modem yang ditolak masuk" flush>
+          <p className="pad">Akun ACS di modem harus memakai nama pengguna <b className="mono">{cwmp.expected_user}</b> dan kata sandi yang diatur di server.</p>
+          <ul className="feed">{cwmp.rejected.slice(0, 8).map((r) => (
+            <li key={r.ip + "/" + r.username}><a><span className="mono">{r.ip}</span><small>{r.username === null ? 'tidak mengirim kata sandi' : 'mencoba sebagai "' + r.username + '"'} · {r.attempts}× · <Time value={new Date(r.last_seen * 1000).toISOString()} /></small></a></li>
+          ))}</ul>
+        </Card>
+      )}
       <div className="split">
         <Card title="Perangkat perlu diperiksa" aside={<Link to="/perangkat">Semua perangkat</Link>} flush>
           <DeviceTable devices={attention} onOpen={(k) => navigate('/perangkat/' + encodeURIComponent(k))} empty={d.total ? 'Semua modem aktif.' : 'Belum ada modem.'} />
