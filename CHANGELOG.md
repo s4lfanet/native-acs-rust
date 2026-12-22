@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.15.0
 - **Tampilan baru Ocean Teal** terang dan gelap, dengan pilihan ikuti sistem; navigasi pindah ke atas
 - **Ringkasan** menampilkan kesehatan jaringan dan perangkat yang perlu diperiksa
 - **Detail perangkat** dibagi per tab, dengan penjelajah parameter berbentuk pohon dan tombol salin
