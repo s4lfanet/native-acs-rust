@@ -31,7 +31,7 @@ fn within_expr(d: Dialect, secs: u32) -> String {
     }
 }
 
-fn online_expr(d: Dialect) -> String {
+pub(crate) fn online_expr(d: Dialect) -> String {
     within_expr(d, ONLINE_WINDOW_SECS)
 }
 
@@ -87,12 +87,14 @@ fn cols(d: Dialect) -> String {
 }
 
 /// Daftar perangkat. `q` mencari di serial/MAC/model/key/IP; `online` menyaring status.
+#[allow(clippy::too_many_arguments)]
 pub async fn list(
     pool: &AnyPool,
     d: Dialect,
     q: Option<&str>,
     online: Option<bool>,
     presence: Option<&str>,
+    tag: Option<&str>,
     limit: i64,
     offset: i64,
 ) -> Result<Value, String> {
@@ -119,6 +121,12 @@ pub async fn list(
     }
     if let Some(c) = presence.and_then(|p| presence_expr(d, p)) {
         where_.push(c);
+    }
+    // `tag` sudah divalidasi `valid_tag` (huruf, angka, spasi, . _ -), aman ditanam ke SQL.
+    if let Some(t) = tag.filter(|t| crate::automation::valid_tag(t)) {
+        where_.push(format!(
+            "EXISTS (SELECT 1 FROM acs_device_tags t WHERE t.device_id = acs_devices.id AND t.tag = '{t}')"
+        ));
     }
     let w = where_.join(" AND ");
     let (lim_p, off_p) = if like.is_some() { (2, 3) } else { (1, 2) };

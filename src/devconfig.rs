@@ -1,0 +1,450 @@
+//! Konfigurasi perangkat per bagian (WiFi, WAN, LAN, admin web, manajemen), dipindahkan dari
+//! `acs_config.py` Salfanet NMS. Hanya parameter yang DILAPORKAN modem dan ada di daftar ini yang
+//! boleh diubah; URL/akun ACS sengaja tidak ada. Nilai rahasia hanya bisa ditulis, tidak dibaca.
+
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::Serialize;
+
+use crate::persist::is_secret_path;
+
+#[derive(Debug, Clone)]
+pub struct Param {
+    pub value: String,
+    pub xsd_type: String,
+    pub writable: Option<bool>,
+    pub secret: bool,
+}
+
+pub type Params = BTreeMap<String, Param>;
+
+#[derive(Debug, Serialize)]
+pub struct Field {
+    pub name: String,
+    pub label: String,
+    pub value: String,
+    pub kind: &'static str,
+    pub secret: bool,
+    pub editable: bool,
+    pub xsd: &'static str,
+    /// Alias lain yang ikut ditulis (mis. dua path kata sandi WiFi Huawei).
+    pub also: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Section {
+    pub section: &'static str,
+    pub base: String,
+    pub fields: Vec<Field>,
+}
+
+type Leaf = (&'static str, &'static str, bool); // (suffix, jenis, boleh diubah)
+
+const WIFI: &[Leaf] = &[
+    ("Enable", "bool", true),
+    ("SSID", "text", true),
+    ("KeyPassphrase", "text", true),
+    ("PreSharedKey.1.KeyPassphrase", "text", true),
+    ("PreSharedKey.1.PreSharedKey", "text", true),
+    ("Channel", "number", true),
+    ("SSIDAdvertisementEnabled", "bool", true),
+    ("Standard", "text", false),
+    ("BeaconType", "text", false),
+    ("BSSID", "text", false),
+    ("TotalAssociations", "number", false),
+];
+const WAN: &[Leaf] = &[
+    ("Enable", "bool", true),
+    ("Name", "text", true),
+    ("ConnectionType", "text", false),
+    ("Username", "text", true),
+    ("Password", "text", true),
+    ("VLANID", "number", true),
+    ("VLANEnable", "bool", true),
+    ("MaxMTUSize", "number", true),
+    ("DNSServers", "text", true),
+    ("ConnectionStatus", "text", false),
+    ("ExternalIPAddress", "text", false),
+    ("MACAddress", "text", false),
+];
+const WANLINK: &[Leaf] = &[
+    ("X_FH_WANGponLinkConfig.VLANID", "number", true),
+    ("X_FH_WANGponLinkConfig.VLANIDMark", "number", true),
+    ("X_FH_WANEponLinkConfig.VLANID", "number", true),
+    ("X_FH_WANEponLinkConfig.VLANIDMark", "number", true),
+];
+const LAN: &[Leaf] = &[
+    ("DHCPServerEnable", "bool", true),
+    ("MinAddress", "text", true),
+    ("MaxAddress", "text", true),
+    ("SubnetMask", "text", true),
+    ("DNSServers", "text", true),
+    ("DomainName", "text", true),
+    ("IPInterface.1.IPInterfaceIPAddress", "text", true),
+    ("IPInterface.1.IPInterfaceSubnetMask", "text", true),
+];
+const MGMT: &[Leaf] = &[
+    ("PeriodicInformEnable", "bool", true),
+    ("PeriodicInformInterval", "number", true),
+];
+
+type Spec = (&'static str, Regex, &'static [Leaf]);
+
+fn rx(s: &str) -> Regex {
+    Regex::new(s).expect("regex tetap")
+}
+
+static TR098: LazyLock<Vec<Spec>> = LazyLock::new(|| {
+    vec![
+        (
+            "wifi",
+            rx(r"^(InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.)"),
+            WIFI,
+        ),
+        (
+            "wan",
+            rx(
+                r"^(InternetGatewayDevice\.WANDevice\.\d+\.WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.)",
+            ),
+            WAN,
+        ),
+        (
+            "wanlink",
+            rx(r"^(InternetGatewayDevice\.WANDevice\.\d+\.WANConnectionDevice\.\d+\.)"),
+            WANLINK,
+        ),
+        (
+            "lan",
+            rx(r"^(InternetGatewayDevice\.LANDevice\.\d+\.LANHostConfigManagement\.)"),
+            LAN,
+        ),
+        (
+            "mgmt",
+            rx(r"^(InternetGatewayDevice\.ManagementServer\.)"),
+            MGMT,
+        ),
+    ]
+});
+static TR181: LazyLock<Vec<Spec>> = LazyLock::new(|| {
+    const SSID: &[Leaf] = &[("Enable", "bool", true), ("SSID", "text", true)];
+    const AP: &[Leaf] = &[
+        ("SSIDAdvertisementEnabled", "bool", true),
+        ("Security.KeyPassphrase", "text", true),
+    ];
+    const PPP: &[Leaf] = &[
+        ("Enable", "bool", true),
+        ("Username", "text", true),
+        ("Password", "text", true),
+    ];
+    const POOL: &[Leaf] = &[
+        ("Enable", "bool", true),
+        ("MinAddress", "text", true),
+        ("MaxAddress", "text", true),
+    ];
+    vec![
+        ("wifi", rx(r"^(Device\.WiFi\.SSID\.\d+\.)"), SSID),
+        ("wifi", rx(r"^(Device\.WiFi\.AccessPoint\.\d+\.)"), AP),
+        ("wan", rx(r"^(Device\.PPP\.Interface\.\d+\.)"), PPP),
+        ("lan", rx(r"^(Device\.DHCPv4\.Server\.Pool\.\d+\.)"), POOL),
+        ("mgmt", rx(r"^(Device\.ManagementServer\.)"), MGMT),
+    ]
+});
+/// Akun admin web modem: objek ekstensi vendor (X_...) yang namanya memuat Web/Admin.
+static ADMIN: LazyLock<Regex> = LazyLock::new(|| {
+    rx(
+        r"(?i)^(InternetGatewayDevice\.(?:DeviceInfo|UserInterface)\.(?:X_[^.]+\.)+[^.]*(?:Web|Admin)[^.]*\.)([^.]+)$",
+    )
+});
+
+/// Urutan alami: `…Configuration.2.` sebelum `…Configuration.10.`.
+fn natural(s: &str) -> Vec<(u64, &str)> {
+    s.split('.').map(|p| (p.parse().unwrap_or(0), p)).collect()
+}
+
+pub fn xsd_of(t: &str) -> &'static str {
+    match t
+        .rsplit(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "int" => "int",
+        "unsignedint" => "unsignedInt",
+        "long" => "long",
+        "unsignedlong" => "unsignedLong",
+        "boolean" => "boolean",
+        _ => "string",
+    }
+}
+
+fn field(name: &str, p: &Param, hint: &'static str, editable: bool) -> Field {
+    let secret = p.secret || is_secret_path(name);
+    let xsd = xsd_of(&p.xsd_type);
+    let kind = if secret {
+        "text"
+    } else {
+        match xsd {
+            "boolean" => "bool",
+            "int" | "unsignedInt" | "long" | "unsignedLong" => "number",
+            _ => hint,
+        }
+    };
+    Field {
+        name: name.to_string(),
+        label: name.rsplit('.').next().unwrap_or(name).to_string(),
+        value: if secret {
+            String::new()
+        } else {
+            p.value.clone()
+        },
+        kind,
+        secret,
+        editable: editable && p.writable != Some(false),
+        xsd,
+        also: Vec::new(),
+    }
+}
+
+/// Modem (mis. Huawei) melaporkan beberapa alias kata sandi WiFi: tampilkan SATU kolom, tulis ke semua.
+fn merge_wifi_password(base: &str, mut fields: Vec<Field>) -> Vec<Field> {
+    let cands = [
+        format!("{base}PreSharedKey.1.KeyPassphrase"),
+        format!("{base}KeyPassphrase"),
+    ];
+    let present: Vec<String> = cands
+        .into_iter()
+        .filter(|c| fields.iter().any(|f| &f.name == c))
+        .collect();
+    let Some(main) = present.first().cloned() else {
+        return fields;
+    };
+    let also: Vec<String> = present[1..]
+        .iter()
+        .filter(|n| fields.iter().any(|f| &&f.name == n && f.editable))
+        .cloned()
+        .collect();
+    let raw = format!("{base}PreSharedKey.1.PreSharedKey");
+    fields.retain(|f| f.name != raw && !present[1..].contains(&f.name));
+    if let Some(f) = fields.iter_mut().find(|f| f.name == main) {
+        f.also = also;
+        f.label = "KeyPassphrase".into();
+    }
+    fields
+}
+
+pub fn build(data_model: &str, ps: &Params) -> Vec<Section> {
+    let specs: &[Spec] = match data_model {
+        "tr098" => &TR098,
+        "tr181" => &TR181,
+        _ => &[],
+    };
+    let mut out = Vec::new();
+    for (section, re, leaves) in specs {
+        let mut bases: Vec<&str> = ps
+            .keys()
+            .filter_map(|p| re.captures(p).and_then(|c| c.get(1)).map(|m| m.as_str()))
+            .collect();
+        bases.sort_by(|a, b| natural(a).cmp(&natural(b)));
+        bases.dedup();
+        for base in bases {
+            let mut fields: Vec<Field> = leaves
+                .iter()
+                .filter_map(|(suf, kind, ed)| {
+                    let name = format!("{base}{suf}");
+                    ps.get(&name).map(|p| field(&name, p, kind, *ed))
+                })
+                .collect();
+            if *section == "wifi" {
+                fields = merge_wifi_password(base, fields);
+            }
+            if !fields.is_empty() {
+                out.push(Section {
+                    section,
+                    base: base.to_string(),
+                    fields,
+                });
+            }
+        }
+    }
+    if data_model == "tr098" {
+        let mut groups: BTreeMap<&str, Vec<(&str, &String, &Param)>> = BTreeMap::new();
+        for (path, p) in ps {
+            if let Some(c) = ADMIN.captures(path) {
+                let (base, leaf) = (c.get(1).map(|m| m.as_str()), c.get(2).map(|m| m.as_str()));
+                if let (Some(base), Some(leaf)) = (base, leaf) {
+                    groups.entry(base).or_default().push((leaf, path, p));
+                }
+            }
+        }
+        for (base, leaves) in groups {
+            let fields = leaves
+                .into_iter()
+                .map(|(leaf, path, p)| {
+                    let low = leaf.to_ascii_lowercase();
+                    let (hint, ed) = if low.contains("password") {
+                        ("text", true)
+                    } else if low.contains("enable") {
+                        ("bool", true)
+                    } else if (low.contains("user") && low.contains("name")) || low == "user" {
+                        ("text", true)
+                    } else {
+                        ("text", false)
+                    };
+                    field(path, p, hint, ed)
+                })
+                .collect();
+            out.push(Section {
+                section: "admin",
+                base: base.to_string(),
+                fields,
+            });
+        }
+    }
+    out
+}
+
+#[derive(Debug, Serialize)]
+pub struct Host {
+    pub name: String,
+    pub ip: String,
+    pub mac: String,
+    pub iface: String,
+    pub active: bool,
+}
+
+/// Daftar host LAN (baca saja) dari tabel Hosts.Host.
+pub fn hosts(ps: &Params) -> Vec<Host> {
+    static HOST: LazyLock<Regex> = LazyLock::new(|| {
+        rx(r"^((?:InternetGatewayDevice\.LANDevice\.\d+\.Hosts|Device\.Hosts)\.Host\.\d+)\.(.+)$")
+    });
+    let mut rows: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
+    for (path, p) in ps {
+        if let Some(c) = HOST.captures(path)
+            && let (Some(base), Some(leaf)) = (c.get(1), c.get(2))
+        {
+            rows.entry(base.as_str())
+                .or_default()
+                .insert(leaf.as_str(), &p.value);
+        }
+    }
+    let mut keys: Vec<&str> = rows.keys().copied().collect();
+    keys.sort_by(|a, b| natural(a).cmp(&natural(b)));
+    keys.iter()
+        .map(|k| {
+            let r = &rows[k];
+            let pick = |names: &[&str]| {
+                names
+                    .iter()
+                    .find_map(|n| r.get(n).filter(|v| !v.is_empty()))
+                    .map(|v| v.to_string())
+                    .unwrap_or_default()
+            };
+            Host {
+                name: pick(&["HostName", "X_HostName"]),
+                ip: pick(&["IPAddress"]),
+                mac: pick(&["MACAddress", "PhysAddress"]),
+                iface: pick(&["InterfaceType", "Layer1Interface"]),
+                active: matches!(
+                    pick(&["Active"]).to_ascii_lowercase().as_str(),
+                    "1" | "true"
+                ),
+            }
+        })
+        .collect()
+}
+
+/// Validasi nilai baru menurut jenis parameter. `Ok` = teks yang dikirim ke modem.
+pub fn validate(f: &Field, raw: &str) -> Result<String, String> {
+    let leaf = f.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let label = &f.label;
+    match f.kind {
+        "bool" => match raw.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "on" => Ok("true".into()),
+            "false" | "0" | "off" => Ok("false".into()),
+            _ => Err(format!("{label}: harus true/false")),
+        },
+        "number" => {
+            let n: i64 = raw
+                .trim()
+                .parse()
+                .map_err(|_| format!("{label}: harus angka"))?;
+            let range = match leaf.as_str() {
+                "vlanid" | "vlanidmark" => Some((0, 4094)),
+                "channel" => Some((0, 196)),
+                "periodicinforminterval" => Some((30, 604_800)),
+                _ => None,
+            };
+            if let Some((lo, hi)) = range
+                && !(lo..=hi).contains(&n)
+            {
+                return Err(format!("{label}: di luar rentang {lo}–{hi}"));
+            }
+            if f.xsd.starts_with("unsigned") && n < 0 {
+                return Err(format!("{label}: tidak boleh negatif"));
+            }
+            Ok(n.to_string())
+        }
+        _ => {
+            if raw.is_empty() || raw.len() > 128 || raw.chars().any(char::is_control) {
+                return Err(format!("{label}: 1–128 karakter"));
+            }
+            let range = match leaf.as_str() {
+                "ssid" => Some((1, 32)),
+                "keypassphrase" | "presharedkey" => Some((8, 64)),
+                _ => None,
+            };
+            if let Some((lo, hi)) = range
+                && !(lo..=hi).contains(&raw.len())
+            {
+                return Err(format!("{label}: {lo}–{hi} karakter"));
+            }
+            Ok(raw.to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(value: &str, secret: bool) -> Param {
+        Param {
+            value: value.into(),
+            xsd_type: "xsd:string".into(),
+            writable: None,
+            secret,
+        }
+    }
+
+    #[test]
+    fn wifi_password_is_one_write_only_field() {
+        let base = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.";
+        let ps: Params = [
+            (format!("{base}SSID"), p("Budi", false)),
+            (format!("{base}KeyPassphrase"), p("", true)),
+            (format!("{base}PreSharedKey.1.KeyPassphrase"), p("", true)),
+            (format!("{base}PreSharedKey.1.PreSharedKey"), p("", true)),
+        ]
+        .into();
+        let s = build("tr098", &ps);
+        let wifi = &s[0].fields;
+        assert_eq!(wifi.len(), 2);
+        assert!(wifi[1].secret && wifi[1].value.is_empty());
+        assert_eq!(wifi[1].also, [format!("{base}KeyPassphrase")]);
+        assert!(validate(&wifi[1], "pendek").is_err());
+        assert!(validate(&wifi[0], "Nama Baru").is_ok());
+    }
+
+    #[test]
+    fn acs_url_is_never_editable() {
+        let ps: Params = [(
+            "InternetGatewayDevice.ManagementServer.URL".to_string(),
+            p("x", false),
+        )]
+        .into();
+        assert!(build("tr098", &ps).is_empty());
+    }
+}
