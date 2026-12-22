@@ -1,6 +1,6 @@
 [package]
 name = "salfanet-acs"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.94"
 description = "Native TR-069/CWMP ACS untuk Salfanet NMS"
@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "process", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "process", "sync", "fs", "io-util"] }
 tower = { version = "0.5", features = ["limit", "timeout", "util"] }
 tower-http = { version = "0.7", features = ["limit", "timeout", "trace"] }
 tracing = "0.1"
@@ -26,6 +26,7 @@ sha2 = "0.10"
 md-5 = "0.10"
 argon2 = { version = "0.5", features = ["std", "password-hash", "rand"] }
 regex = "1"
+tokio-util = { version = "0.7", features = ["io"] }
 
 [dev-dependencies]
 http-body-util = "0.1"

@@ -6,6 +6,7 @@ pub mod auth;
 pub mod automation;
 pub mod automation_api;
 pub mod backup;
+pub mod bulk;
 pub mod config;
 pub mod connreq;
 pub mod crypto;

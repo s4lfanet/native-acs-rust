@@ -20,6 +20,9 @@ const TOKEN: &str = "test-token-0123456789abcdef";
 const DEV: &str = "AABBCC-F670L-ZTEG0001";
 const SSID: &str = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID";
 const TABLES: &[&str] = &[
+    "acs_bulk_items",
+    "acs_bulk_jobs",
+    "acs_firmware",
     "acs_workflows",
     "acs_presets",
     "acs_prov_state",
@@ -133,6 +136,156 @@ async fn api(
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
+}
+
+/// Firmware hanya ke model yang cocok; aksi massal butuh jumlah yang dikonfirmasi; factory reset butuh admin.
+async fn bulk_and_firmware(
+    s: &Arc<AppState>,
+    d: Dialect,
+    a: &salfanet_acs::automation::Automation,
+    op: &str,
+) {
+    let upload = |bearer: String| {
+        let s = s.clone();
+        async move {
+            let r = router(s)
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/firmware/upload?name=Uji&model=f670l&filename=fw.bin")
+                        .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+                        // lebih besar dari batas badan API 1 MB
+                        .body(Body::from(vec![7u8; 2 * 1024 * 1024]))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = r.status();
+            let bytes = r.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    assert_eq!(upload(op.to_string()).await.0, StatusCode::FORBIDDEN);
+    let (st, fw) = upload(TOKEN.to_string()).await;
+    assert_eq!(st, StatusCode::OK, "{fw}");
+    assert_eq!(fw["size"], 2 * 1024 * 1024);
+
+    let body = |expect: Option<usize>| json!({ "action": "firmware", "firmware_id": fw["id"], "filter": { "all": true }, "expect": expect });
+    let (st, p) = api(s, "POST", "/bulk", TOKEN, body(None)).await;
+    assert_eq!((st, p["count"].as_u64()), (StatusCode::OK, Some(1)), "{p}");
+    let none = json!({ "action": "reboot", "filter": {} });
+    assert_eq!(
+        api(s, "POST", "/bulk", TOKEN, none).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    a.set_setting("acs_url", "http://10.0.0.1:7547/")
+        .await
+        .unwrap();
+    assert_eq!(
+        api(s, "POST", "/bulk", TOKEN, body(Some(5))).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        api(s, "POST", "/bulk", op, body(Some(1))).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (st, job) = api(s, "POST", "/bulk", TOKEN, body(Some(1))).await;
+    assert_eq!(
+        (st, job["queued"].as_u64()),
+        (StatusCode::OK, Some(1)),
+        "{job}"
+    );
+    let (_, again) = api(s, "POST", "/bulk", TOKEN, body(Some(1))).await;
+    assert_eq!(again["queued"], 0, "{again}");
+
+    // unduhan modem lewat URL bertoken
+    let token = text(s, d, "SELECT token FROM acs_firmware").await;
+    let dir = salfanet_acs::bulk::firmware_dir(&s.cfg);
+    let get = |uri: String| {
+        let app = salfanet_acs::bulk::download_routes(dir.clone());
+        async move {
+            let r = app
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            (
+                r.status(),
+                r.into_body().collect().await.unwrap().to_bytes().len(),
+            )
+        }
+    };
+    assert_eq!(
+        get(format!("/fw/{token}/fw.bin")).await,
+        (StatusCode::OK, 2 * 1024 * 1024)
+    );
+    assert_eq!(
+        get("/fw/salah/fw.bin".into()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        get("/fw/..%2Facs.db/x".into()).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // status firmware: selesai diunduh belum berarti terpasang
+    let uri = format!("/bulk/{}", job["id"]);
+    exec(
+        s,
+        d,
+        "UPDATE acs_tasks SET status = 'completed' WHERE rpc = 'Download'",
+    )
+    .await;
+    let (_, v) = api(s, "GET", &uri, TOKEN, Value::Null).await;
+    assert_eq!(v["items"][0]["status"], "downloading", "{v}");
+    let key = text(
+        s,
+        d,
+        &format!(
+            "SELECT command_key FROM acs_bulk_items WHERE job_id = {}",
+            job["id"]
+        ),
+    )
+    .await;
+    exec(s, d, &format!("INSERT INTO acs_device_events (id, device_id, code, command_key, detail, at) SELECT 100, id, 'TransferComplete', '{key}', 'ok', {{now}} FROM acs_devices WHERE device_key = '{DEV}'")).await;
+    let (_, v) = api(s, "GET", &uri, TOKEN, Value::Null).await;
+    assert_eq!(v["items"][0]["status"], "completed", "{v}");
+
+    // factory reset: admin + ketik konfirmasi; jalur /tasks juga dijaga
+    let reset = format!("/devices/{DEV}/factory-reset");
+    let ok = json!({ "confirm": "FACTORY RESET" });
+    assert_eq!(
+        api(s, "POST", &reset, op, ok.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api(s, "POST", &reset, TOKEN, json!({})).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let raw = json!({ "device_key": DEV, "request": { "rpc": "FactoryReset" } });
+    assert_eq!(
+        api(s, "POST", "/tasks", op, raw).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(api(s, "POST", &reset, TOKEN, ok).await.0, StatusCode::OK);
+    let (st, _) = api(
+        s,
+        "DELETE",
+        &format!("/firmware/{}", fw["id"]),
+        TOKEN,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    assert!(!dir.join(token).exists());
+    exec(
+        s,
+        d,
+        "UPDATE acs_tasks SET status = 'completed', finished_at = {now} WHERE status = 'queued'",
+    )
+    .await;
 }
 
 async fn suite(s: Arc<AppState>, d: Dialect) {
@@ -460,6 +613,8 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     a.run_workflows().await.unwrap();
     let (_, b) = api(&s, "GET", &wf, TOKEN, Value::Null).await;
     assert_eq!(b["workflows"][0]["status"], "failed", "{b}");
+
+    bulk_and_firmware(&s, d, &a, &op).await;
 
     // NBI: mati sampai diaktifkan admin
     async fn nbi(

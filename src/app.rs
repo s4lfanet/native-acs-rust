@@ -18,6 +18,7 @@ use tower_http::timeout::TimeoutLayer;
 
 use crate::auth::{Principal, Role};
 use crate::config::Config;
+use crate::cwmp::model::AcsRequest;
 use crate::cwmp::server::CwmpState;
 use crate::db;
 use crate::metrics::Metrics;
@@ -70,9 +71,15 @@ pub fn router(state: Shared) -> Router {
             axum::routing::patch(users_update).delete(users_delete),
         )
         .merge(crate::automation_api::routes())
+        .merge(crate::bulk::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Login publik (tanpa token); dibatasi per IP + nama pengguna.
         .route("/auth/login", post(auth_login));
+
+    let upload = crate::bulk::upload_routes()
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
+        .layer(ConcurrencyLimitLayer::new(2))
+        .with_state(state.clone());
 
     Router::new()
         .route("/", get(ui_index))
@@ -92,6 +99,8 @@ pub fn router(state: Shared) -> Router {
             state.cfg.max_concurrent_requests,
         ))
         .with_state(state)
+        // Ditambahkan setelah lapisan di atas: unggahan punya batas sendiri.
+        .merge(upload)
 }
 
 /// Front end (React, sumber di `frontend/`) dibangun ke `frontend/dist` lalu ditanam di binary.
@@ -569,7 +578,13 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
         axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
     );
     // Aturan, preset, dan pengaturan berlaku ke banyak modem: hanya admin yang mengubah.
-    if write && (path.starts_with("/automation") || path.starts_with("/settings")) {
+    if write
+        && (path.starts_with("/automation")
+            || path.starts_with("/settings")
+            || path.starts_with("/firmware")
+            || path.starts_with("/bulk")
+            || path.ends_with("/factory-reset"))
+    {
         return Role::Admin;
     }
     if path.starts_with("/auth/") {
@@ -912,7 +927,22 @@ fn queue(s: &Shared) -> Result<&Arc<TaskQueue>, Response> {
     })
 }
 
-async fn create_task(State(s): State<Shared>, Json(t): Json<NewTask>) -> Response {
+async fn create_task(
+    State(s): State<Shared>,
+    Extension(who): Extension<Principal>,
+    Json(t): Json<NewTask>,
+) -> Response {
+    let destructive = matches!(
+        t.request,
+        AcsRequest::FactoryReset | AcsRequest::Download(_) | AcsRequest::Upload { .. }
+    );
+    if destructive && who.role < Role::Admin {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "factory reset dan transfer berkas hanya untuk admin" })),
+        )
+            .into_response();
+    }
     let q = match queue(&s) {
         Ok(q) => q,
         Err(r) => return r,
