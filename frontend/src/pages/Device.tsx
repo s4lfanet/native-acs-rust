@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plug, Power, RotateCw, Trash2 } from 'lucide-react';
 import { api, exact, useLoad } from '../api';
-import { Card, Empty, Field, Loading, PresenceBadge, Stale, Time, useAsk, useMe } from '../ui';
+import { Card, Empty, Field, Loading, PresenceBadge, presenceNote, Stale, Time, useAsk, useMe } from '../ui';
 import type { Device as DeviceT, Fault, Param, StateItem, Task } from '../types';
 import { Copyable } from '../components/Copy';
 import { Tabs } from '../components/Tabs';
@@ -131,6 +131,7 @@ export default function Device() {
         </dl>
       </header>
       <Stale error={error} at={at} retry={reload} />
+      {d.presence !== 'active' && <p className="banner" role="status">Modem tidak melapor sejak {exact(d.last_inform_at)}{presenceNote(d) ? ' (' + presenceNote(d) + ')' : ''}. Data di bawah adalah pembacaan terakhir.</p>}
       {note && <p className={'banner' + (note.tone === 'bad' ? ' bad' : note.tone === 'ok' ? ' info' : '')} role="status">{note.text}</p>}
       <Delivery deviceKey={d.device_key} tasks={tasks} wake={wake} />
       <Tabs tabs={tabs} current={tab} label="Bagian perangkat" idBase="dev" onChange={(k) => setSearch(k === 'ringkasan' ? {} : { tab: k }, { replace: true })} />

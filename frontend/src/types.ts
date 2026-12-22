@@ -5,6 +5,8 @@ export type Device = {
   id: number; device_key: string; serial_number: string; product_class: string | null; manufacturer: string | null; model_name: string | null;
   software_version: string | null; mac_address: string | null; data_model: string | null; last_ip: string | null;
   inform_count: number; first_seen_at: string | null; last_inform_at: string | null; last_boot_at: string | null; presence: Presence;
+  /* Interval Inform yang dilaporkan modem (detik) dan hasil panggilan ACS saat modem terlambat. */
+  inform_interval?: number | null; probe?: { status: string; ago_secs: number } | null;
   oui: string | null; hardware_version: string | null;
   /* Hanya ada di daftar perangkat: nilai ternormalisasi per domain, tag, dan jumlah tugas antre. */
   summary?: Record<string, string>; tags?: string[]; pending_tasks?: number;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- **Status mengikuti jadwal lapor tiap modem.** Aktif: lapor dalam dua kali interval + 5 menit (minimal 15 menit). Offline: diam empat kali batas itu (minimal 1 jam). Contoh interval 5 menit: Terlambat setelah 15 menit, Offline setelah 1 jam. Sebelumnya selalu 2 jam dan 24 jam. Modem tanpa data interval tetap memakai batas lama
+- **Modem terlambat dipanggil otomatis** (20 per menit, paling sering tiap 30 menit per modem). Yang ternyata hidup kembali Aktif; yang tidak, tampil alasannya, misalnya "tidak menjawab panggilan"
+- PPPoE dan IP modem yang tidak Aktif ditandai "data terakhir"
+
 ## 0.23.1
 
 - Daftar perangkat di HP tidak lagi berantakan saat nama WiFi panjang: nomor seri dan produsen tidak terpotong per huruf, dan redaman tidak tertimpa nama WiFi.
