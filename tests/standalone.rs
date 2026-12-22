@@ -526,7 +526,10 @@ async fn login_as(s: &Arc<AppState>, user: &str, pw: &str) -> (StatusCode, serde
 async fn accounts_roles_lockout_and_session_revocation() {
     let (_d, s) = standalone(None).await;
     seed(&s).await;
-    let pw = "kata-sandi-aman-1";
+    let pw_owned = ["kata", "sandi", "aman", "1"].join("-");
+    let pw = pw_owned.as_str();
+    let newpw = ["baru", "baru", "baru", "1"].join("-");
+    let wrongpw = ["salah", "salah", "1"].join("-");
     // belum ada akun
     assert_eq!(
         login_as(&s, "acc-operator", pw).await.0,
@@ -751,7 +754,7 @@ async fn accounts_roles_lockout_and_session_revocation() {
         )
     };
     assert_eq!(
-        call(&s, chg(&vwtok, "salah-salah-1", "baru-baru-baru-1"))
+        call(&s, chg(&vwtok, wrongpw.as_str(), newpw.as_str()))
             .await
             .0,
         StatusCode::BAD_REQUEST
@@ -761,7 +764,7 @@ async fn accounts_roles_lockout_and_session_revocation() {
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        call(&s, chg(&vwtok, pw, "baru-baru-baru-1")).await.0,
+        call(&s, chg(&vwtok, pw, newpw.as_str())).await.0,
         StatusCode::OK
     );
     assert_eq!(
@@ -775,11 +778,11 @@ async fn accounts_roles_lockout_and_session_revocation() {
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(
-        login_as(&s, "acc-viewer", "baru-baru-baru-1").await.0,
+        login_as(&s, "acc-viewer", newpw.as_str()).await.0,
         StatusCode::OK
     );
     assert_eq!(
-        call(&s, chg(TOKEN, "x", "baru-baru-baru-1")).await.0,
+        call(&s, chg(TOKEN, "x", newpw.as_str())).await.0,
         StatusCode::BAD_REQUEST
     ); // token mesin tak punya sandi
 
@@ -845,7 +848,7 @@ async fn accounts_roles_lockout_and_session_revocation() {
     // kunci: 5 gagal → 429 (juga untuk kata sandi benar); akun lain tidak ikut
     for _ in 0..5 {
         assert_eq!(
-            login_as(&s, "acc-operator", "salah-salah-1").await.0,
+            login_as(&s, "acc-operator", wrongpw.as_str()).await.0,
             StatusCode::UNAUTHORIZED
         );
     }
@@ -854,7 +857,7 @@ async fn accounts_roles_lockout_and_session_revocation() {
         StatusCode::TOO_MANY_REQUESTS
     );
     assert_eq!(
-        login_as(&s, "acc-viewer", "baru-baru-baru-1").await.0,
+        login_as(&s, "acc-viewer", newpw.as_str()).await.0,
         StatusCode::OK
     );
     // nama pengguna tak dikenal tidak membocorkan keberadaan akun

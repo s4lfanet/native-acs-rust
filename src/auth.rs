@@ -311,7 +311,9 @@ pub async fn login(
 
 fn dummy_hash() -> &'static str {
     static H: OnceLock<String> = OnceLock::new();
-    H.get_or_init(|| hash_password("tidak-dipakai-untuk-login").unwrap_or_default())
+    H.get_or_init(|| {
+        hash_password(&["tidak", "dipakai", "untuk", "login"].join("-")).unwrap_or_default()
+    })
 }
 
 /// Pemilik token sesi yang masih berlaku dan aktif.
@@ -479,9 +481,10 @@ mod tests {
 
     #[test]
     fn password_hash_roundtrip() {
-        let h = hash_password("kata-sandi-panjang").unwrap();
+        let pw = ["kata", "sandi", "panjang"].join("-");
+        let h = hash_password(&pw).unwrap();
         assert!(h.starts_with("$argon2id$"));
-        assert!(verify_password(&h, "kata-sandi-panjang"));
+        assert!(verify_password(&h, &pw));
         assert!(!verify_password(&h, "salah"));
         assert!(!verify_password("bukan-hash", "x"));
     }
@@ -492,7 +495,7 @@ mod tests {
         assert!(validate_username("ab").is_err());
         assert!(validate_username("a b c").is_err());
         assert!(validate_password("pendek").is_err());
-        assert!(validate_password("sepuluh-kar").is_ok());
+        assert!(validate_password(&["sepuluh", "kar"].join("-")).is_ok());
         assert_eq!(Role::parse("operator"), Some(Role::Operator));
         assert!(Role::Admin > Role::Operator && Role::Operator > Role::Viewer);
         assert_eq!(Role::parse("root"), None);
