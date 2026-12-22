@@ -32,24 +32,24 @@ async function api(path,opt={}){const r=await fetch('/api/v1'+path,{method:opt.m
  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
  if(!r.ok)throw new Error((j&&(j.error||j.message))||('HTTP '+r.status));return j}
 function logout(){token='';sessionStorage.removeItem('acs_token');render()}
-const tabs=[['home','Beranda'],['dev','Perangkat'],['task','Tugas'],['upd','Pembaruan']];let tab='home';
+const tabs=[['home','Beranda'],['dev','Perangkat'],['task','Tugas'],['flt','Gangguan'],['upd','Pembaruan']];let tab='home';
 function nav(){const n=$('#nav');n.replaceChildren(...tabs.map(([k,l])=>el('button',{class:k===tab?'on':'',onclick:()=>{tab=k;render()}},l)))}
 function fmt(v){return v==null||v===''?'-':v}
 async function render(){const m=$('#m');m.replaceChildren();$('#out').hidden=!token;
  if(!token){nav();$('#nav').replaceChildren();const i=el('input',{type:'password',placeholder:'Token admin (ACS_INTERNAL_TOKEN)',autocomplete:'off'});
   const b=el('button',{class:'pri',onclick:async()=>{token=i.value.trim();sessionStorage.setItem('acs_token',token);try{await api('/status');render()}catch(e){err.textContent=e.message}}},'Masuk');const err=el('div',{class:'bad'});
   m.append(el('div',{class:'card',id:'login'},el('h3',{},'Masuk'),el('div',{class:'row2'},i,b),err,el('div',{class:'mut'},'Token ada di file konfigurasi server (lihat README).')));return}
- nav();try{await({home,dev,task,upd}[tab](m))}catch(e){m.append(el('div',{class:'card bad'},e.message))}}
+ nav();try{await({home,dev,task,flt,upd}[tab](m))}catch(e){m.append(el('div',{class:'card bad'},e.message))}}
 async function home(m){const[s,o]=await Promise.all([api('/status'),api('/overview')]);$('#ver').textContent='v'+s.version;
  const stat=(l,v,c)=>el('div',{class:'card'},el('div',{class:'mut'},l),el('div',{class:'big '+(c||'')},v));
- m.append(el('div',{class:'grid'},stat('Perangkat',o.devices.total),stat('Online (2 jam)',o.devices.online,'ok'),stat('Tugas antre',o.tasks.queued||0),stat('Tugas gagal',o.tasks.failed||0,(o.tasks.failed||0)?'bad':'')),
+ m.append(el('div',{class:'grid'},stat('Perangkat',o.devices.total),stat('Aktif (2 jam)',o.devices.online,'ok'),stat('Stale (2–24 jam)',o.devices.stale,o.devices.stale?'warn':''),stat('Offline (>24 jam)',o.devices.offline,o.devices.offline?'bad':''),stat('Tugas antre',o.tasks.queued||0),stat('Tugas gagal',o.tasks.failed||0,(o.tasks.failed||0)?'bad':'')),
   el('div',{class:'card'},el('div',{},'Database: ',el('b',{class:s.database==='ok'?'ok':'bad'},s.database),'  Skema: ',el('b',{class:s.schema==='ok'?'ok':'bad'},s.schema)),
   el('div',{},'CWMP: ',s.cwmp.enabled?el('b',{class:'ok'},'aktif '+s.cwmp.bind+' • sesi '+s.cwmp.active_sessions+' • daftar tunggu '+s.cwmp.pending_enrolment):el('b',{class:'warn'},'nonaktif')),
   el('div',{},'Pengiriman tugas: ',fmt(s.task_queue.delivery),'  Enkripsi rahasia: ',s.task_queue.secret_encryption?'ya':'tidak')))}
-async function dev(m){const q=el('input',{placeholder:'Cari serial / MAC / model / IP'});const sel=el('select',{},...[['','Semua'],['true','Online'],['false','Offline']].map(([v,l])=>el('option',{value:v},l)));
- const box=el('div');const go=async()=>{const p=new URLSearchParams({per_page:'100'});if(q.value)p.set('q',q.value);if(sel.value)p.set('online',sel.value);
+async function dev(m){const q=el('input',{placeholder:'Cari serial / MAC / model / IP'});const sel=el('select',{},...[['','Semua'],['active','Aktif'],['stale','Stale'],['offline','Offline']].map(([v,l])=>el('option',{value:v},l)));
+ const box=el('div');const go=async()=>{const p=new URLSearchParams({per_page:'100'});if(q.value)p.set('q',q.value);if(sel.value)p.set('presence',sel.value);
   const r=await api('/devices?'+p);box.replaceChildren(el('div',{class:'mut'},r.total+' perangkat'),el('table',{},el('tr',{},...['Serial','Model','IP','Inform terakhir','Status'].map(h=>el('th',{},h))),
-   ...r.devices.map(d=>el('tr',{class:'row',onclick:()=>detail(d.device_key)},el('td',{},d.serial_number),el('td',{},fmt(d.manufacturer)+' '+fmt(d.model_name)),el('td',{},fmt(d.last_ip)),el('td',{},fmt(d.last_inform_at)),el('td',{class:d.online?'ok':'mut'},d.online?'online':'offline')))))};
+   ...r.devices.map(d=>el('tr',{class:'row',onclick:()=>detail(d.device_key)},el('td',{},d.serial_number),el('td',{},fmt(d.manufacturer)+' '+fmt(d.model_name)),el('td',{},fmt(d.last_ip)),el('td',{},fmt(d.last_inform_at)),el('td',{class:d.presence==='active'?'ok':d.presence==='stale'?'warn':'mut'},d.presence==='active'?'aktif':d.presence==='stale'?'stale':'offline')))))};
  m.append(el('div',{class:'row2'},q,sel,el('button',{class:'pri',onclick:go},'Cari')),box);q.addEventListener('keydown',e=>{if(e.key==='Enter')go()});await go()}
 async function detail(key){const m=$('#m');const d=await api('/devices/'+encodeURIComponent(key));
  m.replaceChildren(el('button',{onclick:render},'← Kembali'),el('div',{class:'card'},el('h3',{},d.serial_number),
@@ -69,10 +69,16 @@ function actions(d){const out=el('div',{class:'mut'});const say=(t,c)=>{out.clas
   el('div',{class:'row2'},
    el('button',{onclick:()=>send({rpc:'GetParameterValues',names:[root]},'Segarkan parameter dijadwalkan')},'Segarkan parameter'),
    el('button',{onclick:cr},'Minta koneksi sekarang'),
+   el('button',{onclick:async()=>{if(!confirm('Batalkan semua tugas antre untuk '+d.serial_number+'?'))return;try{const r=await api('/devices/'+encodeURIComponent(d.device_key)+'/tasks/clear',{method:'POST',body:{by:'web'}});say(r.cancelled+' tugas antre dibatalkan','ok')}catch(e){say(e.message,'bad')}}},'Bersihkan antrean'),
    el('button',{onclick:()=>{if(confirm('Reboot '+d.serial_number+'? Layanan pelanggan terputus sebentar.'))send({rpc:'Reboot',command_key:'web-'+Date.now()},'Reboot dijadwalkan')}},'Reboot')),
   el('div',{class:'row2'},path,val,typ,el('button',{class:'pri',onclick:set},'Ubah parameter')),out)}
 async function task(m){const r=await api('/tasks?limit=100');m.append(el('div',{class:'card'},el('table',{},el('tr',{},...['#','Perangkat','RPC','Status','Dibuat','Galat',''].map(h=>el('th',{},h))),
  ...r.tasks.map(t=>el('tr',{},el('td',{},t.id),el('td',{},t.device_key),el('td',{},t.rpc),el('td',{class:t.status==='failed'?'bad':t.status==='completed'?'ok':''},t.status),el('td',{},fmt(t.created_at)),el('td',{},fmt(t.fault_string)),el('td',{},t.status==='queued'?el('button',{onclick:async()=>{if(!confirm('Batalkan tugas #'+t.id+'?'))return;try{await api('/tasks/'+t.id+'/cancel',{method:'POST',body:{by:'web'}})}catch(e){alert(e.message)}render()}},'Batalkan'):'')))))}
+async function flt(m){const code=el('input',{placeholder:'Kode fault (mis. 9005)',style:'max-width:12em'});const box=el('div');
+ const go=async()=>{const p=new URLSearchParams({per_page:'100'});if(code.value.trim())p.set('code',code.value.trim());const r=await api('/faults?'+p);
+  box.replaceChildren(el('div',{class:'mut'},r.total+' gangguan (tugas gagal / hasil tidak diketahui)'),el('table',{},el('tr',{},...['Tugas','Perangkat','RPC','Status','Kode','Pesan','Selesai'].map(h=>el('th',{},h))),
+   ...r.faults.map(f=>el('tr',{class:'row',onclick:()=>detail(f.device_key)},el('td',{},f.task_id),el('td',{},f.device_key),el('td',{},f.rpc),el('td',{class:'bad'},f.status),el('td',{},fmt(f.fault_code)),el('td',{},fmt(f.fault_string)),el('td',{},fmt(f.finished_at))))))};
+ m.append(el('div',{class:'card'},el('div',{class:'row2'},code,el('button',{onclick:go},'Cari')),box));await go()}
 async function upd(m){const u=await api('/system/update');const card=el('div',{class:'card'},el('div',{},'Versi terpasang: ',el('b',{},u.current)));
  if(!u.enabled){card.append(el('p',{class:'warn'},u.message))}
  else if(u.error){card.append(el('p',{class:'bad'},'Gagal memeriksa pembaruan: '+u.error))}

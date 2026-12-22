@@ -8,6 +8,8 @@ use crate::persist::Dialect;
 
 /// Perangkat dianggap online bila Inform terakhir dalam jendela ini (sama dengan NMS).
 pub const ONLINE_WINDOW_SECS: u32 = 7200;
+/// Lewat jendela online tetapi masih dalam batas ini = "stale" (mungkin sedang mati listrik); lebih lama = offline.
+pub const STALE_WINDOW_SECS: u32 = 86_400;
 
 fn s(row: &sqlx::any::AnyRow, c: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(c).ok().flatten()
@@ -18,14 +20,30 @@ fn i(row: &sqlx::any::AnyRow, c: &str) -> i64 {
         .unwrap_or(0)
 }
 
-fn online_expr(d: Dialect) -> String {
+fn within_expr(d: Dialect, secs: u32) -> String {
     match d {
         Dialect::Sqlite => format!(
-            "(last_inform_at IS NOT NULL AND substr(CAST(last_inform_at AS TEXT),1,19) >= strftime('%Y-%m-%d %H:%M:%S','now','-{ONLINE_WINDOW_SECS} seconds'))"
+            "(last_inform_at IS NOT NULL AND substr(CAST(last_inform_at AS TEXT),1,19) >= strftime('%Y-%m-%d %H:%M:%S','now','-{secs} seconds'))"
         ),
         Dialect::Postgres => format!(
-            "(last_inform_at IS NOT NULL AND last_inform_at >= ((NOW() AT TIME ZONE 'UTC') - INTERVAL '{ONLINE_WINDOW_SECS} seconds'))"
+            "(last_inform_at IS NOT NULL AND last_inform_at >= ((NOW() AT TIME ZONE 'UTC') - INTERVAL '{secs} seconds'))"
         ),
+    }
+}
+
+fn online_expr(d: Dialect) -> String {
+    within_expr(d, ONLINE_WINDOW_SECS)
+}
+
+/// Kondisi SQL untuk status kehadiran: `active` | `stale` | `offline`.
+fn presence_expr(d: Dialect, presence: &str) -> Option<String> {
+    let on = online_expr(d);
+    let st = within_expr(d, STALE_WINDOW_SECS);
+    match presence {
+        "active" => Some(on),
+        "stale" => Some(format!("({st} AND NOT {on})")),
+        "offline" => Some(format!("NOT {st}")),
+        _ => None,
     }
 }
 
@@ -49,6 +67,7 @@ fn dev_json(d: Dialect, r: &sqlx::any::AnyRow) -> Value {
         "last_inform_at": s(r, "last_inform"),
         "last_boot_at": s(r, "last_boot"),
         "online": i(r, "online") == 1,
+        "presence": s(r, "presence"),
     })
 }
 
@@ -56,11 +75,14 @@ fn cols(d: Dialect) -> String {
     format!(
         "id, device_key, oui, product_class, serial_number, manufacturer, model_name, software_version, hardware_version, \
          data_model, last_ip, mac_address, inform_count, {} AS first_seen, {} AS last_inform, {} AS last_boot, \
-         CASE WHEN {} THEN 1 ELSE 0 END AS online",
+         CASE WHEN {} THEN 1 ELSE 0 END AS online, \
+         CASE WHEN {} THEN 'active' WHEN {} THEN 'stale' ELSE 'offline' END AS presence",
         d.ts("first_seen_at"),
         d.ts("last_inform_at"),
         d.ts("last_boot_at"),
-        online_expr(d)
+        online_expr(d),
+        online_expr(d),
+        within_expr(d, STALE_WINDOW_SECS)
     )
 }
 
@@ -70,6 +92,7 @@ pub async fn list(
     d: Dialect,
     q: Option<&str>,
     online: Option<bool>,
+    presence: Option<&str>,
     limit: i64,
     offset: i64,
 ) -> Result<Value, String> {
@@ -93,6 +116,9 @@ pub async fn list(
         Some(true) => where_.push(online_expr(d)),
         Some(false) => where_.push(format!("NOT {}", online_expr(d))),
         None => {}
+    }
+    if let Some(c) = presence.and_then(|p| presence_expr(d, p)) {
+        where_.push(c);
     }
     let w = where_.join(" AND ");
     let (lim_p, off_p) = if like.is_some() { (2, 3) } else { (1, 2) };
@@ -206,8 +232,10 @@ pub async fn events(
 /// Ringkasan angka untuk beranda UI.
 pub async fn overview(pool: &AnyPool, d: Dialect) -> Result<Value, String> {
     let sql = format!(
-        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN {} THEN 1 ELSE 0 END),0) AS online FROM acs_devices",
-        online_expr(d)
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN {on} THEN 1 ELSE 0 END),0) AS online, \
+         COALESCE(SUM(CASE WHEN {st} AND NOT {on} THEN 1 ELSE 0 END),0) AS stale FROM acs_devices",
+        on = online_expr(d),
+        st = within_expr(d, STALE_WINDOW_SECS)
     );
     let r = sqlx::query(sqlx::AssertSqlSafe(sql))
         .fetch_one(pool)
@@ -222,7 +250,10 @@ pub async fn overview(pool: &AnyPool, d: Dialect) -> Result<Value, String> {
         tasks.insert(s(&row, "status").unwrap_or_default(), json!(i(&row, "n")));
     }
     Ok(json!({
-        "devices": { "total": i(&r, "total"), "online": i(&r, "online") },
+        "devices": {
+            "total": i(&r, "total"), "online": i(&r, "online"), "stale": i(&r, "stale"),
+            "offline": i(&r, "total") - i(&r, "online") - i(&r, "stale"),
+        },
         "tasks": tasks,
     }))
 }
@@ -306,5 +337,65 @@ pub async fn param_search(
         "values": rows.iter().map(|r| json!({
             "device_key": s(r, "device_key"), "path": s(r, "path"), "value": s(r, "value"), "updated_at": s(r, "updated"),
         })).collect::<Vec<_>>()
+    }))
+}
+
+/// Riwayat gangguan: tugas yang berakhir gagal/tidak diketahui (kode fault CWMP bila ada), terbaru dulu.
+pub async fn faults(
+    pool: &AnyPool,
+    d: Dialect,
+    device_key: Option<&str>,
+    code: Option<i64>,
+    limit: i64,
+    offset: i64,
+) -> Result<Value, String> {
+    let mut w = vec!["status IN ('failed','unknown')".to_string()];
+    let mut n = 0;
+    if device_key.is_some() {
+        n += 1;
+        w.push(format!("device_key = ${n}"));
+    }
+    if code.is_some() {
+        n += 1;
+        w.push(format!("fault_code = ${n}"));
+    }
+    let w = w.join(" AND ");
+    let list_sql = d.sql(&format!(
+        "SELECT id, device_key, rpc, status, fault_code, fault_string, attempts, {} AS finished FROM acs_tasks \
+         WHERE {w} ORDER BY id DESC LIMIT ${} OFFSET ${}",
+        d.ts("finished_at"),
+        n + 1,
+        n + 2
+    ));
+    let count_sql = d.sql(&format!("SELECT COUNT(*) AS n FROM acs_tasks WHERE {w}"));
+    let mut lq = sqlx::query(sqlx::AssertSqlSafe(list_sql));
+    let mut cq = sqlx::query(sqlx::AssertSqlSafe(count_sql));
+    if let Some(k) = device_key {
+        lq = lq.bind(k.to_string());
+        cq = cq.bind(k.to_string());
+    }
+    if let Some(c) = code {
+        lq = lq.bind(c);
+        cq = cq.bind(c);
+    }
+    let rows = lq
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let total = cq
+        .fetch_one(pool)
+        .await
+        .map(|r| i(&r, "n"))
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "total": total, "limit": limit, "offset": offset,
+        "faults": rows.iter().map(|r| json!({
+            "task_id": i(r, "id"), "device_key": s(r, "device_key"), "rpc": s(r, "rpc"), "status": s(r, "status"),
+            "fault_code": r.try_get::<Option<i64>, _>("fault_code").ok().flatten()
+                .or_else(|| r.try_get::<Option<i32>, _>("fault_code").ok().flatten().map(i64::from)),
+            "fault_string": s(r, "fault_string"), "attempts": i(r, "attempts"), "finished_at": s(r, "finished"),
+        })).collect::<Vec<_>>(),
     }))
 }

@@ -11,7 +11,15 @@ PREFIX="${NATIVE_ACS_PREFIX:-/opt/native-acs}"
 REPO="${NATIVE_ACS_REPO:-s4lfanet/native-acs-rust}"
 API="${NATIVE_ACS_API:-https://api.github.com/repos/$REPO}"
 DL="${NATIVE_ACS_DL:-https://github.com/$REPO/releases/download}"
-ASSET="native-acs-linux-x86_64"
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=x86_64 ;;
+  aarch64|arm64) ARCH=aarch64 ;;
+  *) echo "native-acs-update: arsitektur $(uname -m) tidak didukung" >&2; exit 1 ;;
+esac
+ASSET="native-acs-linux-$ARCH"
+DATA_DIR="${NATIVE_ACS_DATA:-/var/lib/native-acs}"
+CONF_FILE="${NATIVE_ACS_CONF:-/etc/native-acs}/native-acs.env"
+BACKUP_DIR="$DATA_DIR/backups"
 BIN="$PREFIX/bin/native-acs"
 VERSION_FILE="$PREFIX/bin/VERSION"   # di bin/ agar bisa ditulis user layanan
 
@@ -37,6 +45,16 @@ cmd_check() {
   printf '{"current":"%s","latest":"%s","update_available":%s}\n' "$cur" "$lat" "$avail"
 }
 
+# Konfigurasi layanan (untuk --backup) bila skrip dijalankan manual sebagai root, bukan oleh layanan.
+load_env() {
+  [ -n "${ACS_INTERNAL_TOKEN:-}" ] && return 0
+  [ -r "$CONF_FILE" ] || return 0
+  local k v
+  while IFS='=' read -r k v; do
+    case "$k" in ACS_*|DATABASE_URL|CREDENTIAL_ENCRYPTION_KEY|SECRET_KEY) export "$k=$v" ;; esac
+  done < "$CONF_FILE"
+}
+
 tmp=""
 cleanup() { [ -n "$tmp" ] && rm -rf "$tmp"; return 0; }
 trap cleanup EXIT
@@ -57,6 +75,13 @@ cmd_apply() {
   [ "$want" = "$got" ] || die "checksum tidak cocok — pembaruan dibatalkan"
   [ "$(stat -c %s "$tmp/$ASSET")" -gt 1000000 ] || die "biner terlalu kecil — dibatalkan"
   chmod 0755 "$tmp/$ASSET"
+  # Uji biner baru di mesin ini, lalu cadangkan database (SQLite) dengan biner baru sebelum mengganti apa pun.
+  "$tmp/$ASSET" --version 2>/dev/null | grep -q "salfanet-acs $lat" || die "biner v$lat tidak bisa dijalankan di mesin ini — dibatalkan"
+  load_env
+  if [ "$(printf '%s\n0.4.0\n' "$lat" | sort -V | head -n1)" = 0.4.0 ]; then
+    "$tmp/$ASSET" --backup "$BACKUP_DIR" || die "cadangan database gagal — pembaruan dibatalkan"
+    if [ "$(id -u)" = 0 ] && id native-acs >/dev/null 2>&1; then chown -R native-acs:native-acs "$BACKUP_DIR" 2>/dev/null || true; fi
+  fi
   if [ -f "$BIN" ]; then cp -p "$BIN" "$BIN.prev"; echo "$cur" > "$VERSION_FILE.prev"; fi
   mv -f "$tmp/$ASSET" "$BIN.new" && mv -f "$BIN.new" "$BIN"   # rename atomik di filesystem yang sama
   echo "$lat" > "$VERSION_FILE.tmp" && mv -f "$VERSION_FILE.tmp" "$VERSION_FILE"

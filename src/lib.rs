@@ -2,6 +2,7 @@
 //! Rancangan: `docs/acs/INTEGRATION_ARCHITECTURE.md`.
 
 pub mod app;
+pub mod backup;
 pub mod config;
 pub mod connreq;
 pub mod crypto;

@@ -16,7 +16,7 @@ Rincian protokol: `docs/acs/CWMP_PROTOCOL_IMPLEMENTATION.md`.
 
 ## Pasang, perbarui, copot (mode mandiri)
 
-Server Linux x86_64 dengan systemd, sebagai root:
+Server Linux x86_64 atau aarch64 (ARM64) dengan systemd, sebagai root:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | sudo bash
@@ -24,9 +24,9 @@ curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deplo
 
 Opsi: `--version X.Y.Z`, `--cwmp-port 7547`, `--admin-bind 0.0.0.0:7549`. Installer membuat user `native-acs`, database SQLite sendiri di `/var/lib/native-acs/acs.db` (skema dibuat otomatis), konfigurasi di `/etc/native-acs/native-acs.env` (token admin dan kredensial CWMP dibuat acak dan ditampilkan sekali), dan layanan `native-acs`. Aman dijalankan ulang: konfigurasi dan data tidak ditimpa.
 
-- **Web admin:** `http://IP-SERVER:7549/` — masuk dengan token admin. Ada Beranda, Perangkat (cari, detail, parameter), Tugas, dan Pembaruan.
+- **Web admin:** `http://IP-SERVER:7549/` — masuk dengan token admin. Ada Beranda, Perangkat (cari, filter Aktif/Stale/Offline, detail, parameter), Tugas, Gangguan, dan Pembaruan.
 - **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan password dari installer.
-- **Perbarui:** dari web (menu *Pembaruan* → *Perbarui sekarang*) atau `sudo -u native-acs /opt/native-acs/bin/native-acs-update --apply`. Rilis diunduh dari GitHub Releases repo ini, SHA-256 diverifikasi, biner diganti atomik, lalu layanan restart sendiri. Kembali ke versi sebelumnya: `native-acs-update --rollback` lalu `systemctl restart native-acs`.
+- **Perbarui:** dari web (menu *Pembaruan* → *Perbarui sekarang*) atau `sudo -u native-acs /opt/native-acs/bin/native-acs-update --apply`. Rilis diunduh dari GitHub Releases repo ini, SHA-256 diverifikasi, biner diganti atomik, lalu layanan restart sendiri. Sebelum mengganti biner, updater menguji biner baru dan mencadangkan database SQLite ke `/var/lib/native-acs/backups` (5 terbaru; PostgreSQL: gunakan `pg_dump`). Kembali ke versi sebelumnya: `native-acs-update --rollback` lalu `systemctl restart native-acs`.
 - **Copot:** `sudo /opt/native-acs/bin/native-acs-uninstall` (config dan data disimpan) atau tambahkan `--purge` untuk menghapus semuanya.
 - **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS; CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali Tian menaruh proxy TLS di depannya.
 
@@ -36,7 +36,7 @@ Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml
 
 ### API data (Bearer `ACS_INTERNAL_TOKEN`)
 
-`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&page=&per_page=`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
+`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&presence=active|stale|offline&page=&per_page=`, `GET /api/v1/faults?device_key=&code=`, `POST /api/v1/devices/{key}/tasks/clear`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
 
 ## Menjalankan (mode terpadu dengan NMS)
 

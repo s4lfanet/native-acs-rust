@@ -16,7 +16,6 @@ SVC_USER="native-acs"
 DL="${NATIVE_ACS_DL:-https://github.com/$REPO/releases/download}"
 RAW="${NATIVE_ACS_RAW:-https://raw.githubusercontent.com/$REPO/main}"
 API="${NATIVE_ACS_API:-https://api.github.com/repos/$REPO}"
-ASSET="native-acs-linux-x86_64"
 SKIP_SYSTEMD="${NATIVE_ACS_SKIP_SYSTEMD:-0}"   # untuk uji/kontainer
 
 while [ $# -gt 0 ]; do
@@ -35,7 +34,12 @@ die() { printf '\033[1;31mGAGAL:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || die "jalankan sebagai root (sudo)"
 [ "$(uname -s)" = Linux ] || die "hanya Linux"
-case "$(uname -m)" in x86_64|amd64) ;; *) die "arsitektur $(uname -m) belum didukung (hanya x86_64)";; esac
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=x86_64 ;;
+  aarch64|arm64) ARCH=aarch64 ;;
+  *) die "arsitektur $(uname -m) belum didukung (x86_64 dan aarch64)" ;;
+esac
+ASSET="native-acs-linux-$ARCH"
 if [ "$SKIP_SYSTEMD" != 1 ]; then command -v systemctl >/dev/null || die "systemd tidak ditemukan"; fi
 for c in curl sha256sum awk sed; do command -v "$c" >/dev/null || die "perintah '$c' tidak ada (apt install curl coreutils)"; done
 [[ "$CWMP_PORT" =~ ^[0-9]+$ ]] && [ "$CWMP_PORT" -ge 1 ] && [ "$CWMP_PORT" -le 65535 ] || die "port CWMP tidak valid"
@@ -57,6 +61,15 @@ curl -fsSL --max-time 300 -o "$tmp/$ASSET" "$DL/v$VERSION/$ASSET" || die "unduha
 curl -fsSL --max-time 30 -o "$tmp/$ASSET.sha256" "$DL/v$VERSION/$ASSET.sha256" || die "unduhan checksum gagal"
 want=$(awk '{print $1; exit}' "$tmp/$ASSET.sha256"); got=$(sha256sum "$tmp/$ASSET" | awk '{print $1}')
 [ "$want" = "$got" ] || die "checksum tidak cocok — dibatalkan"
+chmod 0755 "$tmp/$ASSET"
+# Uji biner (rilis ≥ 0.4.0 mengerti --version): jangan pasang biner yang tidak bisa jalan di mesin ini.
+if [ "$(printf '%s\n0.4.0\n' "$VERSION" | sort -V | head -n1)" = 0.4.0 ]; then
+  "$tmp/$ASSET" --version 2>/dev/null | grep -q "salfanet-acs $VERSION" || die "biner tidak bisa dijalankan di mesin ini ($(uname -m)); dibatalkan"
+fi
+# Port CWMP harus bebas pada instalasi baru (pada upgrade, layanan lama yang memakainya).
+if [ ! -x "$PREFIX/bin/native-acs" ] && command -v ss >/dev/null && ss -lnt 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$CWMP_PORT$"; then
+  die "port $CWMP_PORT sudah dipakai proses lain (cek: ss -lntp | grep :$CWMP_PORT); pakai --cwmp-port lain"
+fi
 curl -fsSL --max-time 30 -o "$tmp/native-acs-update" "$RAW/deploy/native-acs-update.sh" || die "unduhan skrip pembaruan gagal"
 curl -fsSL --max-time 30 -o "$tmp/uninstall.sh" "$RAW/deploy/uninstall.sh" || die "unduhan skrip uninstall gagal"
 

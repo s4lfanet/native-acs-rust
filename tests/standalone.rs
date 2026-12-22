@@ -378,3 +378,113 @@ async fn sync_export_import_roundtrip_keeps_ids() {
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST); // kolom wajib hilang
 }
+
+#[tokio::test]
+async fn presence_faults_clear_queue_and_backup() {
+    let (dir, base) = standalone(None).await;
+    seed(&base).await;
+    // perangkat ketiga: 5 jam lalu = stale
+    sqlx::query("INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, inform_count, first_seen_at, last_inform_at) VALUES ('GG-Y-STALE1', 'GG', 'Y', 'STALE1', 'Lain', 1, strftime('%Y-%m-%d %H:%M:%S','now','-5 hours'), strftime('%Y-%m-%d %H:%M:%S','now','-5 hours'))")
+        .execute(&base.pool).await.unwrap();
+    let queue = Arc::new(salfanet_acs::tasks::TaskQueue::new(
+        base.pool.clone(),
+        Dialect::Sqlite,
+        None,
+    ));
+    let s = Arc::new(AppState {
+        cfg: base.cfg.clone(),
+        pool: base.pool.clone(),
+        metrics: Metrics::default(),
+        cwmp: None,
+        sink: None,
+        tasks: Some(queue),
+        connreq: Arc::new(salfanet_acs::connreq::ConnReq::new(None)),
+    });
+    // presence: 1 active, 1 stale, 1 offline
+    let (_, o) = call(&s, get("/api/v1/overview", true)).await;
+    let v: serde_json::Value = serde_json::from_str(&o).unwrap();
+    assert_eq!(
+        (
+            v["devices"]["online"].as_i64(),
+            v["devices"]["stale"].as_i64(),
+            v["devices"]["offline"].as_i64()
+        ),
+        (Some(1), Some(1), Some(1)),
+        "{o}"
+    );
+    for (p, key) in [
+        ("active", "ZTEG0001"),
+        ("stale", "STALE1"),
+        ("offline", "OLD1"),
+    ] {
+        let (_, b) = call(&s, get(&format!("/api/v1/devices?presence={p}"), true)).await;
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        assert_eq!(v["total"], 1, "{p}: {b}");
+        assert!(
+            v["devices"][0]["device_key"]
+                .as_str()
+                .unwrap()
+                .contains(key),
+            "{p}: {b}"
+        );
+        assert_eq!(v["devices"][0]["presence"], p);
+    }
+    // antrean: 3 tugas, bersihkan semua milik satu perangkat
+    let post = |uri: &str, body: serde_json::Value| {
+        Request::post(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    for i in 0..3 {
+        let (st, b) = call(&s, post("/api/v1/tasks", serde_json::json!({"device_key":"AABBCC-F670L-ZTEG0001","request":{"rpc":"Reboot","command_key":format!("k{i}")},"created_by":"t","expires_in_secs":3600}))).await;
+        assert!(st == StatusCode::CREATED || st == StatusCode::OK, "{b}");
+    }
+    sqlx::query("UPDATE acs_tasks SET status='failed', fault_code=9002, fault_string='Internal error', finished_at=strftime('%Y-%m-%d %H:%M:%S','now') WHERE id = (SELECT MIN(id) FROM acs_tasks)")
+        .execute(&s.pool).await.unwrap();
+    let (st, b) = call(
+        &s,
+        post(
+            "/api/v1/devices/AABBCC-F670L-ZTEG0001/tasks/clear",
+            serde_json::json!({"by":"web"}),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert!(b.contains("\"cancelled\":2"), "{b}"); // yang failed tidak ikut
+    // faults
+    let (_, b) = call(&s, get("/api/v1/faults", true)).await;
+    let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+    assert_eq!(v["total"], 1, "{b}");
+    assert_eq!(v["faults"][0]["fault_code"], 9002);
+    assert_eq!(
+        call(&s, get("/api/v1/faults?code=9005", true)).await.0,
+        StatusCode::OK
+    );
+    let (_, b) = call(&s, get("/api/v1/faults?code=9005", true)).await;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&b).unwrap()["total"],
+        0
+    );
+    assert_eq!(
+        call(&s, get("/api/v1/faults", false)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // cadangan DB: berkas valid, hanya KEEP terbaru
+    let bdir = dir.path().join("backups");
+    let f = salfanet_acs::backup::run(&s.pool, Dialect::Sqlite, &bdir, 5)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(f.exists() && std::fs::metadata(&f).unwrap().len() > 0);
+    let copy = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect(&format!("sqlite://{}?mode=ro", f.display()))
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM acs_devices")
+        .fetch_one(&copy)
+        .await
+        .unwrap();
+    assert_eq!(n, 3);
+}

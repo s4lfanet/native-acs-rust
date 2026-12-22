@@ -56,6 +56,8 @@ pub fn router(state: Shared) -> Router {
         .route("/devices/{key}/events", get(device_events))
         .route("/devices/{key}/state", get(device_state))
         .route("/parameters", get(param_search))
+        .route("/faults", get(list_faults))
+        .route("/devices/{key}/tasks/clear", post(clear_device_tasks))
         .route("/sync/{table}", get(sync_export).post(sync_import))
         .route("/system/update", get(update_check).post(update_apply))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
@@ -119,6 +121,7 @@ async fn overview(State(s): State<Shared>) -> Response {
 struct DevQuery {
     q: Option<String>,
     online: Option<bool>,
+    presence: Option<String>,
     page: Option<i64>,
     per_page: Option<i64>,
 }
@@ -131,6 +134,7 @@ async fn list_devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Res
         dialect(&s),
         q.q.as_deref().map(|t| clip(t, 100)).as_deref(),
         q.online,
+        q.presence.as_deref(),
         per,
         (page - 1) * per,
     )
@@ -581,6 +585,48 @@ async fn get_task(State(s): State<Shared>, Path(id): Path<i64>) -> Response {
 #[derive(serde::Deserialize, Default)]
 struct CancelBody {
     by: Option<String>,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct FaultQuery {
+    device_key: Option<String>,
+    code: Option<i64>,
+    page: Option<i64>,
+    per_page: Option<i64>,
+}
+
+async fn list_faults(State(s): State<Shared>, Query(q): Query<FaultQuery>) -> Response {
+    let per = q.per_page.unwrap_or(50).clamp(1, 200);
+    let page = q.page.unwrap_or(1).max(1);
+    match crate::devices::faults(
+        &s.pool,
+        dialect(&s),
+        q.device_key.as_deref().map(|k| clip(k, 200)).as_deref(),
+        q.code,
+        per,
+        (page - 1) * per,
+    )
+    .await
+    {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+async fn clear_device_tasks(
+    State(s): State<Shared>,
+    Path(key): Path<String>,
+    body: Option<Json<CancelBody>>,
+) -> Response {
+    let q = match queue(&s) {
+        Ok(q) => q,
+        Err(r) => return r,
+    };
+    let by = body.map(|b| b.0).unwrap_or_default().by;
+    match q.cancel_device_queued(&key, by.as_deref()).await {
+        Ok(n) => Json(json!({ "device_key": key, "cancelled": n })).into_response(),
+        Err(e) => task_error(e),
+    }
 }
 
 async fn cancel_task(

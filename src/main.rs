@@ -12,6 +12,11 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("salfanet-acs {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     let cfg = match Config::from_env() {
         Ok(c) => c,
         Err(e) => {
@@ -34,6 +39,36 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    // `--backup DIR`: cadangkan database lalu keluar (dipakai updater sebelum mengganti biner).
+    if let Some(i) = args.iter().position(|a| a == "--backup") {
+        let Some(dir) = args.get(i + 1) else {
+            eprintln!("salfanet-acs: --backup butuh direktori tujuan");
+            return ExitCode::from(2);
+        };
+        let d = Dialect::from_url(&cfg.database_url);
+        return match salfanet_acs::backup::run(
+            &pool,
+            d,
+            std::path::Path::new(dir),
+            salfanet_acs::backup::KEEP,
+        )
+        .await
+        {
+            Ok(Some(p)) => {
+                println!("cadangan: {}", p.display());
+                ExitCode::SUCCESS
+            }
+            Ok(None) => {
+                println!("tidak ada yang dicadangkan (PostgreSQL atau database kosong)");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("salfanet-acs: cadangan gagal: {e}");
+                ExitCode::from(1)
+            }
+        };
+    }
 
     if cfg.auto_schema {
         let d = Dialect::from_url(&cfg.database_url);
