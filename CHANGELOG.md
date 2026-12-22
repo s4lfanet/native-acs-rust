@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+- **Tampilan baru Ocean Teal** terang dan gelap, dengan pilihan ikuti sistem; navigasi pindah ke atas
+- **Ringkasan** menampilkan kesehatan jaringan dan perangkat yang perlu diperiksa
+- **Detail perangkat** dibagi per tab, dengan penjelajah parameter berbentuk pohon dan tombol salin
+- Daftar perangkat: menu aksi per baris, saringan dan posisi gulir tetap saat kembali dari detail
+- Muat ulang yang gagal tidak lagi mengosongkan layar
+
 ## 0.14.0
 - **Login web cukup nama pengguna dan kata sandi.** Pilihan "Masuk dengan token admin" dihapus; token hanya untuk integrasi mesin
 - **Akun awal** `admin` / `admin12345` dibuat otomatis bila belum ada akun (termasuk setelah pembaruan pada server yang selama ini memakai token). Segera ganti sandinya

@@ -31,13 +31,24 @@ export default function Provision() {
       </PageHead>
       {note && <p className="muted" role="status">{note}</p>}
       {open === 'new' && <Editor done={done} />}
-      {!data ? <Loading error={error} /> : !data.rules.length ? <Card><Empty>Belum ada aturan provision.</Empty></Card> : data.rules.map((r) => (
-        <Card key={r.id} title={r.name} aside={<Badge kind={stateTone(r)}>{stateLabel(r)}</Badge>}>
-          {r.description && <p className="muted">{r.description}</p>}
-          <p className="muted">{r.params.length} parameter{Object.entries(r.counts).map(([k, n]) => `, ${n} ${COUNT[k] || k}`).join('')}</p>
-          {open === r.id ? <Editor rule={r} done={done} /> : <div className="actions"><button type="button" className="btn small" onClick={() => setOpen(r.id)}>{admin ? 'Atur' : 'Lihat'}</button></div>}
+      {!data ? <Loading error={error} retry={reload} /> : (
+        <Card title="Aturan">
+          {!data.rules.length && <Empty>Belum ada aturan provision.</Empty>}
+          {data.rules.map((r) => (
+            <div key={r.id} className="row">
+              <div className="stack">
+                <div>
+                  <p className="list-title"><strong>{r.name}</strong><Badge kind={stateTone(r)}>{stateLabel(r)}</Badge></p>
+                  {r.description && <p className="muted">{r.description}</p>}
+                  <p className="muted">{r.params.length} parameter{Object.entries(r.counts).map(([k, n]) => `, ${n} ${COUNT[k] || k}`).join('')}</p>
+                </div>
+                {open === r.id && <Editor rule={r} done={done} />}
+              </div>
+              {open !== r.id && <button type="button" className="btn small" onClick={() => setOpen(r.id)}>{admin ? 'Atur' : 'Lihat'}</button>}
+            </div>
+          ))}
         </Card>
-      ))}
+      )}
     </>
   );
 }
@@ -54,15 +65,17 @@ function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
   const item = (i: number, next: Partial<Item>) => setParams(params.map((p, j) => (j === i ? { ...p, ...next } : p)));
+  const [busy, setBusy] = useState(false);
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const live = enabled && mode === 'apply' && !(rule?.enabled && rule.mode === 'apply');
     if (live && !await ask({ title: 'Terapkan aturan ke modem?', text: 'Modem online yang cocok akan diubah otomatis. Coba “Pratinjau” dulu bila ragu.', ok: 'Terapkan', danger: true })) return;
     const body = { name, enabled, mode, ...filter, params: params.filter((p) => p.path.trim()), vars: rule ? vars : {}, confirm: live };
+    setBusy(true);
     try {
       await api(rule ? `/automation/rules/${rule.id}` : '/automation/rules', { method: rule ? 'PUT' : 'POST', body });
       done();
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { setError((err as Error).message); setBusy(false); }
   };
   const run = async () => { try { setPreview(await api<Preview>(`/automation/rules/${rule!.id}/preview`, { method: 'POST' })); setError(''); } catch (e) { setError((e as Error).message); } };
   const remove = async () => {
@@ -101,7 +114,7 @@ function Editor({ rule, done }: { rule?: Rule; done: () => void }) {
         {admin && <button type="button" className="btn small" onClick={() => setParams([...params, { path: '', value: '', type: 'string', secret: false }])}><Plus size={14} />Parameter</button>}
       </fieldset>
       <div className="actions save">
-        {admin && <button type="submit" className="btn primary">Simpan</button>}
+        {admin && <button type="submit" className="btn primary" disabled={busy}>Simpan</button>}
         {rule && admin && <button type="button" className="btn" onClick={run}>Pratinjau</button>}
         <button type="button" className="btn" onClick={done}>Tutup</button>
         {rule && admin && <button type="button" className="btn danger" onClick={remove}>Hapus</button>}

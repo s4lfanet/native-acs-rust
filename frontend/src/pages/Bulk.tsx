@@ -18,6 +18,7 @@ export default function Bulk() {
   const [filter, setFilter] = useState({ tag: '', model: '', manufacturer: '', online_only: true, all: false });
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const change = (next: Partial<typeof filter>) => { setFilter({ ...filter, ...next }); setPreview(null); };
   const body = (expect?: number) => ({ action, firmware_id: action === 'firmware' ? Number(fw) : null, filter, expect });
   const look = async (e: FormEvent) => {
@@ -25,14 +26,18 @@ export default function Bulk() {
     try { setPreview(await api<Preview>('/bulk', { method: 'POST', body: body() })); setError(''); } catch (err) { setPreview(null); setError((err as Error).message); }
   };
   const run = async () => {
-    if (!preview) return;
+    if (!preview || busy) return;
+    const target = [filter.tag && 'tag ' + filter.tag, filter.model && 'model ' + filter.model, filter.manufacturer && 'produsen ' + filter.manufacturer, filter.online_only && 'hanya yang aktif'].filter(Boolean).join(', ') || 'semua modem';
     const text = action === 'firmware' ? 'Modem akan memasang firmware lalu restart. Jangan matikan modem selama proses.' : action === 'reboot' ? 'Sambungan pelanggan terputus selama modem restart.' : 'Hanya membaca parameter.';
-    if (!await ask({ title: `Jalankan pada ${preview.count} modem?`, text, ok: 'Jalankan', danger: action !== 'refresh' })) return;
+    const name = { refresh: 'Ambil parameter', reboot: 'Reboot', firmware: 'Pasang firmware' }[action];
+    if (!await ask({ title: `${name} pada ${preview.count} modem?`, text: `Target: ${target}. ${text}`, ok: 'Jalankan', danger: action !== 'refresh' })) return;
+    setBusy(true);
     try { await api('/bulk', { method: 'POST', body: body(preview.count) }); setPreview(null); setError(''); jobs.reload(); } catch (err) { setError((err as Error).message); }
+    setBusy(false);
   };
   return (
     <>
-      <PageHead title="Aksi massal" sub="Tugas dikerjakan saat tiap modem berikutnya melapor" />
+      <PageHead title="Operasi massal" sub="Tugas dikerjakan saat tiap modem berikutnya melapor" />
       <Card title="Aksi baru">
         <form className="formrow" onSubmit={look}>
           <Field label="Aksi"><select value={action} onChange={(e) => { setAction(e.target.value); setPreview(null); }}><option value="refresh">Ambil parameter</option><option value="reboot">Reboot</option><option value="firmware">Pasang firmware</option></select></Field>
@@ -48,13 +53,13 @@ export default function Bulk() {
           <div className="preview">
             <p><strong>{preview.count} modem</strong> cocok{preview.count > preview.max ? `, melebihi batas ${preview.max}` : ''}.</p>
             <p className="mono muted">{preview.devices.slice(0, 8).map((d) => d.device_key).join('\n')}{preview.count > 8 ? `\n…dan ${preview.count - 8} lainnya` : ''}</p>
-            {preview.count > 0 && preview.count <= preview.max && <button type="button" className="btn primary" onClick={run}>Jalankan</button>}
+            {preview.count > 0 && preview.count <= preview.max && <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? 'Mengirim…' : 'Jalankan'}</button>}
           </div>
         )}
         {error && <p className="msg bad" role="alert">{error}</p>}
       </Card>
       <Card title="Riwayat">
-        {!jobs.data ? <Loading error={jobs.error} /> : !jobs.data.jobs.length ? <Empty>Belum ada aksi massal.</Empty> : jobs.data.jobs.map((j) => <JobRow key={j.id} job={j} reload={jobs.reload} />)}
+        {!jobs.data ? <Loading error={jobs.error} retry={jobs.reload} /> : !jobs.data.jobs.length ? <Empty>Belum ada aksi massal.</Empty> : jobs.data.jobs.map((j) => <JobRow key={j.id} job={j} reload={jobs.reload} />)}
       </Card>
     </>
   );

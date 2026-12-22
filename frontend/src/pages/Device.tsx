@@ -1,9 +1,13 @@
-import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plug, Power, RotateCw, Trash2 } from 'lucide-react';
 import { api, exact, useLoad } from '../api';
-import { Card, Empty, Field, Loading, PageHead, Pager, PresenceBadge, useAsk, useMe } from '../ui';
-import type { Device as DeviceT, Param, StateItem, Task } from '../types';
+import { Card, Empty, Field, Loading, PresenceBadge, Stale, Time, useAsk, useMe } from '../ui';
+import type { Device as DeviceT, Fault, Param, StateItem, Task } from '../types';
+import { Copyable } from '../components/Copy';
+import { Tabs } from '../components/Tabs';
+import { ParamExplorer } from '../components/ParamExplorer';
+import { devicesPath } from './Devices';
 import Diagnostics from '../device/Diagnostics';
 import Summary from '../device/Summary';
 import Config from '../device/Config';
@@ -13,17 +17,17 @@ import Maintenance from '../device/Maintenance';
 import PortForward from '../device/PortForward';
 import { TaskTable } from './Tasks';
 
-const PER = 100;
 const TYPES = ['string', 'unsignedInt', 'int', 'boolean'];
 type Note = { text: string; tone: 'ok' | 'warn' | 'bad' } | null;
 
 export default function Device() {
   const { key = '' } = useParams();
   const enc = encodeURIComponent(key);
-  const { data, error, reload } = useLoad(() => Promise.all([
+  const { data, error, at, reload } = useLoad(() => Promise.all([
     api<DeviceT & { parameters: Param[]; secret_paths: string[] }>('/devices/' + enc), api<{ tasks: Task[] }>(`/tasks?limit=10&device_key=${enc}`),
-    api<{ state: StateItem[] }>(`/devices/${enc}/state`),
+    api<{ state: StateItem[] }>(`/devices/${enc}/state`), api<{ faults: Fault[] }>(`/faults?per_page=10&device_key=${enc}`),
   ]), [key]);
+  const [search, setSearch] = useSearchParams();
   const ask = useAsk();
   const role = useMe().role;
   const canOperate = role !== 'viewer';
@@ -31,15 +35,19 @@ export default function Device() {
   const [path, setPath] = useState('');
   const [value, setValue] = useState('');
   const [type, setType] = useState('string');
-  const [filter, setFilter] = useState('');
-  const [page, setPage] = useState(1);
   const valueRef = useRef<HTMLInputElement>(null);
   // Identitas tetap agar polling diagnostik tidak diulang dari awal setiap render.
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   const refresh = useCallback(() => reloadRef.current(), []);
-  if (!data) return <Loading error={error} />;
-  const [d, { tasks }, { state }] = data;
+  const [focusValue, setFocusValue] = useState(0);
+  useEffect(() => {
+    if (!focusValue) return;
+    valueRef.current?.scrollIntoView({ block: 'center' });
+    valueRef.current?.focus();
+  }, [focusValue]);
+  if (!data) return <Loading error={error} retry={reload} />;
+  const [d, { tasks }, { state }, { faults }] = data;
   const root = d.data_model === 'tr181' ? 'Device.' : 'InternetGatewayDevice.';
 
   const run = async (fn: () => Promise<Note>) => {
@@ -76,66 +84,79 @@ export default function Device() {
     setValue(p.value ?? '');
     const t = (p.type || '').replace('xsd:', '');
     if (TYPES.includes(t)) setType(t);
-    valueRef.current?.scrollIntoView({ block: 'center' });
-    valueRef.current?.focus();
+    setFocusValue((n) => n + 1);
   };
 
-  const needle = filter.trim().toLowerCase();
-  const hits = needle ? d.parameters.filter((p) => (p.path + ' ' + (p.value ?? '')).toLowerCase().includes(needle)) : d.parameters;
-  const facts = [['Produsen', d.manufacturer], ['Model', d.model_name], ['Firmware', d.software_version], ['MAC', d.mac_address], ['Alamat IP', d.last_ip],
-    ['Data model', d.data_model], ['Inform terakhir', exact(d.last_inform_at)], ['Boot terakhir', exact(d.last_boot_at)], ['Pertama terlihat', exact(d.first_seen_at)], ['Jumlah Inform', d.inform_count]] as const;
+  const tabs: [string, string][] = [['ringkasan', 'Ringkasan'], ['konfigurasi', 'Konfigurasi'], ['parameter', 'Parameter'],
+    ...(canOperate ? [['diagnostik', 'Diagnostik'] as [string, string]] : []), ['otomasi', 'Otomasi'], ['tugas', 'Tugas & gangguan'],
+    ...(canOperate ? [['pemeliharaan', 'Pemeliharaan'] as [string, string]] : [])];
+  const tab = tabs.find(([k]) => k === search.get('tab'))?.[0] ?? 'ringkasan';
+  const panel = (name: string, children: ReactNode) => <div className="tabpanel" role="tabpanel" aria-labelledby={'dev-' + name} hidden={tab !== name}>{children}</div>;
+  const facts = [['Produsen', d.manufacturer], ['Model', d.model_name], ['Product class', d.product_class], ['Firmware', d.software_version],
+    ['Data model', d.data_model], ['Boot terakhir', exact(d.last_boot_at)], ['Pertama terlihat', exact(d.first_seen_at)], ['Jumlah Inform', d.inform_count]] as const;
 
   return (
     <>
-      <Link to="/perangkat" className="back"><ArrowLeft size={16} />Perangkat</Link>
-      <PageHead title={<span className="mono">{d.serial_number}</span>} sub={[d.manufacturer, d.model_name].filter(Boolean).join(' ')}><PresenceBadge value={d.presence} /></PageHead>
-      <Card title="Informasi">
-        <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || '-'}</dd></div>)}</dl>
-      </Card>
-      <Tags deviceKey={d.device_key} canEdit={canOperate} />
-      <Summary state={state} />
-      <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
-      <Workflows key={'wf' + d.device_key} deviceKey={d.device_key} manufacturer={d.manufacturer ?? ''} canEdit={canOperate} />
-      <PortForward key={'pf' + d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
-      {role === 'admin' && <Maintenance key={'mt' + d.device_key} deviceKey={d.device_key} model={d.product_class ?? ''} onQueued={refresh} />}
-      {canOperate && (
-        <Card title="Aksi">
-          <div className="actions">
-            <button type="button" className="btn primary" onClick={connect}><Plug size={16} />Minta koneksi sekarang</button>
-            <button type="button" className="btn" onClick={() => send({ rpc: 'GetParameterValues', names: [root] }, 'Penyegaran dijadwalkan')}><RotateCw size={16} />Segarkan parameter</button>
-            <button type="button" className="btn" onClick={clear}><Trash2 size={16} />Bersihkan antrean</button>
-            <button type="button" className="btn danger" onClick={reboot}><Power size={16} />Reboot modem</button>
+      <Link to={devicesPath()} className="back"><ArrowLeft size={16} aria-hidden="true" />Perangkat</Link>
+      <header className="devhead">
+        <div>
+          <p className="muted">{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || 'Model tidak dilaporkan'}</p>
+          <h1><Copyable value={d.serial_number} what="serial"><span className="mono">{d.serial_number}</span></Copyable><PresenceBadge value={d.presence} /></h1>
+          <div className="meta">
+            {d.last_ip && <span>IP <Copyable value={d.last_ip} what="alamat IP"><span className="mono">{d.last_ip}</span></Copyable></span>}
+            {d.mac_address && <span>MAC <Copyable value={d.mac_address} what="MAC"><span className="mono">{d.mac_address}</span></Copyable></span>}
+            <span>Inform terakhir <Time value={d.last_inform_at} /></span>
           </div>
-          <form className="formrow" onSubmit={change}>
-            <Field label="Path parameter"><input className="mono" placeholder={root + '…'} value={path} onChange={(e) => setPath(e.target.value)} /></Field>
-            <Field label="Nilai baru"><input ref={valueRef} value={value} onChange={(e) => setValue(e.target.value)} /></Field>
-            <Field label="Tipe"><select value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
-            <button type="submit" className="btn">Ubah parameter</button>
-          </form>
-          {note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
+          <Tags deviceKey={d.device_key} canEdit={canOperate} />
+        </div>
+        <div className="actions">
+          {canOperate && <button type="button" className="btn primary" onClick={connect}><Plug size={16} aria-hidden="true" />Minta koneksi</button>}
+          {canOperate && <button type="button" className="btn" onClick={() => send({ rpc: 'GetParameterValues', names: [root] }, 'Penyegaran dijadwalkan')}><RotateCw size={16} aria-hidden="true" />Segarkan parameter</button>}
+        </div>
+      </header>
+      <Stale error={error} at={at} retry={reload} />
+      {note && <p className={'banner' + (note.tone === 'bad' ? ' bad' : '')} role="status">{note.text}</p>}
+      <Tabs tabs={tabs} current={tab} label="Bagian perangkat" idBase="dev" onChange={(k) => setSearch(k === 'ringkasan' ? {} : { tab: k }, { replace: true })} />
+      {panel('ringkasan', <>
+        <Summary state={state} />
+        <Card title="Informasi perangkat"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || '-'}</dd></div>)}</dl></Card>
+      </>)}
+      {panel('konfigurasi', <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />)}
+      {panel('parameter', <>
+        <ParamExplorer key={d.device_key} parameters={d.parameters} canOperate={canOperate} onEdit={edit} onRead={(name) => send({ rpc: 'GetParameterValues', names: [name] }, 'Pembacaan dijadwalkan')} />
+        {canOperate && (
+          <Card title="Ubah parameter">
+            <form className="formrow" onSubmit={change}>
+              <Field label="Path parameter"><input className="mono" placeholder={root + '…'} value={path} onChange={(e) => setPath(e.target.value)} /></Field>
+              <Field label="Nilai baru"><input ref={valueRef} value={value} onChange={(e) => setValue(e.target.value)} /></Field>
+              <Field label="Tipe"><select value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
+              <button type="submit" className="btn">Ubah parameter</button>
+            </form>
+          </Card>
+        )}
+      </>)}
+      {canOperate && panel('diagnostik', <Diagnostics key={d.device_key} deviceKey={d.device_key} deviceId={d.id} tr181={d.data_model === 'tr181'} onQueued={refresh} />)}
+      {panel('otomasi', <>
+        <Workflows key={'wf' + d.device_key} deviceKey={d.device_key} manufacturer={d.manufacturer ?? ''} canEdit={canOperate} />
+        <PortForward key={'pf' + d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
+        <div className="panel only-empty"><Empty>Tidak ada workflow atau port forwarding untuk modem ini.</Empty></div>
+      </>)}
+      {panel('tugas', <>
+        <Card title="Tugas terakhir" flush><TaskTable tasks={tasks} onChange={reload} /></Card>
+        <Card title="Gangguan" flush>
+          {faults.length ? <ul className="feed">{faults.map((f) => <li key={f.task_id}><a><span>{f.fault_string || f.rpc}</span><small>#{f.task_id} {f.rpc}{f.fault_code != null && ', kode ' + f.fault_code} · <Time value={f.finished_at} /></small></a></li>)}</ul> : <Empty>Tidak ada gangguan untuk modem ini.</Empty>}
         </Card>
-      )}
-      {canOperate && (
-        <>
-          <Diagnostics key={d.device_key} deviceKey={d.device_key} deviceId={d.id} tr181={d.data_model === 'tr181'} onQueued={refresh} />
-        </>
-      )}
-      {tasks.length > 0 && <Card title="Tugas terakhir" flush><TaskTable tasks={tasks} onChange={reload} /></Card>}
-      <Card title="Parameter" aside={<span className="muted">{d.parameters.length >= 5000 ? '5.000 pertama' : d.parameters.length + ' parameter'}</span>} flush>
-        <div className="pad"><Field label="Saring parameter"><input type="search" placeholder="mis. SSID, PPPoE, Uptime" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} /></Field></div>
-        {hits.length ? (
-          <table className="table params">
-            <tbody>{hits.slice((page - 1) * PER, page * PER).map((p) => (
-              <tr key={p.path}>
-                <td data-label="Path" className="mono muted">{p.path}</td>
-                <td data-label="Nilai">{p.value || '-'}</td>
-                <td className="end">{canOperate && p.writable !== false && <button type="button" className="btn small" onClick={() => edit(p)}>Ubah</button>}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        ) : <Empty>Tidak ada parameter yang cocok.</Empty>}
-      </Card>
-      <Pager page={page} per={PER} total={hits.length} go={setPage} />
+      </>)}
+      {canOperate && panel('pemeliharaan', <>
+        {role === 'admin' && <Maintenance key={'mt' + d.device_key} deviceKey={d.device_key} model={d.product_class ?? ''} onQueued={refresh} />}
+        <Card title="Aksi yang mengganggu layanan" className="danger-zone">
+          <p className="muted">Reboot memutus layanan pelanggan sebentar. Bersihkan antrean membatalkan semua tugas yang belum dikirim.</p>
+          <div className="actions save">
+            <button type="button" className="btn danger" onClick={reboot}><Power size={16} aria-hidden="true" />Reboot modem</button>
+            <button type="button" className="btn" onClick={clear}><Trash2 size={16} aria-hidden="true" />Bersihkan antrean</button>
+          </div>
+        </Card>
+      </>)}
     </>
   );
 }

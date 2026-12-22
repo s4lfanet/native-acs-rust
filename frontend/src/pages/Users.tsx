@@ -33,7 +33,7 @@ export default function Users() {
         </form>
         {problem && <p className="msg bad" role="alert">{problem}</p>}
       </Card>
-      {!data ? <Loading error={error} /> : (
+      {!data ? <Loading error={error} retry={reload} /> : (
         <Card flush>{data.users.length ? (
           <table className="table">
             <thead><tr><th>Pengguna</th><th>Peran</th><th>Status</th><th>Masuk terakhir</th><th /></tr></thead>
@@ -49,8 +49,8 @@ export default function Users() {
                     }}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
                   </td>
                   <td data-label="Status"><Badge kind={u.active ? 'active' : 'offline'}>{u.active ? 'Aktif' : 'Nonaktif'}</Badge></td>
-                  <td data-label="Masuk">{u.last_login_at ? <Time value={u.last_login_at} /> : 'Belum pernah'}</td>
-                  <td className="end actions">
+                  <td data-label="Masuk terakhir">{u.last_login_at ? <Time value={u.last_login_at} /> : 'Belum pernah'}</td>
+                  <td className="end">
                     <button type="button" className="btn small" disabled={self} onClick={() => patch(u, { active: !u.active })}>{u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
                     <button type="button" className="btn small" onClick={async () => {
                       const next = await ask({ title: 'Ganti sandi ' + u.username, passwordLabel: 'Kata sandi baru (min. 10)', ok: 'Ganti sandi' });

@@ -25,18 +25,25 @@ export default function Presets() {
       <PageHead title="Preset" sub="Yang dilakukan ACS saat modem mengirim event tertentu">
         {admin && <button type="button" className="btn primary" onClick={() => setOpen('new')}><Plus size={16} />Preset baru</button>}
       </PageHead>
-      {!data ? <Loading error={error} /> : (
+      {!data ? <Loading error={error} retry={reload} /> : (
         <>
           {open === 'new' && <Editor codes={data[0].event_codes} rules={data[1].rules} done={done} />}
-          {!data[0].presets.length && <Card><Empty>Belum ada preset. Bawaan bisa dipulihkan dari halaman Provision.</Empty></Card>}
-          {data[0].presets.map((p) => (
-            <Card key={p.id} title={p.name} aside={<Badge kind={stateTone(p)}>{stateLabel(p)}</Badge>}>
-              <p className="muted">Event: {p.events || 'semua'}. {p.matched} cocok, {p.executed} dijalankan.</p>
-              <p>{p.actions.map((a) => describe(a, data[1].rules)).join(', lalu ')}</p>
-              {open === p.id ? <Editor preset={p} codes={data[0].event_codes} rules={data[1].rules} done={done} />
-                : admin && <div className="actions"><button type="button" className="btn small" onClick={() => setOpen(p.id)}>Atur</button></div>}
-            </Card>
-          ))}
+          <Card title="Preset">
+            {!data[0].presets.length && <Empty>Belum ada preset. Bawaan bisa dipulihkan dari halaman Provision.</Empty>}
+            {data[0].presets.map((p) => (
+              <div key={p.id} className="row">
+                <div className="stack">
+                  <div>
+                    <p className="list-title"><strong>{p.name}</strong><Badge kind={stateTone(p)}>{stateLabel(p)}</Badge></p>
+                    <p>{p.actions.map((a) => describe(a, data[1].rules)).join(', lalu ')}</p>
+                    <p className="muted">Event: {p.events || 'semua'}. {p.matched} cocok, {p.executed} dijalankan.</p>
+                  </div>
+                  {open === p.id && <Editor preset={p} codes={data[0].event_codes} rules={data[1].rules} done={done} />}
+                </div>
+                {admin && open !== p.id && <button type="button" className="btn small" onClick={() => setOpen(p.id)}>Atur</button>}
+              </div>
+            ))}
+          </Card>
         </>
       )}
     </>

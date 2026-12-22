@@ -38,7 +38,7 @@ export default function PortForward({ deviceKey, canEdit, onQueued }: { deviceKe
   return (
     <Card title="Port forwarding">
       {data.mappings.map((m) => (
-        <div className="fw" key={m.object}>
+        <div className="row" key={m.object}>
           <div>
             <strong className="mono">{m.external_port}/{m.protocol}</strong> <span className="mono">ke {m.client}:{m.internal_port}</span>
             <div className="muted">{[m.description, label(m.base), m.enabled ? '' : 'nonaktif'].filter(Boolean).join(', ')}</div>
@@ -48,7 +48,7 @@ export default function PortForward({ deviceKey, canEdit, onQueued }: { deviceKe
       ))}
       {!data.mappings.length && <p className="muted">Belum ada port yang diteruskan.</p>}
       {canEdit && (
-        <form className="formrow reset" onSubmit={add}>
+        <form className="formrow divided" onSubmit={add}>
           {data.connections.length > 1 && <Field label="Koneksi WAN"><select value={base} onChange={set('base')}>{data.connections.map((c) => <option key={c.base} value={c.base}>{c.label}</option>)}</select></Field>}
           <Field label="Port luar"><input type="number" min={1} max={65535} required value={form.external_port} onChange={set('external_port')} /></Field>
           <Field label="IP tujuan di LAN"><input required placeholder="192.168.1.10" value={form.client} onChange={set('client')} /></Field>

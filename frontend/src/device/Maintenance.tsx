@@ -22,7 +22,7 @@ export default function Maintenance({ deviceKey, model, onQueued }: { deviceKey:
   const upgrade = async (e: FormEvent) => {
     e.preventDefault();
     if (!await ask({ title: 'Pasang firmware?', text: 'Modem akan restart. Jangan matikan modem selama proses.', ok: 'Pasang', danger: true })) return;
-    send('/bulk', { action: 'firmware', firmware_id: Number(fw), filter: { devices: [deviceKey] }, expect: 1 }, 'Firmware masuk antrean; pantau di Aksi massal');
+    send('/bulk', { action: 'firmware', firmware_id: Number(fw), filter: { devices: [deviceKey] }, expect: 1 }, 'Firmware masuk antrean; pantau di Operasi massal');
   };
   const reset = (e: FormEvent) => {
     e.preventDefault();
@@ -37,7 +37,7 @@ export default function Maintenance({ deviceKey, model, onQueued }: { deviceKey:
           <button type="submit" className="btn">Pasang firmware</button>
         </form>
       ) : <p className="muted">Belum ada firmware untuk model {model || 'ini'}.</p>}
-      <form className="formrow reset" onSubmit={reset}>
+      <form className="formrow divided" onSubmit={reset}>
         <Field label={`Ketik ${WORD} untuk menghapus seluruh konfigurasi modem (termasuk PPPoE dan WiFi)`}><input value={word} autoComplete="off" onChange={(e) => setWord(e.target.value)} /></Field>
         <button type="submit" className="btn danger" disabled={word !== WORD}>Factory reset</button>
       </form>

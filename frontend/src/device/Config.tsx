@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, useLoad } from '../api';
 import { Card, Empty, Field, Loading, useAsk } from '../ui';
+import { Tabs } from '../components/Tabs';
 
 type ConfigField = { name: string; label: string; value: string; kind: 'bool' | 'number' | 'text'; secret: boolean; editable: boolean };
 type Section = { section: string; base: string; fields: ConfigField[] };
@@ -17,6 +18,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
   const [tab, setTab] = useState('');
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [note, setNote] = useState<{ text: string; tone: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const ask = useAsk();
   if (!data) return <Card title="Konfigurasi"><Loading error={error} /></Card>;
 
@@ -35,6 +37,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!await ask({ title: `Kirim ${changes.length} perubahan ke modem?`, text: 'Perubahan WiFi atau WAN dapat memutus pelanggan sebentar.', ok: 'Kirim' })) return;
+    setBusy(true);
     try {
       const r = await api<{ task_id: number }>(path, { method: 'POST', body: { changes: changes.map(([name, value]) => ({ name, value })) } });
       setNote({ text: `Perubahan dijadwalkan (tugas #${r.task_id}). Dijalankan saat modem terhubung.`, tone: 'ok' });
@@ -44,6 +47,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
     } catch (err) {
       setNote({ text: (err as Error).message, tone: 'bad' });
     }
+    setBusy(false);
   };
 
   const input = (f: ConfigField) => {
@@ -60,7 +64,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
     <Card title="Konfigurasi">
       {!tabs.length ? <Empty>Modem belum melaporkan parameter konfigurasi. Jalankan “Segarkan parameter” dulu.</Empty> : (
         <form onSubmit={submit}>
-          <div className="tabs" role="tablist">{tabs.map(([k, label]) => <button type="button" role="tab" aria-selected={k === current} key={k} onClick={() => setTab(k)}>{label}</button>)}</div>
+          <Tabs tabs={tabs} current={current!} onChange={setTab} label="Bagian konfigurasi" idBase="cfg" />
           {current === 'hosts' ? (
             <table className="table">
               <thead><tr><th>Nama</th><th>IP</th><th>MAC</th><th>Antarmuka</th><th>Aktif</th></tr></thead>
@@ -76,7 +80,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
           ))}
           {canEdit && current !== 'hosts' && (
             <div className="actions save">
-              <button type="submit" className="btn primary" disabled={!changes.length}>Kirim {changes.length || ''} perubahan</button>
+              <button type="submit" className="btn primary" disabled={busy || !changes.length}>Kirim {changes.length || ''} perubahan</button>
               {changes.length > 0 && <button type="button" className="btn" onClick={() => setEdits({})}>Batalkan</button>}
             </div>
           )}

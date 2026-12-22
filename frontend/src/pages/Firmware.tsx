@@ -50,7 +50,7 @@ export default function FirmwarePage() {
       </Card>
       <Card title="Tersimpan">
         {!data ? <Loading error={error} /> : !data.firmware.length ? <Empty>Belum ada firmware.</Empty> : data.firmware.map((f) => (
-          <div className="fw" key={f.id}>
+          <div className="row" key={f.id}>
             <div>
               <strong>{f.name}</strong> <span className="muted">{[f.model, f.version].filter(Boolean).join(', versi ')}</span>
               <div className="muted mono">{f.filename}, {megabytes(f.size)}, <Time value={f.created_at} /></div>

@@ -24,7 +24,7 @@ export default function Updates() {
   return (
     <>
       <PageHead title="Pembaruan" sub="Versi server ACS" />
-      <Card title="Versi">
+      <Card title="Versi" className="narrow">
         <dl className="kv">
           <dt>Terpasang</dt><dd className="mono">{u.current}</dd>
           {u.latest && <><dt>Terbaru</dt><dd className="mono">{u.latest}</dd></>}
@@ -33,7 +33,7 @@ export default function Updates() {
         {u.error && <p className="msg bad">Gagal memeriksa pembaruan: {u.error}</p>}
         {u.enabled && !u.error && (u.update_available ? <button type="button" className="btn primary" disabled={busy} onClick={apply}>Perbarui sekarang</button> : <p className="muted">Sudah versi terbaru.</p>)}
         {u.progress?.state === 'failed' && <p className="msg bad">Pembaruan terakhir gagal: {u.progress.message}</p>}
-        {note && <p className="msg" role="status">{note}</p>}
+        {note && <p className="msg warn" role="status">{note}</p>}
       </Card>
     </>
   );

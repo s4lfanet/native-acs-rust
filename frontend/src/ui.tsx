@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { ago, exact } from './api';
+import { Menu } from './components/Menu';
+import { copyText } from './components/Copy';
 import type { Device, Me, Presence } from './types';
 
 export const MeContext = createContext<Me>({ username: '', role: 'viewer' });
@@ -8,7 +11,7 @@ export const useMe = () => useContext(MeContext);
 
 export const PRESENCE: Record<Presence, string> = { active: 'Aktif', stale: 'Lama diam', offline: 'Offline' };
 export const STATUS: Record<string, string> = { queued: 'Antre', running: 'Berjalan', waiting_transfer: 'Menunggu transfer', completed: 'Selesai', failed: 'Gagal', unknown: 'Tidak pasti', cancelled: 'Dibatalkan', expired: 'Kedaluwarsa' };
-const TONE: Record<string, string> = { active: 'up', completed: 'up', stale: 'late', queued: 'late', running: 'late', waiting_transfer: 'late', offline: 'down', failed: 'down', unknown: 'down' };
+const TONE: Record<string, string> = { active: 'up', completed: 'up', stale: 'late', queued: 'late', running: 'info', waiting_transfer: 'info', offline: 'down', failed: 'down', unknown: 'down' };
 
 export const Badge = ({ kind, children }: { kind: string; children: ReactNode }) => <span className={'badge ' + (TONE[kind] || '')}>{children}</span>;
 export const PresenceBadge = ({ value }: { value: Presence }) => <Badge kind={value}>{PRESENCE[value] || '-'}</Badge>;
@@ -18,32 +21,58 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
 export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return <header className="pagehead"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children}</header>;
 }
-export const Card = ({ title, aside, children, flush }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; flush?: boolean }) => (
-  <section className={'card' + (flush ? ' flush' : '')}>
-    {(title || aside) && <div className="cardhead"><h2>{title}</h2>{aside}</div>}
+export const Card = ({ title, aside, children, flush, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; flush?: boolean; className?: string }) => (
+  <section className={'panel' + (flush ? ' flush' : '') + (className ? ' ' + className : '')}>
+    {(title || aside) && <div className="panelhead"><h2>{title}</h2>{aside}</div>}
     {children}
   </section>
 );
-export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
-export function Loading({ error }: { error: string }) {
-  return error ? <div className="empty bad" role="alert">{error}</div> : <div className="empty" role="status">Memuat…</div>;
+export function Long({ text }: { text: string }) {
+  return text.length > 80 ? <details><summary>{text.slice(0, 70)}…</summary>{text}</details> : <>{text}</>;
 }
+export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
+export function Loading({ error, retry }: { error: string; retry?: () => void }) {
+  if (error) return <div className="empty bad" role="alert">{error}{retry && <><br /><button type="button" className="btn" onClick={retry}>Coba lagi</button></>}</div>;
+  return <div className="skeleton" role="status"><span className="sr-only">Memuat…</span><i /><i /><i /><i /></div>;
+}
+/** Penyegaran latar gagal: data lama tetap tampil beserta waktunya. */
+export function Stale({ error, at, retry }: { error: string; at: Date | null; retry: () => void }) {
+  if (!error) return null;
+  return (
+    <div className="banner bad" role="alert">
+      <span>Gagal memperbarui: {error}.{at && ` Menampilkan data pukul ${clockTime(at)}.`}</span>
+      <button type="button" className="btn small" onClick={retry}>Coba lagi</button>
+    </div>
+  );
+}
+export const clockTime = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onOpen: (key: string) => void; empty: string }) {
   if (!devices.length) return <Empty>{empty}</Empty>;
   return (
-    <table className="table">
-      <thead><tr><th>Serial</th><th>Model</th><th>Alamat IP</th><th>Inform terakhir</th><th>Status</th></tr></thead>
+    <table className="table devices sticky">
+      <thead><tr><th>Serial</th><th>Model</th><th>Alamat IP</th><th>Inform terakhir</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead>
       <tbody>
-        {devices.map((d) => (
-          <tr key={d.id} className="clickable" onClick={() => onOpen(d.device_key)}>
-            <td data-label="Serial"><button type="button" className="link mono">{d.serial_number}</button></td>
-            <td data-label="Model">{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || '-'}</td>
-            <td data-label="IP" className="mono">{d.last_ip || '-'}</td>
-            <td data-label="Inform"><Time value={d.last_inform_at} /></td>
-            <td data-label="Status"><PresenceBadge value={d.presence} /></td>
-          </tr>
-        ))}
+        {devices.map((d) => {
+          const to = '/perangkat/' + encodeURIComponent(d.device_key);
+          return (
+            <tr key={d.id} className="clickable" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,.menu-list')) onOpen(d.device_key); }}>
+              <td className="c-serial"><Link className="link mono" to={to} onClick={(e) => { e.preventDefault(); onOpen(d.device_key); }}>{d.serial_number}</Link></td>
+              <td className="c-model">{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || '-'}</td>
+              <td className="c-ip mono">{d.last_ip || '-'}</td>
+              <td className="c-seen"><Time value={d.last_inform_at} /></td>
+              <td className="c-status"><PresenceBadge value={d.presence} /></td>
+              <td className="c-menu end">
+                <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
+                  <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
+                  <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
+                  {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
+                  {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
+                </Menu>
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -77,12 +106,12 @@ export function AskProvider({ children }: { children: ReactNode }) {
     <AskContext.Provider value={ask}>
       {children}
       {state && (
-        <dialog ref={ref} onCancel={(e) => { e.preventDefault(); close(null); }}>
+        <dialog ref={ref} className="modal" aria-labelledby="ask-title" onCancel={(e) => { e.preventDefault(); close(null); }}>
           <form onSubmit={submit}>
-            <h2>{state.title}</h2>
+            <h2 id="ask-title">{state.title}</h2>
             {state.text && <p>{state.text}</p>}
             {state.passwordLabel && <Field label={state.passwordLabel}><input type="password" required minLength={10} autoComplete="new-password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} /></Field>}
-            <div className="end">
+            <div className="actions end">
               <button type="button" className="btn" onClick={() => close(null)}>Batal</button>
               <button type="submit" className={'btn ' + (state.danger ? 'danger' : 'primary')}>{state.ok || 'Lanjutkan'}</button>
             </div>
