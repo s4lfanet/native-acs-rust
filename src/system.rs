@@ -65,11 +65,13 @@ struct Container {
 struct Usage {
     used: u64,
     total: Option<u64>,
+    /// Kapasitas server fisik, hanya bila batas container tidak terbaca.
+    server: Option<u64>,
 }
 
 impl Usage {
     fn json(&self) -> Value {
-        json!({ "total": self.total, "used": self.used })
+        json!({ "total": self.total, "used": self.used, "server": self.server })
     }
 }
 
@@ -88,15 +90,22 @@ fn container(dir: &str, meminfo: &str, lxcfs: bool) -> Option<Container> {
             None => seen.filter(|_| lxcfs),
         }
     };
+    let usage = |used: u64, file: &str, key: &str| {
+        let total = limit(file, key);
+        let server = field(meminfo, key).filter(|_| total.is_none());
+        Usage {
+            used,
+            total,
+            server,
+        }
+    };
     Some(Container {
-        memory: Usage {
-            used: current.saturating_sub(cache),
-            total: limit("memory.max", "MemTotal"),
-        },
-        swap: Usage {
-            used: number("memory.swap.current").unwrap_or(0),
-            total: limit("memory.swap.max", "SwapTotal"),
-        },
+        memory: usage(current.saturating_sub(cache), "memory.max", "MemTotal"),
+        swap: usage(
+            number("memory.swap.current").unwrap_or(0),
+            "memory.swap.max",
+            "SwapTotal",
+        ),
     })
 }
 
@@ -298,7 +307,8 @@ mod tests {
             total(false),
             Usage {
                 used: 3000,
-                total: None
+                total: None,
+                server: Some(16_384_000)
             }
         );
         assert_eq!(total(true).total, Some(16_384_000));

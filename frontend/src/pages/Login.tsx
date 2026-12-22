@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { api, setToken } from '../api';
+import { api, setMachineToken, setToken } from '../api';
 import { Field } from '../ui';
 import { Logo } from '../components/Sidebar';
 import { ThemeMenu } from '../components/ThemeMenu';
@@ -38,7 +38,7 @@ export default function Login({ notice, onDone }: { notice: string; onDone: () =
     setError('');
     try {
       if (useToken) {
-        setToken(secret.trim());
+        setMachineToken(secret.trim());
         await api('/status');
       } else {
         const r = await api<{ token: string }>('/auth/login', { method: 'POST', body: { username: user, password: secret } });

@@ -4,8 +4,8 @@ import { Badge, Card, Empty, Loading, PageHead, STATUS, Stale, Time, Updated } f
 import { uptime } from '../reading';
 import type { Task } from '../types';
 
-/** `total` kosong bila batas container tidak terbaca dari dalam. */
-type Usage = { total: number | null; used: number } | null;
+/** `total` kosong bila batas container tidak terbaca dari dalam; `server` lalu berisi kapasitas server fisik. */
+type Usage = { total: number | null; used: number; server?: number | null } | null;
 type Job = { name: string; label: string; every_secs: number; runs: number; failures: number; last_run: number; last_ms: number; ok: boolean; message: string };
 type Info = {
   host: { container: boolean; hostname: string | null; kernel: string | null; uptime_secs: number | null; cpu_cores: number | null; cpu_percent: number | null; load: number[]; memory: Usage; swap: Usage; disk: (Usage & { path: string }) | null };
@@ -26,7 +26,11 @@ const every = (s: number) => (s >= 3600 ? `${s / 3600} jam` : s >= 60 ? `${s / 6
 const share = (u: Usage) => (u && u.total ? Math.round((u.used / u.total) * 1000) / 10 : null);
 
 function UsageGauge({ label, usage }: { label: string; usage: Usage }) {
-  if (usage && usage.total == null) return <div><dt>{label}</dt><dd>{size(usage.used)}<small>batas tidak terbaca</small></dd></div>;
+  if (usage && usage.total == null) {
+    if (!usage.used) return <Gauge label={label} value={0} note="tidak dipakai" />;
+    const server = { used: usage.used, total: usage.server ?? null };
+    return <Gauge label={label} value={share(server)} note={server.total ? `${size(usage.used)} dari ${size(server.total)} milik server fisik` : size(usage.used)} />;
+  }
   return <Gauge label={label} value={share(usage)} note={usage?.total ? `${size(usage.used)} dari ${size(usage.total)}` : 'tidak ada'} />;
 }
 
@@ -49,7 +53,7 @@ export default function System() {
       <PageHead title="Informasi sistem" sub={<Updated at={at} />} />
       <Stale error={error} at={at} retry={reload} />
       <Card title={host.container ? 'Container' : 'Server'}>
-        {host.container && <p className="muted">Hanya pemakaian container ini, tidak termasuk server fisik dan VM lain.</p>}
+        {host.container && <p className="muted">Hanya pemakaian container ini, tidak termasuk server fisik dan VM lain.{host.memory && host.memory.total == null && ' Batas RAM container tidak terbaca dari dalam, jadi dibandingkan dengan RAM server fisik.'}</p>}
         <dl className="facts">
           <Gauge label="CPU" value={host.cpu_percent} note={[host.cpu_cores && host.cpu_cores + ' core', host.load.length && 'load ' + host.load.join(' / ')].filter(Boolean).join(', ')} />
           <UsageGauge label="RAM" usage={host.memory} />

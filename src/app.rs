@@ -548,8 +548,12 @@ async fn require_token(State(s): State<Shared>, mut req: Request, next: Next) ->
         }
     } else if s.cfg.auto_schema {
         match crate::auth::principal_for(&s.pool, dialect(&s), &bearer).await {
-            Some(p) => p,
-            None => return StatusCode::UNAUTHORIZED.into_response(),
+            Ok(Some(p)) => p,
+            Ok(None) => return StatusCode::UNAUTHORIZED.into_response(),
+            Err(e) => {
+                tracing::error!(error = ?e, "sesi web tidak bisa diperiksa");
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
         }
     } else {
         return StatusCode::UNAUTHORIZED.into_response();
