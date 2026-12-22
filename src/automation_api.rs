@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::app::Shared;
 use crate::auth::Principal;
 use crate::automation::{
-    Action, Automation, EVENT_CODES, Preset, PresetDef, Rule, ServerVars, valid_tag,
+    Action, Automation, EVENT_CODES, Preset, PresetDef, Rule, ServerVars, clean_tags, valid_tag,
 };
 use crate::cwmp::model::{AcsRequest, ParamValue};
 use crate::devconfig;
@@ -32,7 +32,7 @@ pub fn routes() -> Router<Shared> {
             "/devices/{key}/workflows",
             get(workflows_list).post(workflow_create),
         )
-        .route("/tags", get(tags_list))
+        .route("/tags", get(tags_list).post(tags_change))
         .route("/devices/{key}/tags", put(tags_set))
         .route("/devices/{key}/config", get(config_get).post(config_set))
         .route("/automation/rules", get(rules_list).post(rule_create))
@@ -261,6 +261,47 @@ async fn tags_set(
         Ok(tags) => Json(json!({ "tags": tags })).into_response(),
         Err(e) => invalid(&e),
     }
+}
+
+/// Tambah/hapus tag pada modem terpilih (`devices`) atau semua hasil saringan (`filter`).
+#[derive(Deserialize)]
+struct TagsChange {
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+    devices: Option<Vec<String>>,
+    filter: Option<crate::device_filter::DeviceFilter>,
+    /// Jumlah modem yang dilihat pengguna; bila sudah berubah, tidak ada yang diubah.
+    expect: Option<usize>,
+}
+
+async fn tags_change(
+    State(s): State<Shared>,
+    Extension(who): Extension<Principal>,
+    Json(b): Json<TagsChange>,
+) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let add = tryr!(clean_tags(&b.add), |e: String| invalid(&e));
+    let remove = tryr!(clean_tags(&b.remove), |e: String| invalid(&e));
+    if add.is_empty() && remove.is_empty() {
+        return invalid("isi tag yang ditambah atau pilih tag yang dihapus");
+    }
+    let ids = match (&b.devices, &b.filter) {
+        (Some(keys), None) => tryr!(a.ids_of(keys).await, fail),
+        (None, Some(f)) => tryr!(a.ids_matching(&f.sql(a.d, true)).await, fail),
+        _ => return invalid("pilih modem atau saringan"),
+    };
+    if b.expect.is_some_and(|n| n != ids.len()) {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": format!("jumlah modem berubah menjadi {}; periksa lagi lalu ulangi", ids.len()) })),
+        )
+            .into_response();
+    }
+    let full = tryr!(a.change_tags(&ids, &add, &remove).await, fail);
+    tracing::info!(by = %who.username, devices = ids.len(), ?add, ?remove, "tag diubah");
+    Json(json!({ "devices": ids.len(), "full": full })).into_response()
 }
 
 // ---------------------------------------------------------------- konfigurasi modem

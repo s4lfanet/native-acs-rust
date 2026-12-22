@@ -50,21 +50,23 @@ export function Stale({ error, at, retry }: { error: string; at: Date | null; re
 }
 export const clockTime = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export const DeviceMenu = ({ device: d, onOpen }: { device: Device; onOpen: (key: string) => void }) => (
+export const DeviceMenu = ({ device: d, onOpen, onTag }: { device: Device; onOpen: (key: string) => void; onTag?: (d: Device) => void }) => (
   <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
     <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
+    {onTag && <button type="button" onClick={() => onTag(d)}>Atur tag</button>}
     <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
     {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
     {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
   </Menu>
 );
 /** Klik di mana pun pada baris membuka detail, kecuali di tautan, tombol, atau menu. */
-export const rowClick = (open: () => void) => (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,.menu-list')) open(); };
+export const rowClick = (open: () => void) => (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,label,.menu-list')) open(); };
 
-export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onOpen: (key: string) => void; empty: string }) {
+type Pick = { has: (key: string) => boolean; toggle: (d: Device, on: boolean) => void };
+export function DeviceTable({ devices, onOpen, onTag, pick, empty }: { devices: Device[]; onOpen: (key: string) => void; onTag?: (d: Device) => void; pick?: Pick; empty: string }) {
   if (!devices.length) return <Empty>{empty}</Empty>;
   return (
-    <table className="table devices sticky">
+    <table className={'table devices sticky' + (pick ? ' pickable' : '')}>
       <thead><tr><th>Perangkat</th><th>PPPoE / IP</th><th>Redaman</th><th className="c-wifi">WiFi</th><th className="c-up">Menyala</th><th>Inform terakhir</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead>
       <tbody>
         {devices.map((d) => {
@@ -76,6 +78,7 @@ export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onO
           return (
             <tr key={d.id} className="clickable" onClick={rowClick(() => onOpen(d.device_key))}>
               <td className="c-serial">
+                {pick && <label className="pick"><input type="checkbox" aria-label={'Pilih ' + d.serial_number} checked={pick.has(d.device_key)} onChange={(e) => pick.toggle(d, e.target.checked)} /></label>}
                 <Link className="link mono" to={to} onClick={(e) => { e.preventDefault(); onOpen(d.device_key); }}>{d.serial_number}</Link>
                 <small>{[d.manufacturer, d.model_name || d.product_class].filter(Boolean).join(' ') || '-'}{d.software_version ? ', ' + d.software_version : ''}</small>
                 {!!d.tags?.length && <small>{d.tags.join(', ')}</small>}
@@ -96,7 +99,7 @@ export function DeviceTable({ devices, onOpen, empty }: { devices: Device[]; onO
               <td className="c-seen"><Time value={d.last_inform_at} /></td>
               <td className="c-status"><PresenceBadge value={d.presence} />{!!d.pending_tasks && <small>{d.pending_tasks} tugas antre</small>}</td>
               <td className="c-menu end">
-                <DeviceMenu device={d} onOpen={onOpen} />
+                <DeviceMenu device={d} onOpen={onOpen} onTag={onTag} />
               </td>
             </tr>
           );

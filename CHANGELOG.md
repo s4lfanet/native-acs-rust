@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0
+- **Saringan daftar perangkat**: redaman, merek, model, firmware, tag, dan kondisi (tugas antre, tugas gagal, reboot, modem baru, suhu 60 °C atau lebih, PPPoE tidak terbaca). Bisa digabung dengan status dan pencarian
+- **Atur tag dari daftar**: untuk satu modem, beberapa modem yang dicentang, atau semua hasil saringan sekaligus
+- Angka redaman dan produsen di dashboard bisa diklik untuk membuka daftar modemnya
+
 ## 0.22.4
 - **Database lebih kecil pada jaringan dengan ratusan modem**: laporan berkala modem disimpan 7 hari (sebelumnya 30), dan pembacaan otomatis yang berhasil 14 hari (sebelumnya 90)
 - Kejadian lain seperti boot tetap 30 hari. Tugas buatan pengguna dan tugas yang gagal tetap 90 hari

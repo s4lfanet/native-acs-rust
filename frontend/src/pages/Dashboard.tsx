@@ -36,18 +36,18 @@ function Donut({ parts, total }: { parts: Part[]; total: number }) {
 
 const VENDOR_ROWS = 5;
 function vendorSlices(vendors: Overview['vendors']): Slice[] {
-  const rows = vendors.slice(0, VENDOR_ROWS).map((v) => ({ label: v.name || 'Tidak dilaporkan', n: v.count }));
+  const rows = vendors.slice(0, VENDOR_ROWS).map((v) => ({ label: v.name || 'Tidak dilaporkan', n: v.count, to: '/perangkat?vendor=' + encodeURIComponent(v.name || '-') }));
   const rest = vendors.slice(VENDOR_ROWS).reduce((n, v) => n + v.count, 0);
   return rest ? [...rows, { label: 'Lainnya', n: rest }] : rows;
 }
 
 function opticalSlices({ strong, good, weak, critical }: Overview['optical'], total: number): Slice[] {
   return [
-    { label: 'Kuat', note: 'di atas -20 dBm', n: strong, tone: 'up' },
-    { label: 'Baik', note: '-20 sampai -25 dBm', n: good, tone: 'up' },
-    { label: 'Lemah', note: '-25 sampai -27 dBm', n: weak, tone: 'late' },
-    { label: 'Kritis', note: 'di bawah -27 dBm', n: critical, tone: 'down', to: '/perangkat?sort=rx' },
-    { label: 'Belum terbaca', n: Math.max(0, total - strong - good - weak - critical), tone: 'none' },
+    { label: 'Kuat', note: 'di atas -20 dBm', n: strong, tone: 'up', to: '/perangkat?rx=strong' },
+    { label: 'Baik', note: '-20 sampai -25 dBm', n: good, tone: 'up', to: '/perangkat?rx=good' },
+    { label: 'Lemah', note: '-25 sampai -27 dBm', n: weak, tone: 'late', to: '/perangkat?rx=weak' },
+    { label: 'Kritis', note: 'di bawah -27 dBm', n: critical, tone: 'down', to: '/perangkat?rx=critical' },
+    { label: 'Belum terbaca', n: Math.max(0, total - strong - good - weak - critical), tone: 'none', to: '/perangkat?rx=none' },
   ];
 }
 

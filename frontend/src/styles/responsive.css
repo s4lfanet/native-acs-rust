@@ -89,6 +89,8 @@
   .banner a,.panelhead a,.back{display:inline-flex;align-items:center;min-height:44px}
   .tag .ghost{min-width:36px;min-height:36px}
   .tag{min-height:36px}
+  .table.pickable .c-serial{padding-left:36px}
+  .pick{width:44px;left:-12px;align-items:flex-start;padding-top:var(--s2)}
   input,select,textarea,.field>input,.field>select,.field>textarea,.tagrow input,.table select{min-height:44px;font-size:16px}
   .search{flex:1 1 100%;max-width:none}
   .search input{min-height:40px;font-size:16px}
