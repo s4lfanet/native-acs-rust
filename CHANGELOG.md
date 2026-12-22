@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1
+
+- Daftar perangkat di HP tidak lagi berantakan saat nama WiFi panjang: nomor seri dan produsen tidak terpotong per huruf, dan redaman tidak tertimpa nama WiFi.
+
 ## 0.23.0
 - **Saringan daftar perangkat**: redaman, merek, model, firmware, tag, dan kondisi (tugas antre, tugas gagal, reboot, modem baru, suhu 60 °C atau lebih, PPPoE tidak terbaca). Bisa digabung dengan status dan pencarian
 - **Atur tag dari daftar**: untuk satu modem, beberapa modem yang dicentang, atau semua hasil saringan sekaligus
