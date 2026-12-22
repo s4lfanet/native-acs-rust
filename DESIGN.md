@@ -129,7 +129,7 @@ Nilai token ada di `frontend/src/styles/tokens.css` (terang) dan `themes.css` (g
 - `primary` untuk satu aksi utama, tautan, fokus, dan pilihan aktif.
 - `success`, `warning`, `danger`, `info` hanya untuk status dan selalu bersama teks. Bentuk tandanya juga berbeda: bulat, belah ketupat, kotak.
 - Aktif = success. Terlambat dan Antre = warning. Berjalan dan Menunggu transfer = info. Offline, Gagal, Tidak pasti = danger. Tidak diketahui = netral. Offline tidak boleh disebut LOS tanpa bukti optik.
-- `chart-*` hanya untuk donat dan tanda di sampingnya.
+- `chart-*` hanya untuk donat, batang sebaran, dan tanda di sampingnya.
 - Mode gelap (Deep Midnight Blue) tanpa hitam murni; kedalaman dari tingkat permukaan dan garis tipis.
 - `text-muted` terang digelapkan dari usulan #64748B ke #5B6B82 karena nilai aslinya hanya 4,3 sampai 4,4:1 di atas latar dan baris tersorot. Semua pasangan teks yang dipakai kini minimal 4,5:1.
 

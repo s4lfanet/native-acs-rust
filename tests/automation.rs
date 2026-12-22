@@ -289,6 +289,106 @@ async fn bulk_and_firmware(
 }
 
 /// Impor GenieACS hanya menambah; port forwarding dibatasi koneksi WAN milik modem.
+/// Mode uplink hanya ke Huawei, URL ACS wajib diketik, akun web hanya ke path yang dilaporkan.
+async fn bulk_parameters(s: &Arc<AppState>, d: Dialect, zte: i64) {
+    let igd = "InternetGatewayDevice.";
+    exec(s, d, "INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, data_model, inform_count, first_seen_at, last_inform_at) VALUES ('HW-1', '00259E', 'HG8245H', 'HW1', 'Huawei Technologies Co., Ltd', 'tr098', 1, {now}, {now})").await;
+    let hw = count(s, d, "SELECT id FROM acs_devices WHERE device_key = 'HW-1'").await;
+    for (id, path, value) in [
+        (
+            hw,
+            "WANDevice.1.WANCommonInterfaceConfig.WANAccessType",
+            "GPON",
+        ),
+        (
+            zte,
+            "UserInterface.X_ZTE-COM_WebUserInfo.AdminName",
+            "admin",
+        ),
+        (zte, "UserInterface.X_ZTE-COM_WebUserInfo.AdminPassword", ""),
+    ] {
+        exec(s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({id}, '{igd}{path}', '{value}', 'xsd:string', TRUE, FALSE, {{now}})")).await;
+    }
+    exec(s, d, &format!("INSERT INTO acs_device_state (device_id, domain, raw_path, raw_value, value, unit, encoding, valid, profile_key, profile_version, updated_at) VALUES ({hw}, 'optical.rx_power', 'x', '-28.1', '-28.1', 'dBm', 'dbm', TRUE, 'huawei-tr098', '1', {{now}})")).await;
+    let run = |action: &'static str, set: Value, expect: Option<usize>, confirm: &'static str| async move {
+        let body = json!({ "action": action, "set": set, "filter": { "all": true }, "expect": expect, "confirm": confirm });
+        api(s, "POST", "/bulk", TOKEN, body).await
+    };
+
+    let (st, p) = run("uplink", json!({ "mode": 1 }), None, "").await;
+    assert_eq!(
+        (st, &p["count"], &p["confirm"]),
+        (StatusCode::OK, &json!(1), &Value::Null),
+        "{p}"
+    );
+    let epon = json!({ "mode": 2 });
+    let (_, p) = run("uplink", epon.clone(), None, "").await;
+    assert_eq!(p["confirm"], "UBAH", "{p}");
+    assert_eq!(
+        run("uplink", epon.clone(), Some(1), "").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (st, job) = run("uplink", epon, Some(1), "UBAH").await;
+    assert_eq!((st, &job["queued"]), (StatusCode::OK, &json!(1)), "{job}");
+    let sent = text(
+        s,
+        d,
+        "SELECT payload FROM acs_tasks WHERE device_key = 'HW-1' ORDER BY id DESC LIMIT 1",
+    )
+    .await;
+    assert!(
+        sent.contains("X_HW_UpPortMode") && sent.contains("unsignedInt"),
+        "{sent}"
+    );
+
+    let url = json!({ "url": "http://10.9.9.9:7547/" });
+    assert_eq!(
+        run("acs_url", url.clone(), Some(2), "").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, job) = run("acs_url", url, Some(2), "PINDAH").await;
+    assert_eq!(job["queued"], 2, "{job}");
+
+    let secret = ["sandi", "web", "uji"].join("-");
+    let (_, job) = run(
+        "web_account",
+        json!({ "role": "super", "password": secret }),
+        Some(2),
+        "",
+    )
+    .await;
+    assert_eq!(job["queued"], 2, "{job}");
+    let leaked = format!("SELECT COUNT(*) FROM acs_tasks WHERE payload LIKE '%{secret}%'");
+    assert_eq!(count(s, d, &leaked).await, 0);
+    let (_, job) = run(
+        "web_account",
+        json!({ "role": "user", "username": "tamu" }),
+        Some(2),
+        "",
+    )
+    .await;
+    assert_eq!(
+        job["queued"], 1,
+        "ZTE tanpa path pengguna biasa dilewati: {job}"
+    );
+    let (_, detail) = api(
+        s,
+        "GET",
+        &format!("/bulk/{}", job["id"]),
+        TOKEN,
+        Value::Null,
+    )
+    .await;
+    assert!(detail.to_string().contains("belum terbaca"), "{detail}");
+
+    let (_, o) = api(s, "GET", "/overview", TOKEN, Value::Null).await;
+    assert_eq!(o["optical"]["critical"], 1, "{o}");
+    assert_eq!(o["vendors"].as_array().map(Vec::len), Some(2), "{o}");
+    assert_eq!(o["waiting_devices"], 2, "{o}");
+    exec(s, d, "DELETE FROM acs_tasks WHERE device_key = 'HW-1'").await;
+    exec(s, d, "DELETE FROM acs_devices WHERE device_key = 'HW-1'").await;
+}
+
 async fn import_and_ports(s: &Arc<AppState>, d: Dialect, op: &str) {
     let wan = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.";
     let entry = json!({ "_value": "", "_type": "xsd:string" });
@@ -683,6 +783,7 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     assert_eq!(b["workflows"][0]["status"], "failed", "{b}");
 
     bulk_and_firmware(&s, d, &a, &op).await;
+    bulk_parameters(&s, d, dev).await;
 
     import_and_ports(&s, d, &op).await;
 

@@ -1,6 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { api, useLoad } from '../api';
-import { Badge, Card, DeviceMenu, Empty, Loading, PageHead, PresenceBadge, Stale, Time, Updated, rowClick } from '../ui';
+import { Badge, Card, DeviceMenu, DeviceTable, Empty, Loading, PageHead, PresenceBadge, Stale, Time, Updated, rowClick } from '../ui';
+import { Distribution, type Slice } from '../components/Distribution';
+import { rxTone, uptime } from '../reading';
 import type { Device, Fault, Overview, Rejected, Status } from '../types';
 
 const R = 70;
@@ -32,6 +34,23 @@ function Donut({ parts, total }: { parts: Part[]; total: number }) {
   );
 }
 
+const VENDOR_ROWS = 5;
+function vendorSlices(vendors: Overview['vendors']): Slice[] {
+  const rows = vendors.slice(0, VENDOR_ROWS).map((v) => ({ label: v.name || 'Tidak dilaporkan', n: v.count }));
+  const rest = vendors.slice(VENDOR_ROWS).reduce((n, v) => n + v.count, 0);
+  return rest ? [...rows, { label: 'Lainnya', n: rest }] : rows;
+}
+
+function opticalSlices({ strong, good, weak, critical }: Overview['optical'], total: number): Slice[] {
+  return [
+    { label: 'Kuat', note: 'di atas -20 dBm', n: strong, tone: 'up' },
+    { label: 'Baik', note: '-20 sampai -25 dBm', n: good, tone: 'up' },
+    { label: 'Lemah', note: '-25 sampai -27 dBm', n: weak, tone: 'late' },
+    { label: 'Kritis', note: 'di bawah -27 dBm', n: critical, tone: 'down', to: '/perangkat?sort=rx' },
+    { label: 'Belum terbaca', n: Math.max(0, total - strong - good - weak - critical), tone: 'none' },
+  ];
+}
+
 function Attention({ devices, empty }: { devices: Device[]; empty: string }) {
   const navigate = useNavigate();
   const open = (key: string) => navigate(path(key));
@@ -54,15 +73,17 @@ function Attention({ devices, empty }: { devices: Device[]; empty: string }) {
 }
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const { data, error, at, reload } = useLoad(() => Promise.all([
     api<Status>('/status'), api<Overview>('/overview'),
     api<{ devices: Device[] }>('/devices?presence=offline&per_page=8'), api<{ devices: Device[] }>('/devices?presence=stale&per_page=8'),
     api<{ faults: Fault[]; total: number }>('/faults?per_page=5'),
     api<{ expected_user: string | null; rejected: Rejected[] }>('/cwmp/rejected'),
-    api<{ devices: Device[] }>('/devices?sort=inform&per_page=4'),
+    api<{ devices: Device[] }>('/devices?sort=inform&per_page=4'), api<{ devices: Device[] }>('/devices?sort=rx&per_page=6'),
   ]), [], true);
   if (!data) return <Loading error={error} retry={reload} />;
-  const [s, o, off, late, faults, cwmp, recent] = data;
+  const [s, o, off, late, faults, cwmp, recent, rx] = data;
+  const weakest = rx.devices.filter((r) => { const v = r.summary?.['optical.rx_power']; return v !== undefined && rxTone(Number(v)) !== 'ok'; });
   const d = o.devices;
   const attention = [...off.devices, ...late.devices].slice(0, 8);
   const parts: Part[] = [
@@ -97,7 +118,7 @@ export default function Dashboard() {
         </Card>
         <Card title="Aktivitas" flush>
           <nav className="counts" aria-label="Tugas dan gangguan">
-            <Link to="/tugas?status=queued"><b>{o.tasks.queued || 0}</b><span>tugas antre</span></Link>
+            <Link to="/tugas?status=queued"><b>{o.tasks.queued || 0}</b><span>tugas antre{o.waiting_devices ? `, ${o.waiting_devices} modem` : ''}</span></Link>
             <Link to="/tugas?status=failed"><b className={o.tasks.failed ? 'bad' : ''}>{o.tasks.failed || 0}</b><span>tugas gagal</span></Link>
             <Link to="/gangguan"><b className={faults.total ? 'bad' : ''}>{faults.total}</b><span>gangguan tercatat</span></Link>
           </nav>
@@ -107,6 +128,17 @@ export default function Dashboard() {
           ) : <Empty>Belum ada Inform.</Empty>}
         </Card>
       </div>
+      {d.total > 0 && (
+        <div className="split even">
+          <Card title="Redaman terima (RX)"><Distribution items={opticalSlices(o.optical, d.total)} total={d.total} /></Card>
+          <Card title="Produsen"><Distribution items={vendorSlices(o.vendors)} total={d.total} /></Card>
+        </div>
+      )}
+      {weakest.length > 0 && (
+        <Card title="Redaman terlemah" aside={<Link to="/perangkat?sort=rx">Urut redaman</Link>} flush>
+          <DeviceTable devices={weakest} onOpen={(key) => navigate(path(key))} empty="" />
+        </Card>
+      )}
       <Card title="Perangkat perlu diperiksa" aside={<Link to="/perangkat">Semua perangkat</Link>} flush>
         <Attention devices={attention} empty={d.total ? 'Semua modem aktif.' : 'Belum ada modem.'} />
       </Card>
@@ -120,6 +152,7 @@ export default function Dashboard() {
         </Card>
         <Card title="Layanan">
           <dl className="kv">
+            <dt>Berjalan selama</dt><dd>{uptime(s.uptime_seconds)}</dd>
             <dt>Database</dt><dd>{s.database}</dd><dt>Skema</dt><dd>{s.schema}</dd>
             <dt>CWMP</dt><dd className="mono">{s.cwmp.enabled ? s.cwmp.bind : 'nonaktif'}</dd>
             <dt>Sesi aktif</dt><dd>{s.cwmp.active_sessions}</dd><dt>Menunggu enrolmen</dt><dd>{s.cwmp.pending_enrolment}</dd>

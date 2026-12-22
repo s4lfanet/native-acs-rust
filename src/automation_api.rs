@@ -177,14 +177,7 @@ struct SettingsBody {
 async fn settings_put(State(s): State<Shared>, Json(b): Json<SettingsBody>) -> Response {
     let a = tryr!(ctx(&s), |r| r);
     if let Some(url) = b.acs_url.as_deref().map(str::trim) {
-        let ok = url.is_empty()
-            || (url.len() <= 200
-                && !url.contains(char::is_whitespace)
-                && !url.contains('@')
-                && ["http://", "https://"]
-                    .iter()
-                    .any(|p| url.strip_prefix(p).is_some_and(|h| !h.is_empty())));
-        if !ok {
+        if !url.is_empty() && !crate::bulk_set::valid_acs_url(url) {
             return invalid("URL ACS harus http(s)://host[:port]");
         }
         tryr!(a.set_setting("acs_url", url).await, fail);

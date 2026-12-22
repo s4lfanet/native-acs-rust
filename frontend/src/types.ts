@@ -14,10 +14,14 @@ export type Task = { id: number; device_key: string; created_by?: string | null;
 export type Fault = { task_id: number; device_key: string; rpc: string; status: string; fault_code: number | null; fault_string: string | null; finished_at: string | null; attempts?: number };
 export type Status = {
   version: string; database: string; schema: string;
+  uptime_seconds: number;
   cwmp: { enabled: boolean; bind: string; active_sessions: number; pending_enrolment: number };
   task_queue: { secret_encryption: boolean };
 };
-export type Overview = { devices: { total: number; online: number; stale: number; offline: number }; tasks: Record<string, number> };
+export type Overview = {
+  devices: { total: number; online: number; stale: number; offline: number }; tasks: Record<string, number>; waiting_devices: number;
+  optical: { strong: number; good: number; weak: number; critical: number }; vendors: { name: string; count: number }[];
+};
 export type User = { id: number; username: string; role: Me['role']; active: boolean; last_login_at: string | null };
 export type Update = { enabled: boolean; current: string; latest?: string; update_available?: boolean; message?: string; error?: string; progress?: { state: string; message: string } };
 export type StateItem = { domain: string; raw_path: string; raw_value: string; value: string | null; valid: boolean; note: string | null };
