@@ -122,6 +122,10 @@ fn token_hash(token: &str) -> String {
     format!("{:x}", Sha256::digest(token.as_bytes()))
 }
 
+pub(crate) fn random_secret() -> String {
+    new_token()
+}
+
 fn new_token() -> String {
     let mut b = [0u8; 32];
     rand::fill(&mut b);

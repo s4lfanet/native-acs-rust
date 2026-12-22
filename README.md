@@ -134,6 +134,12 @@ Kata sandi minimal 10 karakter (Argon2id). Sesi berlaku 12 jam. Lima kali salah 
 - Aturan dan preset baru **nonaktif** dan mode `dry_run`. Tidak ada yang ditulis ke modem sebelum diaktifkan dengan mode `apply`.
 - Putaran berjalan tiap 60 detik. Ambil parameter otomatis bawaan tiap 6 jam (0 = mati).
 
+## NBI (kompatibel GenieACS)
+
+Aktifkan di **Pengaturan → NBI**, lalu isi di aplikasi klien: alamat `http://SERVER:PORT/nbi`, nama pengguna bebas, kata sandi yang ditampilkan.
+Didukung: `GET /devices` (query sebagian + projection), tugas (`getParameterValues`, `refreshObject`, `setParameterValues`, `reboot`, `addObject`, `deleteObject`), tag, `GET /tasks`, `DELETE /tasks/{id}`, `GET /faults`.
+Tidak didukung: factory reset, download firmware, hapus perangkat, preset/provision/file GenieACS.
+
 ## Web admin
 Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
 

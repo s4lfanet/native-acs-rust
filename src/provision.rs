@@ -144,7 +144,7 @@ fn resolve(text: &str, ctx: &BTreeMap<String, String>) -> Result<String, Vec<Str
     }
 }
 
-fn same(cur: &str, want: &str, typ: &str) -> bool {
+pub(crate) fn same(cur: &str, want: &str, typ: &str) -> bool {
     let (c, w) = (cur.trim(), want.trim());
     match typ {
         "boolean" => {

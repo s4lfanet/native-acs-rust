@@ -1,0 +1,738 @@
+//! Workflow yang membuat OBJEK di modem, dipindahkan dari `acs_workflows.py` Salfanet NMS:
+//! `nokia_pppoe`, `fh_acl_rules`, `zte_http_wan`. Cara kerja = rekonsiliasi: tiap putaran membaca kondisi
+//! modem, menentukan SATU langkah (tulis / tambah objek / baca ulang), lalu menunggu tugasnya selesai.
+//! Aman diulang (tidak menumpuk objek), dibatasi 24 langkah dan 30 menit.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{Row, any::AnyRow};
+
+use crate::automation::{Automation, Res};
+use crate::cwmp::model::{AcsRequest, ParamValue};
+use crate::provision::same;
+use crate::tasks::NewTask;
+
+pub const KINDS: &[&str] = &["nokia_pppoe", "fh_acl_rules", "zte_http_wan"];
+/// Jenis tanpa argumen, boleh dipakai aksi preset.
+pub const PRESET_KINDS: &[&str] = &["fh_acl_rules", "zte_http_wan"];
+const MAX_STEPS: i64 = 24;
+const MAX_AGE_SECS: u64 = 30 * 60;
+const COOLDOWN_SECS: u64 = 24 * 3600;
+const CYCLE_LIMIT: usize = 20;
+const BY: &str = "acs-workflow";
+const WCD: &str = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.";
+const FH_ACL: &str = "InternetGatewayDevice.X_FH_ACL.";
+const FH_RULES: &str = "InternetGatewayDevice.X_FH_ACL.Rule.";
+const ZTE_FW: &str = "InternetGatewayDevice.Firewall.X_ZTE-COM_ServiceControl.";
+const ZTE_SC: &str = "InternetGatewayDevice.Firewall.X_ZTE-COM_ServiceControl.IPV4ServiceControl.";
+
+pub type Params = BTreeMap<String, (String, bool)>;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Args {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vlan: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub has_password: bool,
+}
+
+/// Ingatan antar-langkah.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Memo {
+    #[serde(default)]
+    adds: u32,
+    #[serde(default)]
+    adds_ppp: u32,
+    #[serde(default)]
+    pw_set: bool,
+    #[serde(default)]
+    probed: bool,
+    /// Path yang harus dibaca ulang sebelum memutuskan langkah berikutnya.
+    #[serde(default)]
+    refresh: Vec<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Step {
+    /// (path, nilai, tipe); nilai `None` = rahasia workflow.
+    Set(Vec<(String, Option<String>, &'static str)>, String),
+    Add(String, String),
+    Refresh(Vec<String>, String),
+    Done(String),
+    Fail(String),
+}
+
+fn value<'a>(p: &'a Params, path: &str) -> Option<&'a str> {
+    p.get(path).map(|v| v.0.as_str())
+}
+
+fn int(v: Option<&str>) -> Option<i64> {
+    v.and_then(|s| s.trim().parse().ok())
+}
+
+fn truthy(v: Option<&str>) -> bool {
+    v.is_some_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+}
+
+/// `{indeks: nilai}` untuk `table<N>.leaf`.
+fn rows<'a>(p: &'a Params, table: &str, leaf: &str) -> BTreeMap<u32, &'a str> {
+    p.iter()
+        .filter_map(|(k, (v, _))| {
+            let (idx, rest) = k.strip_prefix(table)?.split_once('.')?;
+            (rest == leaf).then_some(())?;
+            Some((idx.parse().ok()?, v.as_str()))
+        })
+        .collect()
+}
+
+/// Item yang nilainya belum sesuai.
+fn diff(
+    p: &Params,
+    items: &[(String, &str, &'static str)],
+) -> Vec<(String, Option<String>, &'static str)> {
+    items
+        .iter()
+        .filter(|(path, want, typ)| !value(p, path).is_some_and(|cur| same(cur, want, typ)))
+        .map(|(path, want, typ)| (path.clone(), Some(want.to_string()), *typ))
+        .collect()
+}
+
+fn set(items: &[(String, &str, &'static str)], note: impl Into<String>) -> Step {
+    Step::Set(
+        items
+            .iter()
+            .map(|(p, v, t)| (p.clone(), Some(v.to_string()), *t))
+            .collect(),
+        note.into(),
+    )
+}
+
+fn plan_nokia(manufacturer: &str, p: &Params, args: &Args, memo: &mut Memo) -> Step {
+    if !manufacturer.eq_ignore_ascii_case("ALCL") {
+        return Step::Done("bukan Nokia/ALCL, tidak berlaku".into());
+    }
+    let (Some(vlan), Some(user)) = (args.vlan, args.username.as_deref()) else {
+        return Step::Fail("VLAN atau nama pengguna kosong".into());
+    };
+    let vlan = i64::from(vlan);
+    if !p.keys().any(|k| k.starts_with(WCD)) {
+        if memo.probed {
+            return Step::Fail("data WAN tidak dilaporkan modem".into());
+        }
+        memo.probed = true;
+        return Step::Refresh(vec![WCD.into()], "ambil data WAN".into());
+    }
+    let vlans = rows(p, WCD, "X_CT-COM_WANGponLinkConfig.VLANIDMark");
+    let idle = |i: u32| {
+        int(value(
+            p,
+            &format!("{WCD}{i}.WANPPPConnectionNumberOfEntries"),
+        )) == Some(0)
+            && int(value(
+                p,
+                &format!("{WCD}{i}.WANIPConnectionNumberOfEntries"),
+            )) == Some(0)
+    };
+    let found = vlans
+        .iter()
+        .find(|(_, v)| int(Some(v)) == Some(vlan))
+        .or_else(|| {
+            vlans
+                .iter()
+                .find(|(i, v)| int(Some(v)) == Some(0) && idle(**i))
+        })
+        .map(|(i, _)| *i);
+    let Some(idx) = found else {
+        if memo.adds >= 1 {
+            return Step::Fail("WANConnectionDevice baru tidak muncul setelah ditambah".into());
+        }
+        memo.adds += 1;
+        return Step::Add(WCD.into(), "tambah WANConnectionDevice".into());
+    };
+    let link = format!("{WCD}{idx}.X_CT-COM_WANGponLinkConfig.");
+    // Mode tagged dulu, baru VLAN.
+    if !(truthy(value(p, &format!("{link}Enable")))
+        && int(value(p, &format!("{link}Mode"))) == Some(2))
+    {
+        return set(
+            &[
+                (format!("{link}Enable"), "true", "boolean"),
+                (format!("{link}Mode"), "2", "unsignedInt"),
+            ],
+            "aktifkan link, mode tagged",
+        );
+    }
+    if int(value(p, &format!("{link}VLANIDMark"))) != Some(vlan) {
+        return Step::Set(
+            vec![(
+                format!("{link}VLANIDMark"),
+                Some(vlan.to_string()),
+                "unsignedInt",
+            )],
+            format!("set VLAN {vlan}"),
+        );
+    }
+    let ppp = format!("{WCD}{idx}.WANPPPConnection.");
+    let first = p
+        .keys()
+        .filter_map(|k| k.strip_prefix(&ppp)?.split_once('.')?.0.parse::<u32>().ok())
+        .min();
+    let Some(n) = first else {
+        if memo.adds_ppp >= 1 {
+            return Step::Fail("WANPPPConnection baru tidak muncul setelah ditambah".into());
+        }
+        memo.adds_ppp += 1;
+        return Step::Add(ppp, "tambah WANPPPConnection".into());
+    };
+    let c = format!("{ppp}{n}.");
+    let mut want = vec![
+        (format!("{c}Enable"), "true", "boolean"),
+        (format!("{c}ConnectionType"), "IP_Routed", "string"),
+        (format!("{c}NATEnabled"), "true", "boolean"),
+        (format!("{c}Username"), user, "string"),
+    ];
+    if p.contains_key(&format!("{c}X_D0542D_ServiceList")) {
+        want.push((format!("{c}X_D0542D_ServiceList"), "INTERNET", "string"));
+    }
+    let todo = diff(p, &want);
+    if !todo.is_empty() {
+        return Step::Set(todo, "set parameter PPPoE".into());
+    }
+    if args.has_password && !memo.pw_set {
+        memo.pw_set = true;
+        return Step::Set(
+            vec![(format!("{c}Password"), None, "string")],
+            "set kata sandi PPPoE".into(),
+        );
+    }
+    Step::Done(format!("WAN PPPoE siap (WCD {idx}, VLAN {vlan})"))
+}
+
+fn plan_fh(manufacturer: &str, p: &Params, memo: &mut Memo) -> Step {
+    let enable = format!("{FH_ACL}Enable");
+    if !p.contains_key(&enable) {
+        let m = manufacturer.to_ascii_lowercase();
+        if !memo.probed && (m.contains("fiberhome") || m.starts_with("fh")) {
+            memo.probed = true;
+            return Step::Refresh(vec![FH_ACL.into()], "ambil tabel ACL".into());
+        }
+        return Step::Done("bukan FiberHome / tabel ACL tidak ada, tidak berlaku".into());
+    }
+    let dirs = rows(p, FH_RULES, "Direction");
+    for want in ["1", "0"] {
+        let Some((&have, _)) = dirs.iter().find(|(_, v)| **v == want) else {
+            if let Some((&blank, _)) = dirs.iter().find(|(_, v)| v.is_empty()) {
+                let r = format!("{FH_RULES}{blank}.");
+                return set(
+                    &[
+                        (format!("{r}Direction"), want, "string"),
+                        (format!("{r}Enable"), "1", "string"),
+                        (format!("{r}Protocol"), "ALL", "string"),
+                    ],
+                    format!("isi aturan ACL Direction {want}"),
+                );
+            }
+            if memo.adds >= 2 {
+                return Step::Fail("aturan ACL baru tidak muncul setelah ditambah".into());
+            }
+            memo.adds += 1;
+            return Step::Add(
+                FH_RULES.into(),
+                format!("tambah aturan ACL (Direction {want})"),
+            );
+        };
+        let r = format!("{FH_RULES}{have}.");
+        let todo = diff(
+            p,
+            &[
+                (format!("{r}Enable"), "1", "string"),
+                (format!("{r}Protocol"), "ALL", "string"),
+            ],
+        );
+        if !todo.is_empty() {
+            return Step::Set(todo, format!("rapikan aturan ACL Direction {want}"));
+        }
+    }
+    Step::Done("aturan ACL FiberHome (Direction 1 & 0) siap".into())
+}
+
+fn plan_zte(manufacturer: &str, p: &Params, memo: &mut Memo) -> Step {
+    if !manufacturer.eq_ignore_ascii_case("ZTE") {
+        return Step::Done("bukan ZTE, tidak berlaku".into());
+    }
+    if !memo.probed && !p.keys().any(|k| k.starts_with(ZTE_FW)) {
+        memo.probed = true;
+        return Step::Refresh(vec![ZTE_FW.into()], "ambil aturan layanan".into());
+    }
+    let types = rows(p, ZTE_SC, "ServiceType");
+    let ingress = rows(p, ZTE_SC, "Ingress");
+    let ok = types
+        .iter()
+        .find(|(i, v)| **v == "HTTP" && ingress.get(i) == Some(&"WAN_ALL"))
+        .map(|(i, _)| *i);
+    let Some(ok) = ok else {
+        let Some((&blank, _)) = types.iter().find(|(_, v)| v.is_empty()) else {
+            if memo.adds >= 1 {
+                return Step::Fail(
+                    "aturan layanan baru tidak muncul (modem mungkin tidak mendukung)".into(),
+                );
+            }
+            memo.adds += 1;
+            return Step::Add(ZTE_SC.into(), "tambah aturan layanan HTTP dari WAN".into());
+        };
+        let r = format!("{ZTE_SC}{blank}.");
+        return set(
+            &[
+                (format!("{r}ServiceType"), "HTTP", "string"),
+                (format!("{r}Ingress"), "WAN_ALL", "string"),
+                (format!("{r}Mode"), "Accept", "string"),
+                (format!("{r}Enable"), "true", "boolean"),
+            ],
+            "isi aturan HTTP dari WAN",
+        );
+    };
+    let r = format!("{ZTE_SC}{ok}.");
+    let todo = diff(
+        p,
+        &[
+            (format!("{r}Mode"), "Accept", "string"),
+            (format!("{r}Enable"), "true", "boolean"),
+        ],
+    );
+    if todo.is_empty() {
+        Step::Done("aturan web ZTE dari WAN siap".into())
+    } else {
+        Step::Set(todo, "rapikan aturan HTTP".into())
+    }
+}
+
+pub fn plan(kind: &str, manufacturer: &str, p: &Params, args: &Args, memo: &mut Memo) -> Step {
+    match kind {
+        "nokia_pppoe" => plan_nokia(manufacturer, p, args, memo),
+        "fh_acl_rules" => plan_fh(manufacturer, p, memo),
+        "zte_http_wan" => plan_zte(manufacturer, p, memo),
+        _ => Step::Fail("jenis workflow tidak dikenal".into()),
+    }
+}
+
+/// Validasi argumen dari pengguna → (args tersimpan, kata sandi).
+pub fn validate(
+    kind: &str,
+    manufacturer: &str,
+    vlan: Option<i64>,
+    username: Option<&str>,
+    password: Option<&str>,
+) -> Res<(Args, Option<String>)> {
+    if !KINDS.contains(&kind) {
+        return Err("jenis workflow tidak dikenal".into());
+    }
+    if kind != "nokia_pppoe" {
+        return Ok((Args::default(), None));
+    }
+    if !manufacturer.eq_ignore_ascii_case("ALCL") {
+        return Err("WAN PPPoE ini hanya untuk modem Nokia/ALCL".into());
+    }
+    let vlan = vlan
+        .filter(|v| (1..=4094).contains(v))
+        .ok_or("VLAN harus 1–4094")?;
+    let user = username.map(str::trim).unwrap_or_default();
+    if user.is_empty() || user.len() > 64 || user.chars().any(char::is_control) {
+        return Err("nama pengguna PPPoE wajib (maks 64 karakter)".into());
+    }
+    let password = password.filter(|p| !p.is_empty());
+    if password.is_some_and(|p| p.len() > 64 || p.chars().any(char::is_control)) {
+        return Err("kata sandi PPPoE tidak valid".into());
+    }
+    let args = Args {
+        vlan: Some(vlan as u16),
+        username: Some(user.into()),
+        has_password: password.is_some(),
+    };
+    Ok((args, password.map(str::to_string)))
+}
+
+fn num(r: &AnyRow, c: &str) -> i64 {
+    r.try_get::<i64, _>(c)
+        .or_else(|_| r.try_get::<i32, _>(c).map(i64::from))
+        .unwrap_or(0)
+}
+fn txt(r: &AnyRow, c: &str) -> String {
+    r.try_get::<Option<String>, _>(c)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+impl Automation {
+    /// Buat workflow; satu yang berjalan per modem per jenis. `auto` (dari preset): lewati bila baru selesai.
+    pub async fn create_workflow(
+        &self,
+        device_id: i64,
+        kind: &str,
+        args: &Args,
+        secret: Option<&str>,
+        by: &str,
+        auto: bool,
+    ) -> Res<Option<i64>> {
+        let mut block = "status = 'running'".to_string();
+        if auto {
+            block = format!(
+                "({block} OR finished_at > {})",
+                self.d.secs_ago(COOLDOWN_SECS)
+            );
+        }
+        let sql = format!(
+            "SELECT id FROM acs_workflows WHERE device_id = $1 AND kind = $2 AND {block} LIMIT 1"
+        );
+        let busy = sqlx::query(self.sql(&sql))
+            .bind(device_id)
+            .bind(kind.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        if busy.is_some() {
+            return Ok(None);
+        }
+        let secret = match secret {
+            Some(s) => Some(
+                self.cipher
+                    .as_ref()
+                    .ok_or("kunci enkripsi (CREDENTIAL_ENCRYPTION_KEY) belum diatur di server")?
+                    .encrypt(s),
+            ),
+            None => None,
+        };
+        let row = sqlx::query(self.sql(
+            "INSERT INTO acs_workflows (device_id, kind, args, secret, memo, status, steps, created_at, updated_at, created_by) \
+             VALUES ($1, $2, $3, $4, '{}', 'running', 0, {now}, {now}, $5) RETURNING id",
+        ))
+        .bind(device_id)
+        .bind(kind.to_string())
+        .bind(serde_json::to_string(args).map_err(|e| e.to_string())?)
+        .bind(secret)
+        .bind(by.to_string())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(Some(num(&row, "id")))
+    }
+
+    pub async fn workflows_of(&self, device_id: i64) -> Res<Vec<Value>> {
+        let sql = format!(
+            "SELECT id, kind, status, note, steps, {} AS created, {} AS finished FROM acs_workflows WHERE device_id = $1 ORDER BY id DESC LIMIT 10",
+            self.d.ts("created_at"),
+            self.d.ts("finished_at")
+        );
+        let found = sqlx::query(self.sql(&sql))
+            .bind(device_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(found
+            .iter()
+            .map(|r| {
+                json!({ "id": num(r, "id"), "kind": txt(r, "kind"), "status": txt(r, "status"), "note": txt(r, "note"),
+                    "steps": num(r, "steps"), "created_at": txt(r, "created"), "finished_at": txt(r, "finished") })
+            })
+            .collect())
+    }
+
+    async fn finish_workflow(&self, id: i64, ok: bool, note: &str) -> Res<()> {
+        sqlx::query(self.sql(
+            "UPDATE acs_workflows SET status = $1, note = $2, secret = NULL, finished_at = {now}, updated_at = {now} WHERE id = $3",
+        ))
+        .bind(if ok { "done" } else { "failed" }.to_string())
+        .bind(note.chars().take(300).collect::<String>())
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Satu langkah untuk satu workflow.
+    async fn advance(&self, w: &AnyRow) -> Res<()> {
+        let id = num(w, "id");
+        if num(w, "old") == 1 {
+            return self
+                .finish_workflow(
+                    id,
+                    false,
+                    "melebihi batas waktu 30 menit (modem tidak merespons?)",
+                )
+                .await;
+        }
+        let last = num(w, "last_task_id");
+        if last > 0 {
+            let t = sqlx::query(
+                self.sql("SELECT status, rpc, fault_string FROM acs_tasks WHERE id = $1"),
+            )
+            .bind(last)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+            if let Some(t) = t {
+                match txt(&t, "status").as_str() {
+                    "queued" | "running" => return Ok(()),
+                    "completed" => {}
+                    other => {
+                        let why = Some(txt(&t, "fault_string"))
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| other.to_string());
+                        return self
+                            .finish_workflow(
+                                id,
+                                false,
+                                &format!("tugas {} gagal: {why}", txt(&t, "rpc")),
+                            )
+                            .await;
+                    }
+                }
+            }
+        }
+        let steps = num(w, "steps");
+        let args: Args = serde_json::from_str(&txt(w, "args")).unwrap_or_default();
+        let mut memo: Memo = serde_json::from_str(&txt(w, "memo")).unwrap_or_default();
+        let step = if !memo.refresh.is_empty() {
+            Step::Refresh(
+                std::mem::take(&mut memo.refresh),
+                "baca ulang kondisi modem".into(),
+            )
+        } else if steps >= MAX_STEPS {
+            Step::Fail("melebihi batas langkah".into())
+        } else {
+            let params = self.params_of(num(w, "device_id")).await?;
+            plan(
+                &txt(w, "kind"),
+                &txt(w, "manufacturer"),
+                &params,
+                &args,
+                &mut memo,
+            )
+        };
+        let parameter_key = format!("acs-wf-{id}");
+        let (request, note) = match step {
+            Step::Done(note) => return self.finish_workflow(id, true, &note).await,
+            Step::Fail(note) => return self.finish_workflow(id, false, &note).await,
+            Step::Refresh(names, note) => (AcsRequest::GetParameterValues { names }, note),
+            Step::Add(object, note) => {
+                memo.refresh = vec![object.clone()];
+                (
+                    AcsRequest::AddObject {
+                        object,
+                        parameter_key,
+                    },
+                    note,
+                )
+            }
+            Step::Set(items, note) => {
+                let mut params = Vec::new();
+                for (name, value, typ) in items {
+                    let value = match value {
+                        Some(v) => {
+                            memo.refresh.push(name.clone());
+                            v
+                        }
+                        None => self
+                            .cipher
+                            .as_ref()
+                            .and_then(|c| c.decrypt(&txt(w, "secret")))
+                            .ok_or("rahasia workflow tidak bisa dibaca")?,
+                    };
+                    params.push(ParamValue {
+                        name,
+                        value,
+                        xsd_type: typ.into(),
+                    });
+                }
+                (
+                    AcsRequest::SetParameterValues {
+                        params,
+                        parameter_key,
+                    },
+                    note,
+                )
+            }
+        };
+        let key = txt(w, "device_key");
+        let new = NewTask {
+            device_key: key.clone(),
+            request,
+            priority: 0,
+            expires_in_secs: Some(1800),
+            max_attempts: None,
+            idempotency_key: Some(format!("wf{id}-{steps}")),
+            created_by: Some(BY.into()),
+        };
+        let task = match self.tasks.create(new).await {
+            Ok((v, _)) => v["id"].as_i64().unwrap_or(0),
+            Err(e) => {
+                return self
+                    .finish_workflow(id, false, &format!("ditolak: {e}"))
+                    .await;
+            }
+        };
+        sqlx::query(self.sql(
+            "UPDATE acs_workflows SET last_task_id = $1, steps = $2, memo = $3, note = $4, updated_at = {now} WHERE id = $5",
+        ))
+        .bind(task)
+        .bind((steps + 1) as i32)
+        .bind(serde_json::to_string(&memo).map_err(|e| e.to_string())?)
+        .bind(note)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub async fn run_workflows(&self) -> Res<()> {
+        let sql = format!(
+            "SELECT w.id, w.device_id, w.kind, w.args, w.secret, w.memo, w.steps, w.last_task_id, d.device_key, d.manufacturer, \
+             CASE WHEN w.created_at <= {} THEN 1 ELSE 0 END AS old \
+             FROM acs_workflows w JOIN acs_devices d ON d.id = w.device_id WHERE w.status = 'running' ORDER BY w.updated_at, w.id LIMIT {CYCLE_LIMIT}",
+            self.d.secs_ago(MAX_AGE_SECS)
+        );
+        let found = sqlx::query(self.sql(&sql))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut seen = BTreeSet::new();
+        for w in &found {
+            // Satu langkah per modem per putaran, agar dua workflow tidak menulis bersamaan.
+            if seen.insert(num(w, "device_id"))
+                && let Err(e) = self.advance(w).await
+            {
+                tracing::warn!(workflow = num(w, "id"), error = %e, "langkah workflow gagal");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Jalankan planner dengan modem tiruan sampai selesai.
+    fn drive(
+        kind: &str,
+        maker: &str,
+        mut p: Params,
+        args: &Args,
+        defaults: &[(&str, &str)],
+    ) -> (Step, usize, Params) {
+        let mut memo = Memo::default();
+        for n in 0..20 {
+            match plan(kind, maker, &p, args, &mut memo) {
+                Step::Set(items, _) => {
+                    for (path, v, _) in items {
+                        p.insert(path, (v.unwrap_or_default(), false));
+                    }
+                }
+                Step::Add(table, _) => {
+                    let next = 1 + p
+                        .keys()
+                        .filter_map(|k| {
+                            k.strip_prefix(&table)?
+                                .split('.')
+                                .next()?
+                                .parse::<u32>()
+                                .ok()
+                        })
+                        .max()
+                        .unwrap_or(0);
+                    for (leaf, v) in defaults {
+                        p.insert(format!("{table}{next}.{leaf}"), (v.to_string(), false));
+                    }
+                }
+                Step::Refresh(..) => {}
+                end => return (end, n, p),
+            }
+        }
+        panic!("tidak selesai");
+    }
+
+    fn params(items: &[(&str, &str)]) -> Params {
+        items
+            .iter()
+            .map(|(k, v)| (k.to_string(), (v.to_string(), false)))
+            .collect()
+    }
+
+    #[test]
+    fn fiberhome_acl_reaches_done() {
+        let start = params(&[("InternetGatewayDevice.X_FH_ACL.Enable", "1")]);
+        let (end, _, p) = drive(
+            "fh_acl_rules",
+            "FiberHome",
+            start,
+            &Args::default(),
+            &[("Direction", ""), ("Enable", "0"), ("Protocol", "")],
+        );
+        assert!(matches!(end, Step::Done(_)), "{end:?}");
+        assert_eq!(rows(&p, FH_RULES, "Direction").len(), 2);
+    }
+
+    #[test]
+    fn zte_rule_and_nokia_pppoe_reach_done() {
+        let (end, _, _) = drive(
+            "zte_http_wan",
+            "ZTE",
+            Params::new(),
+            &Args::default(),
+            &[("ServiceType", ""), ("Ingress", "")],
+        );
+        assert!(matches!(end, Step::Done(_)), "{end:?}");
+
+        let start = params(&[(
+            "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.X_CT-COM_WANGponLinkConfig.VLANIDMark",
+            "100",
+        )]);
+        let pppoe = ["uji", "pppoe"].join("-");
+        let (args, password) =
+            validate("nokia_pppoe", "ALCL", Some(200), Some("budi"), Some(&pppoe)).unwrap();
+        assert_eq!(password, Some(pppoe));
+        let mut p = start;
+        // WCD baru muncul tanpa VLAN; koneksi PPP baru muncul kosong.
+        let mut memo = Memo::default();
+        assert!(matches!(
+            plan("nokia_pppoe", "ALCL", &p, &args, &mut memo),
+            Step::Add(..)
+        ));
+        p.insert(
+            format!("{WCD}2.X_CT-COM_WANGponLinkConfig.VLANIDMark"),
+            ("0".into(), false),
+        );
+        p.insert(
+            format!("{WCD}2.WANPPPConnectionNumberOfEntries"),
+            ("0".into(), false),
+        );
+        p.insert(
+            format!("{WCD}2.WANIPConnectionNumberOfEntries"),
+            ("0".into(), false),
+        );
+        let (end, _, p) = drive("nokia_pppoe", "ALCL", p, &args, &[("Enable", "0")]);
+        assert!(matches!(end, Step::Done(_)), "{end:?}");
+        assert_eq!(
+            value(&p, &format!("{WCD}2.WANPPPConnection.1.Username")),
+            Some("budi")
+        );
+    }
+
+    #[test]
+    fn other_vendors_are_skipped() {
+        let mut memo = Memo::default();
+        for kind in KINDS {
+            assert!(matches!(
+                plan(kind, "Huawei", &Params::new(), &Args::default(), &mut memo),
+                Step::Done(_)
+            ));
+        }
+        assert!(validate("nokia_pppoe", "ZTE", Some(1), Some("a"), None).is_err());
+    }
+}

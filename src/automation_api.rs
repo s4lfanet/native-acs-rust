@@ -25,6 +25,12 @@ use crate::tasks::NewTask;
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/settings", get(settings_get).put(settings_put))
+        .route("/settings/nbi", post(nbi_enable).delete(nbi_disable))
+        .route("/settings/virtual-parameters", get(vp_get).put(vp_put))
+        .route(
+            "/devices/{key}/workflows",
+            get(workflows_list).post(workflow_create),
+        )
         .route("/tags", get(tags_list))
         .route("/devices/{key}/tags", put(tags_set))
         .route("/devices/{key}/config", get(config_get).post(config_set))
@@ -104,6 +110,7 @@ async fn settings_get(State(s): State<Shared>) -> Response {
         "cwmp_user": a.server.cwmp.as_ref().map(|c| &c.0),
         "connreq_user": a.server.connreq.as_ref().map(|c| &c.0),
         "secret_encryption": a.cipher.is_some(),
+        "nbi_enabled": !tryr!(a.setting(crate::nbi::HASH_SETTING).await, fail).unwrap_or_default().is_empty(),
     }))
     .into_response()
 }
@@ -141,6 +148,51 @@ async fn settings_put(State(s): State<Shared>, Json(b): Json<SettingsBody>) -> R
     settings_get(State(s)).await
 }
 
+/// Buat kata sandi NBI baru. Ditampilkan sekali; yang disimpan hanya hash-nya.
+async fn nbi_enable(State(s): State<Shared>, Extension(who): Extension<Principal>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let password = crate::auth::random_secret();
+    tryr!(
+        a.set_setting(crate::nbi::HASH_SETTING, &crate::nbi::hash(&password))
+            .await,
+        fail
+    );
+    tracing::info!(by = %who.username, "NBI diaktifkan / kata sandi diganti");
+    Json(json!({ "password": password })).into_response()
+}
+
+async fn nbi_disable(State(s): State<Shared>, Extension(who): Extension<Principal>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    tryr!(a.set_setting(crate::nbi::HASH_SETTING, "").await, fail);
+    tracing::info!(by = %who.username, "NBI dinonaktifkan");
+    Json(json!({ "nbi_enabled": false })).into_response()
+}
+
+async fn vp_get(State(s): State<Shared>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let stored = tryr!(a.setting(crate::vparams::SETTING).await, fail);
+    Json(json!({ "params": crate::vparams::parse(stored.as_deref()) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct VpBody {
+    /// `null` = kembalikan bawaan.
+    params: Option<Vec<crate::vparams::VirtualParam>>,
+}
+
+async fn vp_put(State(s): State<Shared>, Json(b): Json<VpBody>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let list = b.params.unwrap_or_else(crate::vparams::builtins);
+    if let Err(e) = crate::vparams::validate(&list) {
+        return invalid(&e);
+    }
+    let json = tryr!(serde_json::to_string(&list), |e: serde_json::Error| fail(
+        e.to_string()
+    ));
+    tryr!(a.set_setting(crate::vparams::SETTING, &json).await, fail);
+    Json(json!({ "params": list })).into_response()
+}
+
 // ---------------------------------------------------------------- tag
 
 async fn tags_list(State(s): State<Shared>) -> Response {
@@ -170,13 +222,13 @@ async fn tags_set(
 
 // ---------------------------------------------------------------- konfigurasi modem
 
-struct Loaded {
-    data_model: String,
-    params: devconfig::Params,
+pub(crate) struct Loaded {
+    pub data_model: String,
+    pub params: devconfig::Params,
     tags: Vec<String>,
 }
 
-async fn load(a: &Automation, key: &str) -> Result<Option<Loaded>, String> {
+pub(crate) async fn load(a: &Automation, key: &str) -> Result<Option<Loaded>, String> {
     use sqlx::Row;
     let sql = |q: &str| sqlx::AssertSqlSafe(a.d.sql(q));
     let Some(row) = sqlx::query(sql(
@@ -317,6 +369,67 @@ async fn config_set(
         tracing::warn!(device = %key, error = %e, "baca ulang konfigurasi tidak diantrekan");
     }
     Json(json!({ "task_id": task })).into_response()
+}
+
+// ---------------------------------------------------------------- workflow
+
+async fn workflows_list(State(s): State<Shared>, Path(key): Path<String>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let Some(id) = tryr!(a.device_id(&key).await, fail) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    Json(json!({ "workflows": tryr!(a.workflows_of(id).await, fail) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct WorkflowBody {
+    kind: String,
+    vlan: Option<i64>,
+    username: Option<String>,
+    password: Option<String>,
+}
+
+async fn workflow_create(
+    State(s): State<Shared>,
+    Extension(who): Extension<Principal>,
+    Path(key): Path<String>,
+    Json(b): Json<WorkflowBody>,
+) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let Some((id, maker)) = tryr!(a.device_maker(&key).await, fail) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let (args, password) = match crate::workflows::validate(
+        &b.kind,
+        &maker,
+        b.vlan,
+        b.username.as_deref(),
+        b.password.as_deref(),
+    ) {
+        Ok(v) => v,
+        Err(e) => return invalid(&e),
+    };
+    match a
+        .create_workflow(
+            id,
+            &b.kind,
+            &args,
+            password.as_deref(),
+            &who.username,
+            false,
+        )
+        .await
+    {
+        Ok(Some(w)) => {
+            tracing::info!(workflow = w, kind = %b.kind, device = %key, by = %who.username, "workflow dibuat");
+            Json(json!({ "id": w })).into_response()
+        }
+        Ok(None) => bad(
+            StatusCode::CONFLICT,
+            "workflow jenis ini masih berjalan pada modem tersebut",
+        ),
+        Err(e) => invalid(&e),
+    }
 }
 
 // ---------------------------------------------------------------- aturan
@@ -626,6 +739,10 @@ async fn apply_preset_body(a: &Automation, p: &mut Preset, b: PresetBody) -> Res
         match x.kind.as_str() {
             "add_tag" | "remove_tag" if x.tag.as_deref().is_some_and(valid_tag) => {}
             "refresh_params" => {}
+            "run_workflow"
+                if x.workflow
+                    .as_deref()
+                    .is_some_and(|k| crate::workflows::PRESET_KINDS.contains(&k)) => {}
             "run_provision" if x.rule_id.is_some() => {
                 if a.rule(x.rule_id.unwrap_or_default()).await?.is_none() {
                     return Err("aturan provision tidak ditemukan".into());

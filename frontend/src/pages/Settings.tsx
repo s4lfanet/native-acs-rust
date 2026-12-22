@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { api, useLoad } from '../api';
 import { Card, Field, Loading, PageHead, useMe } from '../ui';
+import Nbi from '../settings/Nbi';
+import Virtual from '../settings/Virtual';
 
-type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; connreq_user: string | null; secret_encryption: boolean };
+type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean };
 
 export default function SettingsPage() {
   const { data, error, reload } = useLoad(() => api<Settings>('/settings'), []);
@@ -38,6 +40,8 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
         <p className="muted">URL ACS dipakai aturan provision sebagai <code>{'{acs_url}'}</code>. Selama kosong, aturan yang membutuhkannya tidak menulis alamat ACS ke modem.</p>
         {note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
       </Card>
+      {admin && <Nbi enabled={data.nbi_enabled} changed={saved} />}
+      {admin && <Virtual />}
       <Card title="Dari konfigurasi server">
         <dl className="kv">
           <dt>Akun CWMP (modem ke ACS)</dt><dd>{data.cwmp_user || 'tidak diatur'}</dd>
