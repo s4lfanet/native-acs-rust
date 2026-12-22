@@ -335,6 +335,22 @@ async fn run_suite(pool: AnyPool, dialect: Dialect) {
         before - 1
     );
 
+    // Laporan berkala disimpan 7 hari, kejadian lain 30 hari.
+    let ago = match dialect {
+        Dialect::Sqlite => "strftime('%Y-%m-%d %H:%M:%S', 'now', '-8 days')",
+        Dialect::Postgres => "(NOW() AT TIME ZONE 'UTC') - INTERVAL '8 days'",
+    };
+    for code in ["2 PERIODIC", "1 BOOT"] {
+        let ins = format!(
+            "INSERT INTO acs_device_events (device_id, code, command_key, at) VALUES ({id}, '{code}', '', {ago})"
+        );
+        sqlx::query(AssertSqlSafe(ins))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(db.prune().await.unwrap(), 1);
+
     // Phase 4: normalisasi lewat profil zte-tr098 (RX auto_dbm, SSID dari generic-tr098).
     const RX: &str = "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower";
     const SSID: &str = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID";

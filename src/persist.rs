@@ -96,6 +96,8 @@ impl Dialect {
 /// Batas jumlah parameter Inform yang disimpan per Inform (Inform normal < 50).
 pub const MAX_INFORM_PARAMS: usize = 500;
 pub const EVENT_RETENTION_DAYS: u32 = 30;
+/// Laporan berkala adalah hampir seluruh isi tabel event dan jarang dibaca ulang.
+pub const PERIODIC_RETENTION_DAYS: u32 = 7;
 
 /// Path yang nilainya rahasia: nilainya tidak disimpan maupun dicatat.
 pub fn is_secret_path(path: &str) -> bool {
@@ -338,8 +340,9 @@ impl DbSink {
     /// Membuang event lebih tua dari retensi. Mengembalikan jumlah baris.
     pub async fn prune(&self) -> Result<u64, sqlx::Error> {
         let sql = format!(
-            "DELETE FROM acs_device_events WHERE at < {}",
-            self.dialect.days_ago(EVENT_RETENTION_DAYS)
+            "DELETE FROM acs_device_events WHERE at < {} OR (code = '2 PERIODIC' AND at < {})",
+            self.dialect.days_ago(EVENT_RETENTION_DAYS),
+            self.dialect.days_ago(PERIODIC_RETENTION_DAYS)
         );
         Ok(sqlx::query(AssertSqlSafe(sql.clone()))
             .execute(&self.pool)

@@ -30,6 +30,9 @@ pub const DEFAULT_EXPIRES_SECS: u64 = 7 * 24 * 3600;
 pub const MAX_EXPIRES_SECS: u64 = 30 * 24 * 3600;
 pub const RUNNING_STALE_SECS: u64 = 600;
 const FINISHED_RETENTION_DAYS: u32 = 90;
+/// Baca otomatis yang berhasil. Harus lebih lama dari selang terpanjangnya (168 jam), karena
+/// tugas terakhir menentukan kapan modem dibaca lagi.
+const AUTO_RETENTION_DAYS: u32 = 14;
 const RETRYABLE_FAULTS: &[u32] = &[9002, 9004];
 const READ_ONLY: &[&str] = &[
     "GetRPCMethods",
@@ -871,19 +874,21 @@ impl TaskQueue {
             tracing::warn!(stuck, "tugas running tanpa hasil ditandai unknown");
         }
         let cutoff = self.d.days_ago(FINISHED_RETENTION_DAYS);
+        let auto = self.d.days_ago(AUTO_RETENTION_DAYS);
         let old = format!(
-            "SELECT id FROM acs_tasks WHERE finished_at IS NOT NULL AND finished_at < {cutoff}"
+            "finished_at IS NOT NULL AND (finished_at < {cutoff} \
+             OR (created_by = 'acs-auto' AND status = 'completed' AND finished_at < {auto}))"
         );
-        let del_attempts = format!("DELETE FROM acs_task_attempts WHERE task_id IN ({old})");
+        let del_attempts = format!(
+            "DELETE FROM acs_task_attempts WHERE task_id IN (SELECT id FROM acs_tasks WHERE {old})"
+        );
         sqlx::query(AssertSqlSafe(del_attempts))
             .execute(&self.pool)
             .await?;
-        let pruned = sqlx::query(AssertSqlSafe(format!(
-            "DELETE FROM acs_tasks WHERE finished_at IS NOT NULL AND finished_at < {cutoff}"
-        )))
-        .execute(&self.pool)
-        .await?
-        .rows_affected();
+        let pruned = sqlx::query(AssertSqlSafe(format!("DELETE FROM acs_tasks WHERE {old}")))
+            .execute(&self.pool)
+            .await?
+            .rows_affected();
         Ok((expired, pruned))
     }
 

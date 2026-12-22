@@ -7,7 +7,7 @@ use sqlx::{AnyPool, Row};
 
 use crate::persist::Dialect;
 
-pub const KEEP: usize = 5;
+pub const KEEP: usize = 3;
 const PREFIX: &str = "native-acs-";
 const SUFFIX: &str = ".db";
 
