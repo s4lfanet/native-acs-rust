@@ -38,7 +38,7 @@ export default function WanList({ deviceKey, canEdit, onQueued }: { deviceKey: s
         <div className="row" key={w.object}>
           <div>
             <strong>{w.name || `${w.kind} tanpa nama`}</strong> {!w.enabled && <Badge kind="stale">nonaktif</Badge>}
-            <div className="muted">{[w.kind, w.connection_type, w.vlan && 'VLAN ' + w.vlan, w.service, w.ip, w.status].filter(Boolean).join(' · ')}</div>
+            <div className="muted">{[w.kind, w.connection_type, w.vlan && 'VLAN ' + w.vlan, w.service, w.ip, w.status].filter(Boolean).join(', ')}</div>
             {canEdit && w.locked && <div className="muted">Tidak bisa dihapus: {w.locked}.</div>}
           </div>
           {canEdit && !w.locked && <button type="button" className="btn icon" aria-label={`Hapus WAN ${w.name}`} onClick={() => remove(w)}><Trash2 size={16} /></button>}

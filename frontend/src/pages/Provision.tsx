@@ -26,7 +26,7 @@ export default function Provision() {
   const done = () => { setOpen(null); reload(); };
   return (
     <>
-      <PageHead title="Provision" sub="Nilai yang harus dimiliki modem. Aturan baru tidak menulis apa pun sebelum diset “Terapkan”.">
+      <PageHead title="Provisioning" sub="Nilai yang harus dimiliki modem. Aturan baru tidak menulis apa pun sebelum diset “Terapkan”.">
         {admin && <div className="actions"><button type="button" className="btn" onClick={seed}>Pulihkan bawaan</button><button type="button" className="btn primary" onClick={() => setOpen('new')}><Plus size={16} />Aturan baru</button></div>}
       </PageHead>
       {note && <p className="muted" role="status">{note}</p>}
