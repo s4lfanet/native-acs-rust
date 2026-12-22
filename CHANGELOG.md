@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+- **Parameter virtual genieacs-multitab** di NBI: redaman, getponmode/PonMode, WanIP, WanMac, WanType, PonMac, pppMac, IPTR069, WlanSSID, ssidActive, activedevices, uptime terformat, serial, username admin modem, dan lainnya. Daftar yang pernah Anda ubah hanya ditambah, tidak ditimpa
+- Sumber baru: `sum:`, `duration:`, dan `calc:`; alamat `0.0.0.0` dan MAC nol dianggap kosong
+- Tidak dipindahkan: parameter berisi kata sandi (PPPoE, WiFi, admin modem). Parameter virtual juga hanya membaca; tulis lewat halaman modem
+
 ## 0.12.0
 - **Port forwarding** per modem: lihat, tambah (bertahap dengan verifikasi), dan hapus
 - **Impor dari GenieACS**: perangkat, parameter terakhir, dan tag dari `GET /devices` (maks 64 MB). Perangkat yang sudah ada tidak ditimpa; preset/provision JavaScript tidak ikut

@@ -12,7 +12,7 @@ export default function Virtual() {
   const [note, setNote] = useState<Note>(null);
   return (
     <Card title="Parameter virtual">
-      <p className="muted">Satu nama untuk beberapa path vendor, dipakai NBI. Satu sumber per baris, yang pertama terisi dipakai. <code>*</code> = nomor instans, <code>state:…</code> = nilai yang sudah dinormalkan.</p>
+      <p className="muted">Satu nama untuk beberapa path vendor, dipakai NBI. Satu sumber per baris, yang pertama terisi dipakai. <code>*</code> = nomor instans, <code>state:…</code> = nilai yang sudah dinormalkan, <code>sum:</code> = jumlahkan, <code>duration:</code> = detik jadi hari dan jam, <code>calc:</code> = hitungan bawaan (active_devices, ssid_active, pon_mode, serial).</p>
       {!data ? <Loading error={error} /> : <Form key={JSON.stringify(data)} data={data} saved={reload} setNote={setNote} />}
       {note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
     </Card>

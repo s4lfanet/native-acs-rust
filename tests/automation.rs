@@ -769,6 +769,10 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
         list[0]["VirtualParameters"]["softwareVersion"]["_value"],
         "V1"
     );
+    assert_eq!(
+        list[0]["VirtualParameters"]["getSerialNumber"]["_value"],
+        "ZTEG0001"
+    );
     assert!(!list.to_string().contains(&psk));
     let (_, one) = nbi(
         &s,

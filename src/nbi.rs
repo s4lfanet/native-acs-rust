@@ -262,13 +262,20 @@ fn insert_param(doc: &mut Map<String, Value>, path: &str, p: &Param) {
     }
 }
 
-fn virtual_values(list: &[VirtualParam], data: &Data) -> BTreeMap<String, String> {
-    let params: BTreeMap<String, String> = data
+fn virtual_values(list: &[VirtualParam], d: &Dev, data: &Data) -> BTreeMap<String, String> {
+    let mut params: BTreeMap<String, String> = data
         .params
         .iter()
         .filter(|(_, p)| !p.secret)
         .map(|(k, p)| (k.clone(), p.value.clone()))
         .collect();
+    if let Some(sn) = d
+        .doc
+        .get("_deviceId")
+        .and_then(|i| i["_SerialNumber"].as_str())
+    {
+        params.insert("DeviceID.SerialNumber".into(), sn.into());
+    }
     list.iter()
         .filter_map(|v| vparams::resolve(v, &params, &data.state).map(|x| (v.name.clone(), x)))
         .collect()
@@ -476,8 +483,8 @@ async fn devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Response
             Dev { id, key, doc: doc.as_object().cloned().unwrap_or_default() }
         })
         .collect();
-    let virtuals = match a.setting(vparams::SETTING).await {
-        Ok(v) => vparams::parse(v.as_deref()),
+    let virtuals = match vparams::load(&a).await {
+        Ok(v) => v,
         Err(e) => return db_fail(e),
     };
     // Saring dulu (memuat parameter hanya bila query merujuknya), baru halaman.
@@ -493,7 +500,7 @@ async fn devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Response
     let mut kept = Vec::new();
     for d in list.drain(..) {
         let data = loaded.get(&d.id).unwrap_or(&none);
-        match filter(&query, &d, data, &virtual_values(&virtuals, data)) {
+        match filter(&query, &d, data, &virtual_values(&virtuals, &d, data)) {
             Ok(true) => kept.push(d),
             Ok(false) => {}
             Err(e) => return bad(&e),
@@ -524,6 +531,10 @@ async fn devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Response
     let docs: Vec<Value> = page
         .into_iter()
         .map(|d| {
+            let virtual_now = data
+                .get(&d.id)
+                .map(|x| virtual_values(&virtuals, &d, x))
+                .unwrap_or_default();
             let mut doc: Map<String, Value> = d
                 .doc
                 .into_iter()
@@ -538,7 +549,7 @@ async fn devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Response
                     insert_param(&mut doc, path, p);
                 }
                 let mut virt = Map::new();
-                for (name, value) in virtual_values(&virtuals, data) {
+                for (name, value) in virtual_now {
                     if keep(&format!("VirtualParameters.{name}"), &projection) {
                         virt.insert(
                             name,
@@ -560,10 +571,9 @@ async fn virtual_list(State(s): State<Shared>) -> Response {
     let Some(a) = crate::automation_api::context(&s) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    match a.setting(vparams::SETTING).await {
+    match vparams::load(&a).await {
         Ok(v) => Json(
-            vparams::parse(v.as_deref())
-                .iter()
+            v.iter()
                 .map(|p| json!({ "_id": p.name, "script": "" }))
                 .collect::<Vec<_>>(),
         )
