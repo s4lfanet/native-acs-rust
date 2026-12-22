@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
-/** Menu tarik-turun: posisi fixed agar tidak terpotong panel, Escape dan klik luar menutup, panah berpindah. */
-export function Menu({ label, buttonClass = 'btn', children, title, ariaLabel }: { label: ReactNode; buttonClass?: string; children: ReactNode; title?: string; ariaLabel?: string }) {
+/** Menu tarik-turun: dirender di luar panel agar tidak terpotong, Escape dan klik luar menutup, panah berpindah. */
+export function Menu({ label, buttonClass = 'btn', children, tip, ariaLabel }: { label: ReactNode; buttonClass?: string; children: ReactNode; tip?: string; ariaLabel?: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -43,8 +44,8 @@ export function Menu({ label, buttonClass = 'btn', children, title, ariaLabel }:
 
   return (
     <div className="menu">
-      <button ref={button} type="button" className={buttonClass} aria-expanded={open} aria-haspopup="true" title={title} aria-label={ariaLabel} onClick={() => setOpen(!open)}>{label}</button>
-      {open && <div ref={list} className="menu-list fixed" onKeyDown={keys} onClick={(e) => { if ((e.target as HTMLElement).closest('a,button')) close(false); }}>{children}</div>}
+      <button ref={button} type="button" className={buttonClass} aria-expanded={open} aria-haspopup="true" data-tip={tip} aria-label={ariaLabel} onClick={() => setOpen(!open)}>{label}</button>
+      {open && createPortal(<div ref={list} className="menu-list" onKeyDown={keys} onClick={(e) => { if ((e.target as HTMLElement).closest('a,button')) close(false); }}>{children}</div>, button.current?.closest('dialog') ?? document.body)}
     </div>
   );
 }

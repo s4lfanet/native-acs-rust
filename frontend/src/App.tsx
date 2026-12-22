@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { EXPIRED, api, getToken, setToken } from './api';
-import { AskProvider, MeContext } from './ui';
+import { AskProvider, Denied, MeContext } from './ui';
 import Shell from './components/Shell';
 import type { Me } from './types';
 import Login from './pages/Login';
@@ -61,12 +61,12 @@ export default function App() {
             <Route path="/gangguan" element={<Faults />} />
             <Route path="/provision" element={<Provision />} />
             <Route path="/preset" element={<Presets />} />
-            {admin && <Route path="/massal" element={<Bulk />} />}
-            {admin && <Route path="/firmware" element={<FirmwarePage />} />}
+            <Route path="/massal" element={admin ? <Bulk /> : <Denied />} />
+            <Route path="/firmware" element={admin ? <FirmwarePage /> : <Denied />} />
             <Route path="/pengaturan" element={<Settings />} />
             <Route path="/sistem" element={<System />} />
-            {admin && <Route path="/pengguna" element={<Users />} />}
-            {admin && <Route path="/pembaruan" element={<Updates />} />}
+            <Route path="/pengguna" element={admin ? <Users /> : <Denied />} />
+            <Route path="/pembaruan" element={admin ? <Updates /> : <Denied />} />
             {!me.machine_token && <Route path="/akun" element={<Account onChanged={() => leave('Kata sandi diganti, silakan masuk lagi')} />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
