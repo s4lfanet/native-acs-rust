@@ -3,3 +3,4 @@ target/
 *.db-*
 .env
 /log
+frontend/node_modules/

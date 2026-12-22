@@ -75,10 +75,7 @@ pub fn router(state: Shared) -> Router {
 
     Router::new()
         .route("/", get(ui_index))
-        .route("/app.css", get(ui_css))
-        .route("/app.js", get(ui_js))
-        .route("/core.js", get(ui_core))
-        .route("/pages.js", get(ui_pages))
+        .route("/assets/{name}", get(ui_asset))
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
@@ -95,59 +92,77 @@ pub fn router(state: Shared) -> Router {
         .with_state(state)
 }
 
-/// Berkas statis web admin, tertanam di binary.
-fn asset(content_type: &'static str, body: &'static str) -> Response {
+/// Front end (React, sumber di `frontend/`) dibangun ke `frontend/dist` lalu ditanam di binary.
+/// Back end hanya menyajikan berkas ini; semua data lewat `/api/v1` ber-token.
+fn static_file(content_type: &'static str, body: &'static [u8]) -> Response {
     (
         [
             (header::CONTENT_TYPE, content_type),
             (header::CACHE_CONTROL, "no-store"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::X_FRAME_OPTIONS, "DENY"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            ),
         ],
         body,
     )
         .into_response()
 }
 
-async fn ui_css() -> Response {
-    asset("text/css; charset=utf-8", include_str!("../web/app.css"))
-}
-
-async fn ui_js() -> Response {
-    asset(
-        "text/javascript; charset=utf-8",
-        include_str!("../web/app.js"),
-    )
-}
-
-async fn ui_core() -> Response {
-    asset(
-        "text/javascript; charset=utf-8",
-        include_str!("../web/core.js"),
-    )
-}
-
-async fn ui_pages() -> Response {
-    asset(
-        "text/javascript; charset=utf-8",
-        include_str!("../web/pages.js"),
-    )
-}
-
-/// Halaman admin (tertanam). Tidak memuat data apa pun — data diambil lewat API ber-token.
 async fn ui_index() -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-store"),
-            (header::X_FRAME_OPTIONS, "DENY"),
-            (
-                header::CONTENT_SECURITY_POLICY,
-                "default-src 'self'; img-src data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-            ),
-        ],
-        include_str!("../web/index.html"),
+    static_file(
+        "text/html; charset=utf-8",
+        include_bytes!("../frontend/dist/index.html"),
     )
-        .into_response()
+}
+
+async fn ui_asset(Path(name): Path<String>) -> Response {
+    let (content_type, body): (&'static str, &'static [u8]) = match name.as_str() {
+        "app.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../frontend/dist/assets/app.js"),
+        ),
+        "index.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../frontend/dist/assets/index.css"),
+        ),
+        "ibm-plex-mono-latin-400-normal.woff" => (
+            "font/woff",
+            include_bytes!("../frontend/dist/assets/ibm-plex-mono-latin-400-normal.woff"),
+        ),
+        "ibm-plex-mono-latin-400-normal.woff2" => (
+            "font/woff2",
+            include_bytes!("../frontend/dist/assets/ibm-plex-mono-latin-400-normal.woff2"),
+        ),
+        "ibm-plex-sans-latin-400-normal.woff" => (
+            "font/woff",
+            include_bytes!("../frontend/dist/assets/ibm-plex-sans-latin-400-normal.woff"),
+        ),
+        "ibm-plex-sans-latin-400-normal.woff2" => (
+            "font/woff2",
+            include_bytes!("../frontend/dist/assets/ibm-plex-sans-latin-400-normal.woff2"),
+        ),
+        "ibm-plex-sans-latin-500-normal.woff" => (
+            "font/woff",
+            include_bytes!("../frontend/dist/assets/ibm-plex-sans-latin-500-normal.woff"),
+        ),
+        "ibm-plex-sans-latin-500-normal.woff2" => (
+            "font/woff2",
+            include_bytes!("../frontend/dist/assets/ibm-plex-sans-latin-500-normal.woff2"),
+        ),
+        "ibm-plex-sans-latin-600-normal.woff" => (
+            "font/woff",
+            include_bytes!("../frontend/dist/assets/ibm-plex-sans-latin-600-normal.woff"),
+        ),
+        "ibm-plex-sans-latin-600-normal.woff2" => (
+            "font/woff2",
+            include_bytes!("../frontend/dist/assets/ibm-plex-sans-latin-600-normal.woff2"),
+        ),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    static_file(content_type, body)
 }
 
 fn clip(s: &str, n: usize) -> String {

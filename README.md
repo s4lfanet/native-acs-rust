@@ -128,4 +128,11 @@ Masuk pertama kali dengan **token admin** (`ACS_INTERNAL_TOKEN` di `/etc/native-
 Kata sandi minimal 10 karakter (Argon2id). Sesi berlaku 12 jam. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
 
 ## Web admin
-Berkasnya ada di `web/` dan tertanam di binary (tanpa proses build). Aturan tampilan ada di [DESIGN.md](DESIGN.md).
+Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
+
+```sh
+cd frontend && npm ci
+ACS_API=http://127.0.0.1:7549 npm run dev   # pengembangan, /api diteruskan ke back end
+npm run build                                # wajib sebelum commit: frontend/dist ditanam ke binary
+```
+Server produksi tidak memerlukan Node: `frontend/dist` sudah ikut di dalam binary.

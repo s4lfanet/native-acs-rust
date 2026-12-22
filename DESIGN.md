@@ -30,7 +30,7 @@ typography:
     lineHeight: 20px
 rounded:
   sm: 6px
-  md: 10px
+  md: 12px
 spacing:
   xs: 4px
   sm: 8px
@@ -64,21 +64,22 @@ components:
 ## Overview
 
 Produk: melihat modem mana yang masih melapor dan mengirim perubahan ke modem. Dunia: ruang NOC dan label patch panel.
-Satu elemen menonjol per layar: bar kondisi armada di Ringkasan. Penanda khas: ferrule kuning di samping nama produk.
+Satu elemen menonjol per layar: bar kondisi armada di Ringkasan. Penanda khas: ferrule kuning di samping nama produk dan di menu aktif.
 
 ## Colors
 
 Permukaan netral. `tertiary` (kuning patch cord) hanya untuk aksi utama dan posisi aktif. `up`, `late`, `down` hanya untuk status, selalu disertai teks.
-Mode gelap mengikuti perangkat dan bisa diubah; nilainya ada di `web/app.css`.
+Mode gelap mengikuti perangkat dan bisa diubah; nilainya ada di `frontend/src/styles.css`.
 
 ## Typography
 
-Dua keluarga: sans untuk antarmuka, mono untuk serial, IP, path, dan angka. Font tidak diunduh; dipakai bila terpasang, selain itu font sistem.
+Dua keluarga: sans untuk antarmuka, mono untuk serial, IP, path, dan angka. IBM Plex ikut dibundel (lisensi OFL), tanpa unduhan dari luar.
 Bobot 400 sampai 600. Tanpa label huruf kapital semua.
 
 ## Layout
 
-Lebar maksimum 1200px. Daftar berupa baris berkolom di layar lebar dan dua baris di HP, bukan kartu. Menu di atas pada desktop, di bawah pada HP.
+Sidebar grafit 248px di kiri (bisa diciutkan ke 72px; di HP menjadi laci), bilah atas 64px, isi maksimum 1280px. Sudut 12px untuk kartu, 8px untuk kontrol.
+Data berbentuk tabel; di HP setiap baris menjadi daftar berlabel. Halaman masuk dibagi dua: gambar jalur fiber (OLT, splitter, ONT) dan formulir.
 
 ## Components
 
