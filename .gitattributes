@@ -1,0 +1,5 @@
+# Hasil build dan sumber HTML selalu LF, agar sama dengan build CI di Linux.
+frontend/index.html text eol=lf
+frontend/dist/*.html text eol=lf
+frontend/dist/assets/*.js text eol=lf
+frontend/dist/assets/*.css text eol=lf
