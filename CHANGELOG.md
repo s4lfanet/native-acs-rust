@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+- **Kondisi layanan** di halaman modem: redaman RX (berwarna sesuai ambang), TX, suhu optik, PPPoE, IP/status WAN, SSID, jumlah klien, lama menyala
+- **Ganti WiFi**: nama dan kata sandi per pita; kata sandi hanya bila modem melaporkan parameternya dan kunci enkripsi server diatur
+- **Ping & traceroute dari modem**: hasil dibaca otomatis saat modem mengirim "8 DIAGNOSTICS COMPLETE"
+- Perbaikan: tombol "Ubah" pada daftar parameter tidak muncul di server mandiri (status "writable" tidak diketahui kini dianggap bisa dicoba)
+- API: detail perangkat menyertakan `secret_paths` (nama parameter rahasia, tanpa nilai)
+
 ## 0.7.0
 - **Front end dan back end dipisah**: web admin kini proyek React + TypeScript sendiri di `frontend/`; Rust hanya menyediakan API dan menyajikan hasil build. Update tetap satu binary
 - Sidebar baru berikon dan berkelompok, bisa diciutkan; di HP menjadi laci

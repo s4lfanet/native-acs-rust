@@ -31,6 +31,10 @@ pub trait WorkSource: Send + Sync {
     /// Ambil permintaan berikutnya untuk perangkat; `task` diteruskan kembali ke `complete`.
     fn next<'a>(&'a self, device_key: &'a str) -> BoxFut<'a, Option<(u64, AcsRequest)>>;
     fn complete<'a>(&'a self, device_key: &'a str, task: u64, outcome: Outcome) -> BoxFut<'a, ()>;
+    /// Modem mengirim Inform "8 DIAGNOSTICS COMPLETE": hasil ping/traceroute siap dibaca.
+    fn diagnostics_complete<'a>(&'a self, _device_key: &'a str) -> BoxFut<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// Tidak ada pekerjaan: setiap sesi diakhiri setelah Inform. Dipakai sampai
@@ -134,6 +138,13 @@ impl Session {
         sink: Arc<dyn EventSink>,
     ) -> (Session, Reply) {
         sink.inform(inform, peer).await;
+        if inform
+            .events
+            .iter()
+            .any(|e| e.code == "8 DIAGNOSTICS COMPLETE")
+        {
+            work.diagnostics_complete(&inform.device.key()).await;
+        }
         let now = Instant::now();
         let s = Session {
             device_key: inform.device.key(),

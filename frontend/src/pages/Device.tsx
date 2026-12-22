@@ -1,9 +1,12 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plug, Power, RotateCw, Trash2 } from 'lucide-react';
 import { api, exact, useLoad } from '../api';
 import { Card, Empty, Field, Loading, PageHead, Pager, PresenceBadge, useAsk, useMe } from '../ui';
-import type { Device as DeviceT, Param, Task } from '../types';
+import type { Device as DeviceT, Param, StateItem, Status, Task } from '../types';
+import Diagnostics from '../device/Diagnostics';
+import Summary from '../device/Summary';
+import Wifi from '../device/Wifi';
 import { TaskTable } from './Tasks';
 
 const PER = 100;
@@ -14,7 +17,8 @@ export default function Device() {
   const { key = '' } = useParams();
   const enc = encodeURIComponent(key);
   const { data, error, reload } = useLoad(() => Promise.all([
-    api<DeviceT & { parameters: Param[] }>('/devices/' + enc), api<{ tasks: Task[] }>(`/tasks?limit=10&device_key=${enc}`),
+    api<DeviceT & { parameters: Param[]; secret_paths: string[] }>('/devices/' + enc), api<{ tasks: Task[] }>(`/tasks?limit=10&device_key=${enc}`),
+    api<{ state: StateItem[] }>(`/devices/${enc}/state`), api<Status>('/status'),
   ]), [key]);
   const ask = useAsk();
   const canOperate = useMe().role !== 'viewer';
@@ -25,8 +29,12 @@ export default function Device() {
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
   const valueRef = useRef<HTMLInputElement>(null);
+  // Identitas tetap agar polling diagnostik tidak diulang dari awal setiap render.
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const refresh = useCallback(() => reloadRef.current(), []);
   if (!data) return <Loading error={error} />;
-  const [d, { tasks }] = data;
+  const [d, { tasks }, { state }, status] = data;
   const root = d.data_model === 'tr181' ? 'Device.' : 'InternetGatewayDevice.';
 
   const run = async (fn: () => Promise<Note>) => {
@@ -79,6 +87,7 @@ export default function Device() {
       <Card title="Informasi">
         <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || '-'}</dd></div>)}</dl>
       </Card>
+      <Summary state={state} />
       {canOperate && (
         <Card title="Aksi">
           <div className="actions">
@@ -96,6 +105,18 @@ export default function Device() {
           {note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
         </Card>
       )}
+      {canOperate && (
+        <>
+          <Wifi state={state} secretPaths={d.secret_paths} encryption={status.task_queue.secret_encryption}
+            onSend={async (params) => {
+              await send({ rpc: 'SetParameterValues', params, parameter_key: 'wifi-' + Date.now() }, 'Perubahan WiFi dijadwalkan');
+              // Baca ulang parameter yang diubah agar ringkasan menampilkan nilai dari modem, bukan nilai lama.
+              await api('/tasks', { method: 'POST', body: { device_key: d.device_key, request: { rpc: 'GetParameterValues', names: params.map((p) => p.name) }, created_by: 'web', expires_in_secs: 3600 } }).catch(() => undefined);
+              reload();
+            }} />
+          <Diagnostics key={d.device_key} deviceKey={d.device_key} deviceId={d.id} tr181={d.data_model === 'tr181'} onQueued={refresh} />
+        </>
+      )}
       {tasks.length > 0 && <Card title="Tugas terakhir" flush><TaskTable tasks={tasks} onChange={reload} /></Card>}
       <Card title="Parameter" aside={<span className="muted">{d.parameters.length >= 5000 ? '5.000 pertama' : d.parameters.length + ' parameter'}</span>} flush>
         <div className="pad"><Field label="Saring parameter"><input type="search" placeholder="mis. SSID, PPPoE, Uptime" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} /></Field></div>
@@ -105,7 +126,7 @@ export default function Device() {
               <tr key={p.path}>
                 <td data-label="Path" className="mono muted">{p.path}</td>
                 <td data-label="Nilai">{p.value || '-'}</td>
-                <td className="end">{canOperate && p.writable && <button type="button" className="btn small" onClick={() => edit(p)}>Ubah</button>}</td>
+                <td className="end">{canOperate && p.writable !== false && <button type="button" className="btn small" onClick={() => edit(p)}>Ubah</button>}</td>
               </tr>
             ))}</tbody>
           </table>

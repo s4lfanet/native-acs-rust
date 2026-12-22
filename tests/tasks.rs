@@ -625,6 +625,45 @@ async fn inform_queues_cr_credential_probe_once() {
 }
 
 #[tokio::test]
+async fn diagnostics_complete_queues_result_read_once() {
+    let env = sqlite_env().await;
+    let q = Arc::new(TaskQueue::new(env.pool.clone(), env.dialect, None));
+    let st = cwmp(&env, q.clone());
+    let spv = AcsRequest::SetParameterValues {
+        params: vec![salfanet_acs::cwmp::model::ParamValue {
+            name: "InternetGatewayDevice.IPPingDiagnostics.DiagnosticsState".into(),
+            value: "Requested".into(),
+            xsd_type: "string".into(),
+        }],
+        parameter_key: "uji".into(),
+    };
+    let mut new = task(spv);
+    new.device_key = "00259E-EG8145V5-HWTC00000001".into();
+    let (view, _) = q.create(new).await.unwrap();
+    let id = view["id"].as_i64().unwrap();
+    // Seolah modem sudah menerima perintahnya.
+    exec(
+        &env.pool,
+        &format!("UPDATE acs_tasks SET status = 'completed', finished_at = strftime('%Y-%m-%d %H:%M:%S','now') WHERE id = {id}"),
+    )
+    .await;
+    let done = inform_tr098().replace("2 PERIODIC", "8 DIAGNOSTICS COMPLETE");
+    for _ in 0..2 {
+        let (_, cookie, _) = post(&st, None, &done).await;
+        let _ = post(&st, cookie.as_deref(), "").await;
+    }
+    let n = int(
+        &raw(
+            &env.pool,
+            &format!("SELECT COUNT(*) FROM acs_tasks WHERE idempotency_key = 'diag-{id}' AND payload LIKE '%InternetGatewayDevice.IPPingDiagnostics.\"%'"),
+        )
+        .await,
+        0,
+    );
+    assert_eq!(n, 1);
+}
+
+#[tokio::test]
 async fn queue_per_device_is_capped() {
     // Satu modem tidak boleh menumpuk tugas tanpa batas (API → 429).
     let env = sqlite_env().await;
