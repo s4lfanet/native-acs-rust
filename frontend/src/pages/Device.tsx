@@ -8,6 +8,7 @@ import Diagnostics from '../device/Diagnostics';
 import Summary from '../device/Summary';
 import Config from '../device/Config';
 import Tags from '../device/Tags';
+import Workflows from '../device/Workflows';
 import { TaskTable } from './Tasks';
 
 const PER = 100;
@@ -91,6 +92,7 @@ export default function Device() {
       <Tags deviceKey={d.device_key} canEdit={canOperate} />
       <Summary state={state} />
       <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
+      <Workflows key={'wf' + d.device_key} deviceKey={d.device_key} manufacturer={d.manufacturer ?? ''} canEdit={canOperate} />
       {canOperate && (
         <Card title="Aksi">
           <div className="actions">

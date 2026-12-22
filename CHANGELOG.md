@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+Skema database naik ke versi 4 secara otomatis.
+- **NBI kompatibel GenieACS** di `/nbi` (dipindahkan dari Salfanet NMS): Salfanet Radius bisa diarahkan ke ACS ini. **Mati** sampai admin membuat kata sandi NBI di halaman Pengaturan. Factory reset lewat NBI ditolak; preset/provision GenieACS tidak didukung
+- **Parameter virtual**: satu nama untuk banyak path vendor, dengan bawaan yang dibaca Radius (pppUsername, pppIP, RXPower, dll.). Tanpa skrip
+- **Workflow** dipindahkan dari Salfanet NMS: WAN PPPoE Nokia, ACL FiberHome, web modem ZTE dari WAN; bisa dijalankan dari halaman modem atau aksi preset
+- Preset bawaan `remoteweb` dilengkapi workflow ACL FiberHome dan web ZTE (tetap nonaktif)
+
 ## 0.9.0
 Dipindahkan dari Salfanet NMS (mode mandiri). Skema database naik ke versi 3 secara otomatis saat server dijalankan.
 - **Konfigurasi modem** di halaman perangkat: WiFi, WAN, LAN/DHCP, admin web, manajemen, dan daftar klien LAN. Hanya parameter yang dilaporkan modem yang bisa diubah; nilai rahasia hanya bisa ditulis

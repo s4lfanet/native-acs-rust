@@ -24,3 +24,4 @@ pub mod sync;
 pub mod tasks;
 pub mod update;
 pub mod vparams;
+pub mod workflows;

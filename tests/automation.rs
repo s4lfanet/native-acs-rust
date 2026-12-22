@@ -20,6 +20,7 @@ const TOKEN: &str = "test-token-0123456789abcdef";
 const DEV: &str = "AABBCC-F670L-ZTEG0001";
 const SSID: &str = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID";
 const TABLES: &[&str] = &[
+    "acs_workflows",
     "acs_presets",
     "acs_prov_state",
     "acs_prov_rules",
@@ -421,6 +422,44 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
         .0,
         StatusCode::OK
     );
+
+    // workflow: berjalan bertahap, satu per jenis
+    let wf = format!("/devices/{DEV}/workflows");
+    let (st, b) = api(&s, "POST", &wf, TOKEN, json!({ "kind": "zte_http_wan" })).await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(
+        api(&s, "POST", &wf, TOKEN, json!({ "kind": "zte_http_wan" }))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        api(
+            &s,
+            "POST",
+            &wf,
+            TOKEN,
+            json!({ "kind": "nokia_pppoe", "vlan": 100, "username": "a" })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    a.run_workflows().await.unwrap();
+    a.run_workflows().await.unwrap();
+    assert_eq!(
+        count(
+            &s,
+            d,
+            "SELECT COUNT(*) FROM acs_tasks WHERE created_by = 'acs-workflow'"
+        )
+        .await,
+        1
+    );
+    exec(&s, d, "UPDATE acs_tasks SET status = 'failed', fault_string = 'ditolak modem' WHERE created_by = 'acs-workflow'").await;
+    a.run_workflows().await.unwrap();
+    let (_, b) = api(&s, "GET", &wf, TOKEN, Value::Null).await;
+    assert_eq!(b["workflows"][0]["status"], "failed", "{b}");
 
     // NBI: mati sampai diaktifkan admin
     async fn nbi(

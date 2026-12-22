@@ -27,6 +27,10 @@ pub fn routes() -> Router<Shared> {
         .route("/settings", get(settings_get).put(settings_put))
         .route("/settings/nbi", post(nbi_enable).delete(nbi_disable))
         .route("/settings/virtual-parameters", get(vp_get).put(vp_put))
+        .route(
+            "/devices/{key}/workflows",
+            get(workflows_list).post(workflow_create),
+        )
         .route("/tags", get(tags_list))
         .route("/devices/{key}/tags", put(tags_set))
         .route("/devices/{key}/config", get(config_get).post(config_set))
@@ -367,6 +371,67 @@ async fn config_set(
     Json(json!({ "task_id": task })).into_response()
 }
 
+// ---------------------------------------------------------------- workflow
+
+async fn workflows_list(State(s): State<Shared>, Path(key): Path<String>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let Some(id) = tryr!(a.device_id(&key).await, fail) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    Json(json!({ "workflows": tryr!(a.workflows_of(id).await, fail) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct WorkflowBody {
+    kind: String,
+    vlan: Option<i64>,
+    username: Option<String>,
+    password: Option<String>,
+}
+
+async fn workflow_create(
+    State(s): State<Shared>,
+    Extension(who): Extension<Principal>,
+    Path(key): Path<String>,
+    Json(b): Json<WorkflowBody>,
+) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let Some((id, maker)) = tryr!(a.device_maker(&key).await, fail) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let (args, password) = match crate::workflows::validate(
+        &b.kind,
+        &maker,
+        b.vlan,
+        b.username.as_deref(),
+        b.password.as_deref(),
+    ) {
+        Ok(v) => v,
+        Err(e) => return invalid(&e),
+    };
+    match a
+        .create_workflow(
+            id,
+            &b.kind,
+            &args,
+            password.as_deref(),
+            &who.username,
+            false,
+        )
+        .await
+    {
+        Ok(Some(w)) => {
+            tracing::info!(workflow = w, kind = %b.kind, device = %key, by = %who.username, "workflow dibuat");
+            Json(json!({ "id": w })).into_response()
+        }
+        Ok(None) => bad(
+            StatusCode::CONFLICT,
+            "workflow jenis ini masih berjalan pada modem tersebut",
+        ),
+        Err(e) => invalid(&e),
+    }
+}
+
 // ---------------------------------------------------------------- aturan
 
 fn rule_json(r: &Rule, counts: Option<&BTreeMap<String, i64>>) -> Value {
@@ -674,6 +739,10 @@ async fn apply_preset_body(a: &Automation, p: &mut Preset, b: PresetBody) -> Res
         match x.kind.as_str() {
             "add_tag" | "remove_tag" if x.tag.as_deref().is_some_and(valid_tag) => {}
             "refresh_params" => {}
+            "run_workflow"
+                if x.workflow
+                    .as_deref()
+                    .is_some_and(|k| crate::workflows::PRESET_KINDS.contains(&k)) => {}
             "run_provision" if x.rule_id.is_some() => {
                 if a.rule(x.rule_id.unwrap_or_default()).await?.is_none() {
                     return Err("aturan provision tidak ditemukan".into());
