@@ -120,6 +120,7 @@ dialog.modal p{overflow-wrap:anywhere}
 .msg{margin-top:var(--s3)}.msg.ok{color:var(--success)}.msg.warn{color:var(--warning)}.msg.bad{color:var(--danger)}
 .banner{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;padding:var(--s2) var(--s4);border-radius:var(--r-button);background:var(--warning-soft);color:var(--warning)}
 .banner.bad{background:var(--danger-soft);color:var(--danger)}
+.banner.info{background:var(--info-soft);color:var(--info)}
 .banner a{color:inherit;font-weight:600}
 .empty{padding:var(--s8) var(--s5);text-align:center;color:var(--text-muted)}
 .empty.bad{color:var(--danger)}.empty .btn{margin-top:var(--s3)}

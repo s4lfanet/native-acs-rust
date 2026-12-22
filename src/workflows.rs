@@ -513,6 +513,9 @@ impl Automation {
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())?;
+        // Langkah pertama langsung, tidak menunggu putaran berikutnya.
+        self.step_workflows("w.device_id = $1", Some(device_id))
+            .await?;
         Ok(Some(num(&row, "id")))
     }
 
@@ -686,13 +689,46 @@ impl Automation {
     }
 
     pub async fn run_workflows(&self) -> Res<()> {
+        self.step_workflows("1 = 1", None).await.map(|_| ())
+    }
+
+    /// Antrean modem habis di tengah sesi: buat langkah berikutnya sekarang. `true` = ada workflow
+    /// yang melangkah, jadi antrean perlu diperiksa lagi.
+    pub async fn continue_workflow(&self, device_key: &str) -> Res<bool> {
+        let row = sqlx::query(self.sql(
+            "SELECT w.device_id FROM acs_workflows w JOIN acs_devices d ON d.id = w.device_id \
+             WHERE w.status = 'running' AND d.device_key = $1 LIMIT 1",
+        ))
+        .bind(device_key.to_string())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        match row {
+            Some(r) => self
+                .step_workflows("w.device_id = $1", Some(num(&r, "device_id")))
+                .await
+                .map(|n| n > 0),
+            None => Ok(false),
+        }
+    }
+
+    /// Satu langkah per modem. `only` potongan SQL tetap; nilainya lewat bind.
+    async fn step_workflows(&self, only: &'static str, device: Option<i64>) -> Res<usize> {
+        // Putaran berkala dan sesi modem tidak boleh memajukan workflow yang sama bersamaan.
+        static STEP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _turn = STEP.lock().await;
         let sql = format!(
             "SELECT w.id, w.device_id, w.kind, w.args, w.secret, w.memo, w.steps, w.last_task_id, d.device_key, d.manufacturer, \
              CASE WHEN w.created_at <= {} THEN 1 ELSE 0 END AS old \
-             FROM acs_workflows w JOIN acs_devices d ON d.id = w.device_id WHERE w.status = 'running' ORDER BY w.updated_at, w.id LIMIT {CYCLE_LIMIT}",
+             FROM acs_workflows w JOIN acs_devices d ON d.id = w.device_id WHERE w.status = 'running' AND {only} ORDER BY w.updated_at, w.id LIMIT {CYCLE_LIMIT}",
             self.d.secs_ago(MAX_AGE_SECS)
         );
-        let found = sqlx::query(self.sql(&sql))
+        let sql = self.sql(&sql);
+        let query = match device {
+            Some(id) => sqlx::query(sql).bind(id),
+            None => sqlx::query(sql),
+        };
+        let found = query
             .fetch_all(&self.pool)
             .await
             .map_err(|e| e.to_string())?;
@@ -705,7 +741,7 @@ impl Automation {
                 tracing::warn!(workflow = num(w, "id"), error = %e, "langkah workflow gagal");
             }
         }
-        Ok(())
+        Ok(seen.len())
     }
 }
 

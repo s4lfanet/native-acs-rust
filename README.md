@@ -10,7 +10,7 @@ Layanan Rust terpisah untuk Salfanet NMS. Rancangan lengkap:
 
 **Status saat ini (Phase 10): protokol CWMP, penyimpanan Inform, antrean tugas.**
 Inform disimpan ke tabel `acs_*` di DB NMS; tugas dari `POST /api/v1/tasks`
-dikirim ke perangkat pada sesi berikutnya (belum ada Connection Request). Belum dipasang otomatis oleh installer, Docker, atau paket
+dikirim ke perangkat lewat Connection Request, atau pada Inform berikutnya bila modem tidak bisa dipanggil. Belum dipasang otomatis oleh installer, Docker, atau paket
 Windows (Phase 15), jadi tidak berpengaruh pada instalasi produksi.
 Rincian protokol: `docs/acs/CWMP_PROTOCOL_IMPLEMENTATION.md`.
 
@@ -77,12 +77,13 @@ migrasi. Tabel `acs_*` dibuat NMS (`db.create_all()` saat start, atau Alembic);
 | `ACS_CWMP_INFORMS_PER_MIN` | 20 | Inform (awal sesi) per menit per IP; lebih → 429. `0` = mati (perhatikan CPE di balik NAT bersama) |
 | `ACS_CWMP_AUTH_FAIL_MAX` | 10 | Kredensial salah sebanyak ini dalam 10 menit → IP diblokir. `0` = mati |
 | `ACS_CWMP_AUTH_BLOCK_SECS` | 600 | Lama blokir (10–86400) |
-| `ACS_CR_USERNAME` / `ACS_CR_PASSWORD` | — (CR mati) | Kredensial Connection Request (sama di semua modem; isi keduanya) |
+| `ACS_CR_USERNAME` / `ACS_CR_PASSWORD` | — | Satu akun Connection Request untuk semua modem (isi keduanya). Kosong: pakai akun milik modem; bila ditolak, ACS memasang akunnya sendiri |
+| `ACS_CR_ENABLED` | `1` | `0` mematikan Connection Request; tugas menunggu Inform |
 | `ACS_CR_ALLOW_CIDRS` | — | Bila diisi, tujuan CR WAJIB di salah satu CIDR (mis. jaringan manajemen) |
 | `ACS_CR_DENY_CIDRS` | — | CIDR yang selalu ditolak |
 | `ACS_CR_REQUIRE_PEER_MATCH` | `1` | IP di URL CR harus sama dengan IP asal Inform terakhir; `0` untuk mematikan |
 | `ACS_CR_TIMEOUT_SECS` | 5 | 1–30 |
-| `ACS_CR_MIN_INTERVAL_SECS` | 10 | Jeda minimum CR ke perangkat yang sama |
+| `ACS_CR_MIN_INTERVAL_SECS` | 3 | Jeda minimum CR ke perangkat yang sama |
 
 Konfigurasi tidak valid → keluar kode 2 dengan pesan yang jelas.
 

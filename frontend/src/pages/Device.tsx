@@ -16,6 +16,7 @@ import Workflows from '../device/Workflows';
 import Maintenance from '../device/Maintenance';
 import PortForward from '../device/PortForward';
 import WanList from '../device/Wan';
+import { Delivery, type Wake } from '../device/Delivery';
 import { TaskTable } from './Tasks';
 
 const TYPES = ['string', 'unsignedInt', 'int', 'boolean'];
@@ -37,7 +38,7 @@ export default function Device() {
   const { key = '' } = useParams();
   const enc = encodeURIComponent(key);
   const { data, error, at, reload } = useLoad(() => Promise.all([
-    api<DeviceT & { parameters: Param[]; secret_paths: string[] }>('/devices/' + enc), api<{ tasks: Task[] }>(`/tasks?limit=10&device_key=${enc}`),
+    api<DeviceT & { parameters: Param[]; secret_paths: string[] }>('/devices/' + enc), api<{ tasks: Task[]; wake?: Wake }>(`/tasks?limit=10&device_key=${enc}`),
     api<{ state: StateItem[] }>(`/devices/${enc}/state`), api<{ faults: Fault[] }>(`/faults?per_page=10&device_key=${enc}`),
   ]), [key]);
   const [search, setSearch] = useSearchParams();
@@ -60,7 +61,7 @@ export default function Device() {
     valueRef.current?.focus();
   }, [focusValue]);
   if (!data) return <Loading error={error} retry={reload} />;
-  const [d, { tasks }, { state }, { faults }] = data;
+  const [d, { tasks, wake }, { state }, { faults }] = data;
   const root = d.data_model === 'tr181' ? 'Device.' : 'InternetGatewayDevice.';
 
   const run = async (fn: () => Promise<Note>) => {
@@ -68,7 +69,7 @@ export default function Device() {
   };
   const send = (request: object, done: string) => run(async () => {
     const t = await api<{ id?: number; task_id?: number }>('/tasks', { method: 'POST', body: { device_key: d.device_key, request, created_by: 'web', expires_in_secs: 3600 } });
-    return { text: `${done} (tugas #${t.id || t.task_id}). Dijalankan saat modem terhubung.`, tone: 'ok' };
+    return { text: `${done} (tugas #${t.id || t.task_id}). Modem sedang dipanggil.`, tone: 'ok' };
   });
   const connect = () => run(async () => {
     const r = await api<{ result?: string }>(`/devices/${d.id}/connection-request`, { method: 'POST', body: {} });
@@ -130,6 +131,7 @@ export default function Device() {
       </header>
       <Stale error={error} at={at} retry={reload} />
       {note && <p className={'banner' + (note.tone === 'bad' ? ' bad' : '')} role="status">{note.text}</p>}
+      <Delivery deviceKey={d.device_key} tasks={tasks} wake={wake} />
       <Tabs tabs={tabs} current={tab} label="Bagian perangkat" idBase="dev" onChange={(k) => setSearch(k === 'ringkasan' ? {} : { tab: k }, { replace: true })} />
       {panel('ringkasan', <>
         <Summary state={state} />

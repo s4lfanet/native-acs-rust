@@ -16,7 +16,7 @@
 //!
 //! Kredensial dicoba berurutan: (1) khusus perangkat dari permintaan, (2) milik modem sendiri —
 //! `ManagementServer.ConnectionRequestUsername/Password` yang dilaporkan modem (Inform / GetParameterValues),
-//! dipakai apa adanya seperti GenieACS, (3) global `ACS_CR_USERNAME/PASSWORD` bila diisi (opsional).
+//! dipakai apa adanya seperti GenieACS, (3) akun yang dipasang ACS sendiri (lihat `wake`), (4) global `ACS_CR_USERNAME/PASSWORD` bila diisi (opsional).
 //! Nilai milik modem HANYA di memori proses (password tidak pernah ditulis ke DB) dan terisi ulang
 //! tiap modem melaporkannya; tidak pernah dicatat.
 
@@ -321,6 +321,8 @@ pub struct CrMetrics {
 pub struct ConnReq {
     pub cfg: Option<CrConfig>,
     last: Mutex<HashMap<i64, Instant>>,
+    /// Penurun kata sandi Connection Request yang dipasang ACS sendiri (lihat `wake`).
+    managed: Option<crate::crypto::FieldCipher>,
     pub metrics: CrMetrics,
 }
 
@@ -329,8 +331,25 @@ impl ConnReq {
         Self {
             cfg,
             last: Mutex::new(HashMap::new()),
+            managed: None,
             metrics: CrMetrics::default(),
         }
+    }
+
+    pub fn with_managed(mut self, cipher: Option<crate::crypto::FieldCipher>) -> Self {
+        self.managed = cipher;
+        self
+    }
+
+    pub fn managed_password(&self, device_id: i64) -> Option<String> {
+        self.managed
+            .as_ref()
+            .map(|c| c.derive(&format!("connreq:{device_id}")))
+    }
+
+    /// Admin mengatur satu akun Connection Request untuk semua modem?
+    pub fn has_global(&self) -> bool {
+        self.cfg.as_ref().is_some_and(|c| !c.username.is_empty())
     }
 
     pub async fn send(
@@ -441,17 +460,26 @@ impl ConnReq {
             Err(e) => return CrOutcome::new("unreachable", None, e),
         };
         let own = learned(device_id);
+        let managed = self.managed_password(device_id);
         let resp = if first.status == 401 {
             let challenge = first.challenge.clone();
             let mut creds: Vec<(&str, &str)> = extra
                 .iter()
                 .map(|(u, p)| (u.as_str(), p.as_str()))
                 .collect();
-            if let Some((u, p)) = &own {
+            // Kata sandi kosong = modem menyembunyikannya; hampir pasti ditolak, jadi dicoba terakhir.
+            let hidden = own.as_ref().filter(|(_, p)| p.is_empty());
+            if let Some((u, p)) = own.as_ref().filter(|(_, p)| !p.is_empty()) {
                 creds.push((u.as_str(), p.as_str()));
+            }
+            if let Some(p) = &managed {
+                creds.push((crate::wake::CR_USERNAME, p.as_str()));
             }
             if !cfg.username.is_empty() {
                 creds.push((cfg.username.as_str(), cfg.password.as_str()));
+            }
+            if let Some((u, p)) = hidden {
+                creds.push((u.as_str(), p.as_str()));
             }
             creds.dedup();
             if creds.is_empty() {

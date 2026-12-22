@@ -26,7 +26,7 @@ export default function WanList({ deviceKey, canEdit, onQueued }: { deviceKey: s
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (!await ask({ title: `Tambah WAN ${MODES.get(form.mode)} VLAN ${form.vlan}?`, text: 'Konfigurasi modem sungguhan akan diubah.', ok: 'Tambah WAN' })) return;
-    if (await send(path, { ...form, vlan: Number(form.vlan) }, 'Diproses bertahap; pantau statusnya di tab Otomasi')) setForm(EMPTY);
+    if (await send(path, { ...form, vlan: Number(form.vlan) }, 'WAN sedang dibuat; hasil akhirnya ada di tab Otomasi')) setForm(EMPTY);
   };
   const remove = async (w: Wan) => {
     if (!await ask({ title: `Hapus ${w.name || w.kind}?`, text: 'Layanan pelanggan di WAN ini terputus dan pengaturannya hilang. Tidak bisa dibatalkan.', ok: 'Hapus WAN', danger: true })) return;

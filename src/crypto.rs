@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 #[derive(Clone)]
 pub struct FieldCipher {
     fernet: fernet::Fernet,
+    seed: [u8; 32],
 }
 
 impl std::fmt::Debug for FieldCipher {
@@ -25,6 +26,7 @@ impl FieldCipher {
         let key = base64::engine::general_purpose::URL_SAFE.encode(digest);
         Self {
             fernet: fernet::Fernet::new(&key).expect("kunci Fernet 32 byte selalu valid"),
+            seed: digest.into(),
         }
     }
 
@@ -38,6 +40,18 @@ impl FieldCipher {
         pick("CREDENTIAL_ENCRYPTION_KEY")
             .or_else(|| pick("SECRET_KEY"))
             .map(|s| Self::from_secret(&s))
+    }
+
+    /// Nilai rahasia yang selalu sama untuk `label` yang sama (24 heksadesimal), tanpa disimpan.
+    pub fn derive(&self, label: &str) -> String {
+        let mut h = Sha256::new();
+        h.update(b"native-acs derive v1\0");
+        h.update(self.seed);
+        h.update(label.as_bytes());
+        h.finalize()[..12]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
     }
 
     pub fn encrypt(&self, plain: &str) -> String {
@@ -71,5 +85,9 @@ mod tests {
         assert!(FieldCipher::from_secret("b").decrypt(&t).is_none());
         assert!(FieldCipher::from_lookup(|_| Some("  ".into())).is_none());
         assert_eq!(format!("{c:?}"), "FieldCipher(***)");
+        assert_eq!(c.derive("x"), FieldCipher::from_secret("a").derive("x"));
+        assert_ne!(c.derive("x"), c.derive("y"));
+        assert_ne!(c.derive("x"), FieldCipher::from_secret("b").derive("x"));
+        assert_eq!(c.derive("x").len(), 24);
     }
 }

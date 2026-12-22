@@ -176,7 +176,10 @@ async fn main() -> ExitCode {
         }
     };
 
-    let connreq = Arc::new(salfanet_acs::connreq::ConnReq::new(cfg.connreq.clone()));
+    let connreq = Arc::new(
+        salfanet_acs::connreq::ConnReq::new(cfg.connreq.clone())
+            .with_managed(cfg.field_cipher.clone()),
+    );
     let state = Arc::new(AppState {
         cfg,
         pool: pool.clone(),
@@ -196,7 +199,9 @@ async fn main() -> ExitCode {
                 Err(e) => tracing::error!(error = %e, "akun CWMP dari web diabaikan"),
             }
         }
-        salfanet_acs::automation::spawn(Arc::new(auto));
+        let auto = Arc::new(auto);
+        salfanet_acs::automation::install_hooks(&auto, state.connreq.clone());
+        salfanet_acs::automation::spawn(auto);
     }
     let server = axum::serve(
         listener,

@@ -594,7 +594,8 @@ impl Automation {
             .create(NewTask {
                 device_key: key.to_string(),
                 request,
-                priority: 0,
+                // Baca berkala seluruh parameter lama; perintah teknisi harus mendahuluinya.
+                priority: if by == BY_AUTO { -10 } else { 0 },
                 expires_in_secs: Some(3600),
                 max_attempts: None,
                 idempotency_key: Some(idem),
@@ -1308,6 +1309,29 @@ fn note(name: &'static str, label: &'static str, started: Instant, outcome: Res<
         tracing::warn!(error = %e, job = label, "pekerjaan otomatis gagal");
     }
     crate::jobs::record(name, label, CYCLE_SECS, started, outcome);
+}
+
+/// Pemanggil modem dan kelanjutan workflow di dalam sesi. Hanya mode mandiri; di mode terpadu
+/// NMS yang memutuskan kapan modem dipanggil.
+pub fn install_hooks(auto: &Arc<Automation>, connreq: Arc<crate::connreq::ConnReq>) {
+    let a = Automation {
+        pool: auto.pool.clone(),
+        d: auto.d,
+        cipher: auto.cipher.clone(),
+        tasks: auto.tasks.clone(),
+        server: auto.server.clone(),
+    };
+    let a = Arc::new(a);
+    auto.tasks.on_idle(Box::new(move |key| {
+        let a = a.clone();
+        Box::pin(async move {
+            a.continue_workflow(&key).await.unwrap_or_else(|e| {
+                tracing::warn!(device = %key, error = %e, "workflow tidak bisa dilanjutkan di sesi ini");
+                false
+            })
+        })
+    }));
+    crate::wake::spawn(auto.tasks.clone(), connreq);
 }
 
 pub fn spawn(auto: Arc<Automation>) -> tokio::task::JoinHandle<()> {
