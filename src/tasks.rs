@@ -604,6 +604,9 @@ impl TaskQueue {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
+        if rpc == "DeleteObject" && dcs.status == "completed" {
+            self.forget_object(id).await?;
+        }
         if dcs.retry_in.is_none() {
             self.scrub(id).await?;
         }
@@ -616,6 +619,29 @@ impl TaskQueue {
         }
         .fetch_add(1, Ordering::Relaxed);
         Ok(dcs.status)
+    }
+
+    /// Objek yang sudah dihapus di modem tidak boleh tetap tampil (GPV hanya menambah/mengubah).
+    async fn forget_object(&self, task_id: i64) -> Result<(), sqlx::Error> {
+        let Ok(Some(task)) = self.get(task_id).await else {
+            return Ok(());
+        };
+        let Some(object) = task["request"]["object"]
+            .as_str()
+            .filter(|o| o.ends_with('.'))
+        else {
+            return Ok(());
+        };
+        sqlx::query(self.q(
+            "DELETE FROM acs_parameters WHERE substr(path, 1, $2) = $3 AND device_id = \
+             (SELECT d.id FROM acs_devices d JOIN acs_tasks t ON t.device_key = d.device_key WHERE t.id = $1)",
+        ))
+        .bind(task_id)
+        .bind(object.len() as i32)
+        .bind(object.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     /// Menyimpan hasil GPV ke `acs_parameters` perangkat tugas ini. Mengembalikan

@@ -3,6 +3,7 @@ import { api, useLoad } from '../api';
 import { Card, Field, Loading, PageHead, useMe } from '../ui';
 import Nbi from '../settings/Nbi';
 import Virtual from '../settings/Virtual';
+import Import from '../settings/Import';
 
 type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean };
 
@@ -42,6 +43,7 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
       </Card>
       {admin && <Nbi enabled={data.nbi_enabled} changed={saved} />}
       {admin && <Virtual />}
+      {admin && <Import />}
       <Card title="Dari konfigurasi server">
         <dl className="kv">
           <dt>Akun CWMP (modem ke ACS)</dt><dd>{data.cwmp_user || 'tidak diatur'}</dd>

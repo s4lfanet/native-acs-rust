@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+- **Port forwarding** per modem: lihat, tambah (bertahap dengan verifikasi), dan hapus
+- **Impor dari GenieACS**: perangkat, parameter terakhir, dan tag dari `GET /devices` (maks 64 MB). Perangkat yang sudah ada tidak ditimpa; preset/provision JavaScript tidak ikut
+- Objek yang dihapus di modem (DeleteObject) tidak lagi tertinggal di daftar parameter
+
 ## 0.11.0
 Skema database naik ke versi 5 secara otomatis.
 - **Firmware**: unggah dari web (maks 256 MB), diunduh modem lewat port CWMP dengan URL bertoken. Hanya bisa dikirim ke product class yang sama. Butuh "URL ACS untuk modem" di Pengaturan

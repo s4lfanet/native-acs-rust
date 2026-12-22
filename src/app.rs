@@ -72,11 +72,13 @@ pub fn router(state: Shared) -> Router {
         )
         .merge(crate::automation_api::routes())
         .merge(crate::bulk::routes())
+        .merge(crate::portmap::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Login publik (tanpa token); dibatasi per IP + nama pengguna.
         .route("/auth/login", post(auth_login));
 
     let upload = crate::bulk::upload_routes()
+        .merge(crate::import::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         .layer(ConcurrencyLimitLayer::new(2))
         .with_state(state.clone());
@@ -582,6 +584,7 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
         && (path.starts_with("/automation")
             || path.starts_with("/settings")
             || path.starts_with("/firmware")
+            || path.starts_with("/import")
             || path.starts_with("/bulk")
             || path.ends_with("/factory-reset"))
     {

@@ -288,6 +288,74 @@ async fn bulk_and_firmware(
     .await;
 }
 
+/// Impor GenieACS hanya menambah; port forwarding dibatasi koneksi WAN milik modem.
+async fn import_and_ports(s: &Arc<AppState>, d: Dialect, op: &str) {
+    let wan = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.";
+    let entry = json!({ "_value": "", "_type": "xsd:string" });
+    let list = json!([{
+        "_id": "X", "_lastInform": "2026-01-02T03:04:05.678Z", "_tags": ["Blok A"],
+        "_deviceId": { "_OUI": "00AA11", "_ProductClass": "F609", "_SerialNumber": "IMPOR1", "_Manufacturer": "ZTE" },
+        "InternetGatewayDevice": {
+            "DeviceInfo": { "SoftwareVersion": { "_value": "V7", "_type": "xsd:string" } },
+            "WANDevice": { "1": { "WANConnectionDevice": { "1": { "WANPPPConnection": { "1": {
+                "Name": { "_value": "internet" }, "Password": { "_value": "x" },
+                "PortMapping": { "1": { "InternalClient": entry, "ExternalPort": { "_value": 0, "_type": "xsd:unsignedInt" } } }
+            } } } } } }
+        }
+    }, { "_id": "rusak" }]);
+    assert_eq!(
+        api(s, "POST", "/import/genieacs", op, list.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (st, r) = api(s, "POST", "/import/genieacs", TOKEN, list.clone()).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(
+        (&r["imported"], &r["skipped"]),
+        (&json!(1), &json!(1)),
+        "{r}"
+    );
+    let (_, r) = api(s, "POST", "/import/genieacs", TOKEN, list).await;
+    assert_eq!(
+        (&r["imported"], &r["existing"]),
+        (&json!(0), &json!(1)),
+        "{r}"
+    );
+    let key = "00AA11-F609-IMPOR1";
+    assert_eq!(
+        count(s, d, "SELECT COUNT(*) FROM acs_parameters p JOIN acs_devices d ON d.id = p.device_id WHERE d.serial_number = 'IMPOR1' AND p.path LIKE '%Password' AND p.value <> ''").await,
+        0
+    );
+
+    let uri = format!("/devices/{key}/port-forwards");
+    let (_, v) = api(s, "GET", &uri, TOKEN, Value::Null).await;
+    assert_eq!(v["connections"][0]["label"], "internet", "{v}");
+    assert_eq!(v["mappings"].as_array().unwrap().len(), 0, "{v}");
+    let want = |client: &str, base: &str| json!({ "base": base, "external_port": 8080, "internal_port": 80, "client": client, "protocol": "tcp" });
+    for body in [
+        want("8.8.8.8", wan),
+        want("192.168.1.10", "InternetGatewayDevice.ManagementServer."),
+    ] {
+        assert_eq!(
+            api(s, "POST", &uri, op, body).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let ok = want("192.168.1.10", wan);
+    assert_eq!(api(s, "POST", &uri, op, ok.clone()).await.0, StatusCode::OK);
+    assert_eq!(api(s, "POST", &uri, op, ok).await.0, StatusCode::CONFLICT);
+    let del = json!({ "object": format!("{wan}PortMapping.9.") });
+    assert_eq!(
+        api(s, "POST", &format!("{uri}/delete"), op, del).await.0,
+        StatusCode::NOT_FOUND
+    );
+    exec(
+        s,
+        d,
+        "UPDATE acs_workflows SET status = 'done' WHERE status = 'running'",
+    )
+    .await;
+}
+
 async fn suite(s: Arc<AppState>, d: Dialect) {
     schema::ensure(&s.pool, d).await.unwrap();
     schema::ensure(&s.pool, d).await.unwrap();
@@ -615,6 +683,8 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     assert_eq!(b["workflows"][0]["status"], "failed", "{b}");
 
     bulk_and_firmware(&s, d, &a, &op).await;
+
+    import_and_ports(&s, d, &op).await;
 
     // NBI: mati sampai diaktifkan admin
     async fn nbi(
