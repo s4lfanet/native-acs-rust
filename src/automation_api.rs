@@ -25,6 +25,8 @@ use crate::tasks::NewTask;
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/settings", get(settings_get).put(settings_put))
+        .route("/settings/nbi", post(nbi_enable).delete(nbi_disable))
+        .route("/settings/virtual-parameters", get(vp_get).put(vp_put))
         .route("/tags", get(tags_list))
         .route("/devices/{key}/tags", put(tags_set))
         .route("/devices/{key}/config", get(config_get).post(config_set))
@@ -104,6 +106,7 @@ async fn settings_get(State(s): State<Shared>) -> Response {
         "cwmp_user": a.server.cwmp.as_ref().map(|c| &c.0),
         "connreq_user": a.server.connreq.as_ref().map(|c| &c.0),
         "secret_encryption": a.cipher.is_some(),
+        "nbi_enabled": !tryr!(a.setting(crate::nbi::HASH_SETTING).await, fail).unwrap_or_default().is_empty(),
     }))
     .into_response()
 }
@@ -141,6 +144,51 @@ async fn settings_put(State(s): State<Shared>, Json(b): Json<SettingsBody>) -> R
     settings_get(State(s)).await
 }
 
+/// Buat kata sandi NBI baru. Ditampilkan sekali; yang disimpan hanya hash-nya.
+async fn nbi_enable(State(s): State<Shared>, Extension(who): Extension<Principal>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let password = crate::auth::random_secret();
+    tryr!(
+        a.set_setting(crate::nbi::HASH_SETTING, &crate::nbi::hash(&password))
+            .await,
+        fail
+    );
+    tracing::info!(by = %who.username, "NBI diaktifkan / kata sandi diganti");
+    Json(json!({ "password": password })).into_response()
+}
+
+async fn nbi_disable(State(s): State<Shared>, Extension(who): Extension<Principal>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    tryr!(a.set_setting(crate::nbi::HASH_SETTING, "").await, fail);
+    tracing::info!(by = %who.username, "NBI dinonaktifkan");
+    Json(json!({ "nbi_enabled": false })).into_response()
+}
+
+async fn vp_get(State(s): State<Shared>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let stored = tryr!(a.setting(crate::vparams::SETTING).await, fail);
+    Json(json!({ "params": crate::vparams::parse(stored.as_deref()) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct VpBody {
+    /// `null` = kembalikan bawaan.
+    params: Option<Vec<crate::vparams::VirtualParam>>,
+}
+
+async fn vp_put(State(s): State<Shared>, Json(b): Json<VpBody>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let list = b.params.unwrap_or_else(crate::vparams::builtins);
+    if let Err(e) = crate::vparams::validate(&list) {
+        return invalid(&e);
+    }
+    let json = tryr!(serde_json::to_string(&list), |e: serde_json::Error| fail(
+        e.to_string()
+    ));
+    tryr!(a.set_setting(crate::vparams::SETTING, &json).await, fail);
+    Json(json!({ "params": list })).into_response()
+}
+
 // ---------------------------------------------------------------- tag
 
 async fn tags_list(State(s): State<Shared>) -> Response {
@@ -170,13 +218,13 @@ async fn tags_set(
 
 // ---------------------------------------------------------------- konfigurasi modem
 
-struct Loaded {
-    data_model: String,
-    params: devconfig::Params,
+pub(crate) struct Loaded {
+    pub data_model: String,
+    pub params: devconfig::Params,
     tags: Vec<String>,
 }
 
-async fn load(a: &Automation, key: &str) -> Result<Option<Loaded>, String> {
+pub(crate) async fn load(a: &Automation, key: &str) -> Result<Option<Loaded>, String> {
     use sqlx::Row;
     let sql = |q: &str| sqlx::AssertSqlSafe(a.d.sql(q));
     let Some(row) = sqlx::query(sql(
