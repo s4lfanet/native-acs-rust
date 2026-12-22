@@ -129,6 +129,10 @@ Wants=network-online.target
 User=$SVC_USER
 Group=$SVC_USER
 EnvironmentFile=$ENV_FILE
+# Di LXC, /proc/meminfo dari dalam layanan bisa berisi RAM server fisik. "+" membacanya di luar
+# pembatasan layanan, tempat batas container terlihat; "-" agar kegagalannya tidak menahan layanan.
+Environment=ACS_MEMINFO=/run/native-acs.meminfo
+ExecStartPre=-+/bin/sh -c 'cat /proc/meminfo > /run/native-acs.meminfo'
 ExecStart=$PREFIX/bin/native-acs
 # Selalu dijalankan ulang, termasuk setelah keluar bersih karena pembaruan dari web.
 Restart=always
