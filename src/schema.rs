@@ -9,8 +9,9 @@ use sqlx::AnyPool;
 use crate::db;
 use crate::persist::Dialect;
 
-/// Versi skema yang dibuat biner ini (DDL dasar = versi 1; versi 2 = akun & sesi web).
-pub const SCHEMA_VERSION: i64 = 2;
+/// Versi skema yang dibuat biner ini (DDL dasar = versi 1; versi 2 = akun & sesi web;
+/// versi 3 = pengaturan, tag, aturan provision, preset).
+pub const SCHEMA_VERSION: i64 = 3;
 
 const SQLITE_DDL: &str = include_str!("../schema/sqlite.sql");
 const POSTGRES_DDL: &str = include_str!("../schema/postgres.sql");
@@ -18,30 +19,54 @@ const POSTGRES_DDL: &str = include_str!("../schema/postgres.sql");
 type Migrations = &'static [(i64, &'static [&'static str])];
 
 /// Migrasi setelah versi dasar: `(versi, [pernyataan SQL])`. Per dialek; tidak boleh diubah setelah rilis.
-const SQLITE_MIGRATIONS: Migrations = &[(
-    2,
-    &[
-        "CREATE TABLE acs_users (id INTEGER PRIMARY KEY AUTOINCREMENT, username VARCHAR(64) NOT NULL UNIQUE, \
+const SQLITE_MIGRATIONS: Migrations = &[
+    (
+        2,
+        &[
+            "CREATE TABLE acs_users (id INTEGER PRIMARY KEY AUTOINCREMENT, username VARCHAR(64) NOT NULL UNIQUE, \
          password_hash VARCHAR(255) NOT NULL, role VARCHAR(16) NOT NULL, active INTEGER NOT NULL DEFAULT 1, \
          created_at DATETIME NOT NULL, last_login_at DATETIME)",
-        "CREATE TABLE acs_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, \
+            "CREATE TABLE acs_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, \
          user_id INTEGER NOT NULL REFERENCES acs_users (id) ON DELETE CASCADE, token_hash VARCHAR(64) NOT NULL UNIQUE, \
          created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, ip VARCHAR(64))",
-        "CREATE INDEX ix_acs_sessions_user ON acs_sessions (user_id)",
-    ],
-)];
-const POSTGRES_MIGRATIONS: Migrations = &[(
-    2,
-    &[
-        "CREATE TABLE acs_users (id SERIAL PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, \
+            "CREATE INDEX ix_acs_sessions_user ON acs_sessions (user_id)",
+        ],
+    ),
+    (
+        3,
+        &[
+            "CREATE TABLE acs_settings (key VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE acs_device_tags (device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, tag VARCHAR(32) NOT NULL, PRIMARY KEY (device_id, tag))",
+            "CREATE TABLE acs_prov_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, updated_at DATETIME NOT NULL, updated_by VARCHAR(100))",
+            "CREATE TABLE acs_prov_state (device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, rule_id INTEGER NOT NULL REFERENCES acs_prov_rules (id) ON DELETE CASCADE, rule_hash VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, note VARCHAR(400), applied_at DATETIME, checked_at DATETIME, PRIMARY KEY (device_id, rule_id))",
+            "CREATE TABLE acs_presets (id INTEGER PRIMARY KEY AUTOINCREMENT, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, last_event_id INTEGER NOT NULL DEFAULT 0, matched INTEGER NOT NULL DEFAULT 0, executed INTEGER NOT NULL DEFAULT 0, last_run_at DATETIME, updated_at DATETIME NOT NULL, updated_by VARCHAR(100))",
+        ],
+    ),
+];
+const POSTGRES_MIGRATIONS: Migrations = &[
+    (
+        2,
+        &[
+            "CREATE TABLE acs_users (id SERIAL PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, \
          password_hash VARCHAR(255) NOT NULL, role VARCHAR(16) NOT NULL, active INTEGER NOT NULL DEFAULT 1, \
          created_at TIMESTAMP NOT NULL, last_login_at TIMESTAMP)",
-        "CREATE TABLE acs_sessions (id SERIAL PRIMARY KEY, \
+            "CREATE TABLE acs_sessions (id SERIAL PRIMARY KEY, \
          user_id INTEGER NOT NULL REFERENCES acs_users (id) ON DELETE CASCADE, token_hash VARCHAR(64) NOT NULL UNIQUE, \
          created_at TIMESTAMP NOT NULL, expires_at TIMESTAMP NOT NULL, ip VARCHAR(64))",
-        "CREATE INDEX ix_acs_sessions_user ON acs_sessions (user_id)",
-    ],
-)];
+            "CREATE INDEX ix_acs_sessions_user ON acs_sessions (user_id)",
+        ],
+    ),
+    (
+        3,
+        &[
+            "CREATE TABLE acs_settings (key VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE acs_device_tags (device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, tag VARCHAR(32) NOT NULL, PRIMARY KEY (device_id, tag))",
+            "CREATE TABLE acs_prov_rules (id SERIAL PRIMARY KEY, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, updated_at TIMESTAMP NOT NULL, updated_by VARCHAR(100))",
+            "CREATE TABLE acs_prov_state (device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, rule_id INTEGER NOT NULL REFERENCES acs_prov_rules (id) ON DELETE CASCADE, rule_hash VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, note VARCHAR(400), applied_at TIMESTAMP, checked_at TIMESTAMP, PRIMARY KEY (device_id, rule_id))",
+            "CREATE TABLE acs_presets (id SERIAL PRIMARY KEY, builtin_key VARCHAR(32), name VARCHAR(120) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, mode VARCHAR(8) NOT NULL, def TEXT NOT NULL, last_event_id INTEGER NOT NULL DEFAULT 0, matched INTEGER NOT NULL DEFAULT 0, executed INTEGER NOT NULL DEFAULT 0, last_run_at TIMESTAMP, updated_at TIMESTAMP NOT NULL, updated_by VARCHAR(100))",
+        ],
+    ),
+];
 
 /// Pecah berkas DDL menjadi pernyataan (tanpa komentar `--`).
 fn statements(ddl: &str) -> Vec<String> {

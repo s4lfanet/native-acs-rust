@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+Dipindahkan dari Salfanet NMS (mode mandiri). Skema database naik ke versi 3 secara otomatis saat server dijalankan.
+- **Konfigurasi modem** di halaman perangkat: WiFi, WAN, LAN/DHCP, admin web, manajemen, dan daftar klien LAN. Hanya parameter yang dilaporkan modem yang bisa diubah; nilai rahasia hanya bisa ditulis
+- **Provision**: aturan nilai yang harus dimiliki modem, dengan variabel, saringan produsen/model, pratinjau, dan mode uji coba
+- **Preset**: aksi saat modem mengirim event (tambah/hapus tag, ambil parameter, periksa aturan)
+- 6 aturan dan 6 preset bawaan dipasang sekali, semuanya **nonaktif** dan mode uji coba
+- **Tag** modem dan saringan tag pada daftar perangkat
+- **Pengaturan**: URL ACS dan jeda ambil parameter otomatis. Ambil parameter otomatis **aktif, tiap 6 jam** (hanya membaca; isi 0 untuk mematikan)
+- Hak akses: aturan, preset, dan pengaturan hanya admin; konfigurasi dan tag satu modem boleh operator
+- Belum dipindahkan: workflow (PPPoE Nokia, ACL FiberHome, WAN HTTP ZTE) dan aksi preset yang menjalankannya
+- Bila Salfanet NMS juga mengelola ACS ini, aktifkan aturan yang sama di salah satu saja
+
 ## 0.8.0
 - **Kondisi layanan** di halaman modem: redaman RX (berwarna sesuai ambang), TX, suhu optik, PPPoE, IP/status WAN, SSID, jumlah klien, lama menyala
 - **Ganti WiFi**: nama dan kata sandi per pita; kata sandi hanya bila modem melaporkan parameternya dan kunci enkripsi server diatur

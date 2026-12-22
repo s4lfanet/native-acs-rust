@@ -69,6 +69,7 @@ pub fn router(state: Shared) -> Router {
             "/users/{id}",
             axum::routing::patch(users_update).delete(users_delete),
         )
+        .merge(crate::automation_api::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Login publik (tanpa token); dibatasi per IP + nama pengguna.
         .route("/auth/login", post(auth_login));
@@ -190,6 +191,7 @@ struct DevQuery {
     q: Option<String>,
     online: Option<bool>,
     presence: Option<String>,
+    tag: Option<String>,
     page: Option<i64>,
     per_page: Option<i64>,
 }
@@ -203,6 +205,7 @@ async fn list_devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Res
         q.q.as_deref().map(|t| clip(t, 100)).as_deref(),
         q.online,
         q.presence.as_deref(),
+        q.tag.as_deref().filter(|_| s.cfg.auto_schema),
         per,
         (page - 1) * per,
     )
@@ -559,6 +562,14 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
     if path.starts_with("/users") || path.starts_with("/sync") || path.starts_with("/system/update")
     {
         return Role::Admin; // data mentah, akun, dan pembaruan hanya admin
+    }
+    let write = !matches!(
+        *method,
+        axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+    );
+    // Aturan, preset, dan pengaturan berlaku ke banyak modem: hanya admin yang mengubah.
+    if write && (path.starts_with("/automation") || path == "/settings") {
+        return Role::Admin;
     }
     if path.starts_with("/auth/") {
         return Role::Viewer;

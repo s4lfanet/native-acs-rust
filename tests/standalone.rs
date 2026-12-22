@@ -906,6 +906,18 @@ async fn accounts_roles_lockout_and_session_revocation() {
 async fn schema_v1_database_is_migrated_to_accounts() {
     let (_d, s) = standalone(None).await;
     // simulasi DB buatan v0.3.0: tanpa tabel akun, versi skema 1
+    for t in [
+        "acs_presets",
+        "acs_prov_state",
+        "acs_prov_rules",
+        "acs_device_tags",
+        "acs_settings",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP TABLE {t}")))
+            .execute(&s.pool)
+            .await
+            .unwrap();
+    }
     sqlx::query("DROP TABLE acs_sessions")
         .execute(&s.pool)
         .await
@@ -924,7 +936,7 @@ async fn schema_v1_database_is_migrated_to_accounts() {
             .fetch_one(&s.pool)
             .await
             .unwrap();
-    assert_eq!(v, "2");
+    assert_eq!(v, schema::SCHEMA_VERSION.to_string());
     sqlx::query("SELECT id, username, password_hash, role, active, created_at, last_login_at FROM acs_users").fetch_all(&s.pool).await.unwrap();
     schema::ensure(&s.pool, Dialect::Sqlite).await.unwrap(); // idempoten
 }

@@ -127,6 +127,13 @@ Masuk pertama kali dengan **token admin** (`ACS_INTERNAL_TOKEN` di `/etc/native-
 
 Kata sandi minimal 10 karakter (Argon2id). Sesi berlaku 12 jam. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
 
+## Otomasi (mode mandiri)
+
+- **Provision** menentukan nilai yang harus dimiliki modem. Variabel: `{root}`, `{acs_url}` (halaman Pengaturan), `{acs_user}`/`{acs_pass}`, `{cr_user}`/`{cr_pass}` (konfigurasi server), `{wan_name}`, dan variabel buatan sendiri.
+- **Preset** menjalankan aksi saat modem mengirim event. Riwayat event lama tidak diputar ulang.
+- Aturan dan preset baru **nonaktif** dan mode `dry_run`. Tidak ada yang ditulis ke modem sebelum diaktifkan dengan mode `apply`.
+- Putaran berjalan tiap 60 detik. Ambil parameter otomatis bawaan tiap 6 jam (0 = mati).
+
 ## Web admin
 Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
 

@@ -155,6 +155,9 @@ async fn main() -> ExitCode {
         tasks: Some(queue),
         connreq,
     });
+    if let Some(auto) = salfanet_acs::automation_api::context(&state) {
+        salfanet_acs::automation::spawn(Arc::new(auto));
+    }
     let server = axum::serve(
         listener,
         app::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),

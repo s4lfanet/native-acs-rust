@@ -1,0 +1,475 @@
+//! Otomasi mode mandiri: seed, ambil parameter otomatis, provision, preset, tag, dan hak akses API.
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use salfanet_acs::app::{AppState, router};
+use salfanet_acs::automation_api::context;
+use salfanet_acs::config::Config;
+use salfanet_acs::crypto::FieldCipher;
+use salfanet_acs::metrics::Metrics;
+use salfanet_acs::persist::Dialect;
+use salfanet_acs::tasks::TaskQueue;
+use salfanet_acs::{db, schema};
+use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, Row};
+use tower::ServiceExt;
+
+const TOKEN: &str = "test-token-0123456789abcdef";
+const DEV: &str = "AABBCC-F670L-ZTEG0001";
+const SSID: &str = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID";
+const TABLES: &[&str] = &[
+    "acs_presets",
+    "acs_prov_state",
+    "acs_prov_rules",
+    "acs_device_tags",
+    "acs_settings",
+    "acs_sessions",
+    "acs_users",
+    "acs_task_attempts",
+    "acs_tasks",
+    "acs_device_state",
+    "acs_parameters",
+    "acs_device_events",
+    "acs_devices",
+    "acs_schema_meta",
+];
+
+async fn drop_all(s: &AppState) {
+    for t in TABLES {
+        sqlx::query(AssertSqlSafe(format!("DROP TABLE IF EXISTS {t} CASCADE")))
+            .execute(&s.pool)
+            .await
+            .unwrap();
+    }
+}
+
+async fn state(url: String, d: Dialect) -> Arc<AppState> {
+    let key = ["kunci", "uji", "otomasi"].join("-");
+    let cfg = Config::from_lookup(|k| match k {
+        "ACS_INTERNAL_TOKEN" => Some(TOKEN.into()),
+        "DATABASE_URL" => Some(url.clone()),
+        "ACS_AUTO_SCHEMA" => Some("1".into()),
+        "CREDENTIAL_ENCRYPTION_KEY" => Some(key.clone()),
+        _ => None,
+    })
+    .unwrap();
+    let pool = db::connect(&cfg).await.unwrap();
+    let tasks = Arc::new(TaskQueue::new(
+        pool.clone(),
+        d,
+        Some(FieldCipher::from_secret(&key)),
+    ));
+    Arc::new(AppState {
+        cfg,
+        pool,
+        metrics: Metrics::default(),
+        cwmp: None,
+        sink: None,
+        tasks: Some(tasks),
+        connreq: Arc::new(salfanet_acs::connreq::ConnReq::new(None)),
+    })
+}
+
+fn subst(d: Dialect, sql: &str) -> String {
+    let now = match d {
+        Dialect::Sqlite => "CURRENT_TIMESTAMP",
+        Dialect::Postgres => "(now() AT TIME ZONE 'utc')",
+    };
+    sql.replace("{now}", now)
+}
+
+async fn exec(s: &AppState, d: Dialect, sql: &str) {
+    sqlx::query(AssertSqlSafe(subst(d, sql)))
+        .execute(&s.pool)
+        .await
+        .unwrap();
+}
+
+async fn count(s: &AppState, d: Dialect, sql: &str) -> i64 {
+    let r = sqlx::query(AssertSqlSafe(subst(d, sql)))
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    r.try_get::<i64, _>(0)
+        .or_else(|_| r.try_get::<i32, _>(0).map(i64::from))
+        .unwrap()
+}
+
+async fn text(s: &AppState, d: Dialect, sql: &str) -> String {
+    sqlx::query(AssertSqlSafe(subst(d, sql)))
+        .fetch_one(&s.pool)
+        .await
+        .unwrap()
+        .get(0)
+}
+
+async fn api(
+    s: &Arc<AppState>,
+    method: &str,
+    uri: &str,
+    bearer: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let b = Request::builder()
+        .method(method)
+        .uri(format!("/api/v1{uri}"))
+        .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+        .header(header::CONTENT_TYPE, "application/json");
+    let body = if body.is_null() {
+        Body::empty()
+    } else {
+        Body::from(body.to_string())
+    };
+    let r = router(s.clone())
+        .oneshot(b.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = r.status();
+    let bytes = r.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn suite(s: Arc<AppState>, d: Dialect) {
+    schema::ensure(&s.pool, d).await.unwrap();
+    schema::ensure(&s.pool, d).await.unwrap();
+    exec(&s, d, &format!("INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, model_name, data_model, inform_count, first_seen_at, last_inform_at) VALUES ('{DEV}', 'AABBCC', 'F670L', 'ZTEG0001', 'ZTE', 'F670L', 'tr098', 3, {{now}}, {{now}})")).await;
+    let dev = count(&s, d, "SELECT id FROM acs_devices").await;
+    exec(&s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({dev}, '{SSID}', 'lama', 'xsd:string', TRUE, FALSE, {{now}})")).await;
+
+    let a = context(&s).expect("mode mandiri");
+
+    // bawaan: sekali saja, semuanya nonaktif + dry_run, yang dihapus tidak muncul lagi
+    a.seed_once().await.unwrap();
+    let presets = a.presets().await.unwrap();
+    let rules = a.rules().await.unwrap();
+    assert_eq!((presets.len(), rules.len()), (6, 6));
+    assert!(presets.iter().all(|p| !p.enabled && p.mode == "dry_run"));
+    assert!(rules.iter().all(|r| !r.enabled && r.mode == "dry_run"));
+    assert!(a.delete("acs_presets", presets[1].id).await.unwrap());
+    a.seed_once().await.unwrap();
+    assert_eq!(a.presets().await.unwrap().len(), 5);
+
+    // tanpa aturan aktif: hanya membaca parameter, dan tidak menumpuk
+    a.cycle().await;
+    a.cycle().await;
+    assert_eq!(count(&s, d, "SELECT COUNT(*) FROM acs_tasks").await, 1);
+    assert_eq!(
+        text(&s, d, "SELECT rpc FROM acs_tasks").await,
+        "GetParameterValues"
+    );
+    exec(
+        &s,
+        d,
+        "UPDATE acs_tasks SET status = 'completed', finished_at = {now}",
+    )
+    .await;
+
+    // aturan buatan sendiri dengan variabel
+    let new_rule = json!({ "name": "SSID seragam", "data_model": "tr098", "params": [
+        { "path": "{root}.LANDevice.1.WLANConfiguration.1.SSID", "value": "{nama_wifi}" }
+    ]});
+    let (st, rule) = api(&s, "POST", "/automation/rules", TOKEN, new_rule).await;
+    assert_eq!(st, StatusCode::OK, "{rule}");
+    let uri = format!("/automation/rules/{}", rule["id"]);
+    let (st, b) = api(
+        &s,
+        "PUT",
+        &uri,
+        TOKEN,
+        json!({ "vars": { "nama_wifi": "baru" }, "enabled": true }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    let (st, p) = api(&s, "POST", &format!("{uri}/preview"), TOKEN, Value::Null).await;
+    assert_eq!(
+        (st, p["would_change"].as_i64()),
+        (StatusCode::OK, Some(1)),
+        "{p}"
+    );
+
+    // dry_run tidak menulis apa pun
+    assert_eq!(a.run_rules().await.unwrap(), 0);
+    assert_eq!(
+        text(&s, d, "SELECT status FROM acs_prov_state").await,
+        "dry_run"
+    );
+
+    // apply butuh konfirmasi
+    let (st, _) = api(&s, "PUT", &uri, TOKEN, json!({ "mode": "apply" })).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, b) = api(
+        &s,
+        "PUT",
+        &uri,
+        TOKEN,
+        json!({ "mode": "apply", "confirm": true }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(a.run_rules().await.unwrap(), 1);
+    assert_eq!(a.run_rules().await.unwrap(), 0, "masih sibuk");
+    assert_eq!(
+        count(
+            &s,
+            d,
+            "SELECT COUNT(*) FROM acs_tasks WHERE created_by = 'acs-prov'"
+        )
+        .await,
+        2
+    );
+    exec(
+        &s,
+        d,
+        "UPDATE acs_tasks SET status = 'completed', finished_at = {now}",
+    )
+    .await;
+    exec(&s, d, "UPDATE acs_parameters SET value = 'baru'").await;
+    assert_eq!(a.run_rules().await.unwrap(), 0);
+    assert_eq!(text(&s, d, "SELECT status FROM acs_prov_state").await, "ok");
+    assert_eq!(count(&s, d, "SELECT attempts FROM acs_prov_state").await, 0);
+
+    // variabel rahasia: tersimpan terenkripsi dan tidak pernah dikembalikan
+    let secret = ["nilai", "rahasia", "uji"].join("-");
+    let (_, list) = api(&s, "GET", "/automation/rules", TOKEN, Value::Null).await;
+    let admin = list["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["builtin_key"] == "acs_admin")
+        .unwrap()
+        .clone();
+    let var = admin["vars"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, v)| v["secret"] == true)
+        .unwrap()
+        .0
+        .clone();
+    let (st, b) = api(
+        &s,
+        "PUT",
+        &format!("/automation/rules/{}", admin["id"]),
+        TOKEN,
+        json!({ "vars": { &var: &secret } }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert!(!b.to_string().contains(&secret));
+    assert!(
+        !text(
+            &s,
+            d,
+            &format!("SELECT def FROM acs_prov_rules WHERE id = {}", admin["id"])
+        )
+        .await
+        .contains(&secret)
+    );
+
+    // nilai rahasia tidak boleh ditulis langsung pada parameter
+    let (st, _) = api(
+        &s,
+        "POST",
+        "/automation/rules",
+        TOKEN,
+        json!({ "name": "x", "params": [
+            { "path": "{root}.LANDevice.1.WLANConfiguration.1.KeyPassphrase", "value": "polos" }
+        ]}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // preset bootstrap: riwayat tidak diputar ulang, event baru diproses
+    exec(&s, d, &format!("INSERT INTO acs_device_events (id, device_id, code, command_key, at) VALUES (1, {dev}, '0 BOOTSTRAP', '', {{now}})")).await;
+    let boot = a
+        .presets()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|p| p.builtin_key.as_deref() == Some("bootstrap"))
+        .unwrap();
+    let (st, b) = api(
+        &s,
+        "PUT",
+        &format!("/automation/presets/{}", boot.id),
+        TOKEN,
+        json!({ "enabled": true, "mode": "apply" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    a.run_presets().await.unwrap();
+    assert!(a.tags(dev).await.unwrap().is_empty());
+    exec(&s, d, &format!("INSERT INTO acs_device_events (id, device_id, code, command_key, at) VALUES (2, {dev}, '0 BOOTSTRAP', '', {{now}})")).await;
+    a.run_presets().await.unwrap();
+    assert_eq!(a.tags(dev).await.unwrap(), ["baru"]);
+    assert_eq!(
+        count(
+            &s,
+            d,
+            "SELECT COUNT(*) FROM acs_tasks WHERE created_by = 'acs-preset'"
+        )
+        .await,
+        1
+    );
+
+    // tag & saringan daftar modem
+    let (st, b) = api(
+        &s,
+        "PUT",
+        &format!("/devices/{DEV}/tags"),
+        TOKEN,
+        json!({ "tags": ["Blok  A", "baru"] }),
+    )
+    .await;
+    assert_eq!(
+        (st, b["tags"].clone()),
+        (StatusCode::OK, json!(["baru", "blok a"]))
+    );
+    let (_, b) = api(&s, "GET", "/devices?tag=blok%20a", TOKEN, Value::Null).await;
+    assert_eq!(b["total"], 1, "{b}");
+    let (_, b) = api(&s, "GET", "/devices?tag=lain", TOKEN, Value::Null).await;
+    assert_eq!(b["total"], 0, "{b}");
+
+    // konfigurasi satu modem
+    let (st, c) = api(
+        &s,
+        "GET",
+        &format!("/devices/{DEV}/config"),
+        TOKEN,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{c}");
+    let (st, b) = api(
+        &s,
+        "POST",
+        &format!("/devices/{DEV}/config"),
+        TOKEN,
+        json!({ "changes": [{ "name": "InternetGatewayDevice.DeviceInfo.UpTime", "value": "1" }] }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{b}");
+    let (st, b) = api(
+        &s,
+        "POST",
+        &format!("/devices/{DEV}/config"),
+        TOKEN,
+        json!({ "changes": [{ "name": SSID, "value": "kantor" }] }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+
+    // hak akses: operator boleh mengatur satu modem, tidak boleh aturan/pengaturan
+    let pw = ["kata", "sandi", "aman", "1"].join("-");
+    let (st, _) = api(
+        &s,
+        "POST",
+        "/users",
+        TOKEN,
+        json!({ "username": "op-uji", "password": pw, "role": "operator" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, b) = api(
+        &s,
+        "POST",
+        "/auth/login",
+        "",
+        json!({ "username": "op-uji", "password": pw }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let op = b["token"].as_str().unwrap().to_string();
+    assert_eq!(
+        api(&s, "GET", "/automation/rules", &op, Value::Null)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api(&s, "PUT", &uri, &op, json!({ "enabled": false }))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api(
+            &s,
+            "PUT",
+            "/settings",
+            &op,
+            json!({ "autorefresh_hours": 0 })
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api(
+            &s,
+            "PUT",
+            &format!("/devices/{DEV}/tags"),
+            &op,
+            json!({ "tags": [] })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // pengaturan
+    assert_eq!(
+        api(
+            &s,
+            "PUT",
+            "/settings",
+            TOKEN,
+            json!({ "acs_url": "bukan url" })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (st, b) = api(
+        &s,
+        "PUT",
+        "/settings",
+        TOKEN,
+        json!({ "acs_url": "http://10.0.0.1:7547", "autorefresh_hours": 0 }),
+    )
+    .await;
+    assert_eq!(
+        (st, b["autorefresh_hours"].as_i64()),
+        (StatusCode::OK, Some(0)),
+        "{b}"
+    );
+    assert_eq!(a.run_autorefresh().await.unwrap(), 0);
+    assert!(
+        a.delete("acs_prov_rules", rule["id"].as_i64().unwrap())
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn automation_sqlite() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite:///{}/acs.db", dir.path().display());
+    suite(state(url, Dialect::Sqlite).await, Dialect::Sqlite).await;
+}
+
+#[tokio::test]
+async fn automation_postgres_when_configured() {
+    let Ok(url) = std::env::var("ACS_TEST_POSTGRES_URL") else {
+        return;
+    };
+    let s = state(url, Dialect::Postgres).await;
+    drop_all(&s).await;
+    suite(s.clone(), Dialect::Postgres).await;
+    drop_all(&s).await; // tes lain memakai database yang sama dan menghapus tabelnya sendiri
+}

@@ -1,6 +1,6 @@
 [package]
 name = "salfanet-acs"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.94"
 description = "Native TR-069/CWMP ACS untuk Salfanet NMS"
@@ -25,6 +25,7 @@ fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] 
 sha2 = "0.10"
 md-5 = "0.10"
 argon2 = { version = "0.5", features = ["std", "password-hash", "rand"] }
+regex = "1"
 
 [dev-dependencies]
 http-body-util = "0.1"
