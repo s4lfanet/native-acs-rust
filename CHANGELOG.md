@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.0
+- **Modem yang ditolak masuk tampil di Beranda**: alamat IP, nama pengguna yang dicoba, jumlah percobaan, dan waktunya. Kata sandi tidak disimpan; daftar kosong lagi setelah layanan dijalankan ulang
+
 ## 0.15.0
 - **Tampilan baru Ocean Teal** terang dan gelap, dengan pilihan ikuti sistem; navigasi pindah ke atas
 - **Ringkasan** menampilkan kesehatan jaringan dan perangkat yang perlu diperiksa

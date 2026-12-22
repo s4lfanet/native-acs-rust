@@ -21,6 +21,7 @@ use super::enrolment::{Enrolment, PendingList};
 use super::limit::{LimitConfig, PeerLimiter, Verdict};
 use super::model::{CpeEnvelope, CpeMessage};
 use super::parse::parse_envelope;
+use super::rejected::{RejectedList, basic_username};
 use super::session::{EventSink, Reply, Session, WorkSource};
 use super::store::SessionStore;
 
@@ -175,6 +176,7 @@ pub struct CwmpState {
     pub metrics: CwmpMetrics,
     pub limiter: PeerLimiter,
     pub pending: PendingList,
+    pub rejected: RejectedList,
 }
 
 impl CwmpState {
@@ -189,6 +191,7 @@ impl CwmpState {
             metrics: CwmpMetrics::default(),
             limiter,
             pending: PendingList::new(1000),
+            rejected: RejectedList::new(200),
         })
     }
 
@@ -300,6 +303,7 @@ async fn handle(
             return auth_failed(&st, &headers, peer);
         }
         st.limiter.auth_succeeded(peer);
+        st.rejected.accepted(peer, &creds.0);
     }
     handle_authed(st, peer, headers, body).await
 }
@@ -314,6 +318,13 @@ fn too_many(secs: u64) -> Response {
 
 fn auth_failed(st: &Arc<CwmpState>, headers: &HeaderMap, peer: IpAddr) -> Response {
     st.metrics.auth_failures.fetch_add(1, Ordering::Relaxed);
+    let username = basic_username(headers);
+    // Tanpa header = tantangan awal yang wajar; entrinya hilang lagi bila login lalu berhasil.
+    if st.rejected.record(peer, username.clone())
+        && let Some(user) = &username
+    {
+        tracing::warn!(%peer, ?user, "login CWMP ditolak: nama pengguna atau kata sandi salah");
+    }
     // CPE pertama kali biasanya mengirim tanpa header Authorization lalu mengulang setelah 401;
     // itu bukan percobaan menebak, jadi hanya kredensial SALAH yang dihitung.
     if headers.contains_key(header::AUTHORIZATION) && st.limiter.auth_failed(peer, Instant::now()) {

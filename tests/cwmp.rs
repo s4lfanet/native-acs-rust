@@ -781,11 +781,20 @@ async fn basic_auth_enforced_when_configured() {
         post(&st, "10.0.4.1:1", None, Some(&wrong), &x).await.status,
         StatusCode::UNAUTHORIZED
     );
+    // Yang ditolak tercatat per (IP, nama pengguna), tanpa kata sandi.
+    let listed = st.rejected.list();
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().any(|r| r.username.as_deref() == Some("acs")));
+    let other = format!("Basic {}", base64_encode("modemlain:x"));
+    post(&st, "10.0.4.1:1", None, Some(&other), &x).await;
     let ok = format!("Basic {}", base64_encode("acs:pw-123"));
     assert_eq!(
         post(&st, "10.0.4.1:1", None, Some(&ok), &x).await.status,
         StatusCode::OK
     );
+    let left = st.rejected.list();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].username.as_deref(), Some("modemlain"));
 }
 
 #[tokio::test]

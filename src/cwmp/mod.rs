@@ -4,6 +4,7 @@ pub mod enrolment;
 pub mod limit;
 pub mod model;
 pub mod parse;
+pub mod rejected;
 pub mod server;
 pub mod session;
 pub mod store;
