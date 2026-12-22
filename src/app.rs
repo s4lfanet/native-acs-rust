@@ -55,6 +55,7 @@ pub fn router(state: Shared) -> Router {
         .route("/enrolment/dismiss", post(dismiss_enrolment))
         .route("/overview", get(overview))
         .route("/devices", get(list_devices))
+        .route("/device-facets", get(device_facets))
         .route("/devices/{key}", get(get_device))
         .route("/devices/{key}/events", get(device_events))
         .route("/devices/{key}/state", get(device_state))
@@ -202,32 +203,30 @@ async fn overview(State(s): State<Shared>) -> Response {
 }
 
 #[derive(serde::Deserialize, Default)]
-struct DevQuery {
-    q: Option<String>,
-    online: Option<bool>,
-    presence: Option<String>,
-    tag: Option<String>,
+struct PageQuery {
     sort: Option<String>,
     page: Option<i64>,
     per_page: Option<i64>,
 }
 
-async fn list_devices(State(s): State<Shared>, Query(q): Query<DevQuery>) -> Response {
+async fn list_devices(
+    State(s): State<Shared>,
+    Query(filter): Query<crate::device_filter::DeviceFilter>,
+    Query(q): Query<PageQuery>,
+) -> Response {
     let per = q.per_page.unwrap_or(50).clamp(1, 200);
-    let page = q.page.unwrap_or(1).max(1);
-    match crate::devices::list(
-        &s.pool,
-        dialect(&s),
-        q.q.as_deref().map(|t| clip(t, 100)).as_deref(),
-        q.online,
-        q.presence.as_deref(),
-        q.tag.as_deref().filter(|_| s.cfg.auto_schema),
-        q.sort.as_deref(),
-        per,
-        (page - 1) * per,
-    )
-    .await
-    {
+    let page = q.page.unwrap_or(1).clamp(1, 1_000_000);
+    let d = dialect(&s);
+    let sql = filter.sql(d, s.cfg.auto_schema);
+    let offset = (page - 1) * per;
+    match crate::devices::list(&s.pool, d, &sql, q.sort.as_deref(), per, offset).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => db_fail(e),
+    }
+}
+
+async fn device_facets(State(s): State<Shared>) -> Response {
+    match crate::device_filter::facets(&s.pool).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => db_fail(e),
     }

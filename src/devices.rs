@@ -36,7 +36,7 @@ pub(crate) fn online_expr(d: Dialect) -> String {
 }
 
 /// Kondisi SQL untuk status kehadiran: `active` | `stale` | `offline`.
-fn presence_expr(d: Dialect, presence: &str) -> Option<String> {
+pub(crate) fn presence_expr(d: Dialect, presence: &str) -> Option<String> {
     let on = online_expr(d);
     let st = within_expr(d, STALE_WINDOW_SECS);
     match presence {
@@ -86,54 +86,16 @@ fn cols(d: Dialect) -> String {
     )
 }
 
-/// Daftar perangkat. `q` mencari di serial/MAC/model/key/IP; `online` menyaring status.
-#[allow(clippy::too_many_arguments)]
+/// Daftar perangkat yang cocok dengan saringan.
 pub async fn list(
     pool: &AnyPool,
     d: Dialect,
-    q: Option<&str>,
-    online: Option<bool>,
-    presence: Option<&str>,
-    tag: Option<&str>,
+    filter: &crate::device_filter::Sql,
     sort: Option<&str>,
     limit: i64,
     offset: i64,
 ) -> Result<Value, String> {
-    let mut where_ = vec!["1=1".to_string()];
-    let mut like: Option<String> = None;
-    if let Some(t) = q.map(str::trim).filter(|t| !t.is_empty()) {
-        let esc = t
-            .to_lowercase()
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        like = Some(format!("%{esc}%"));
-        where_.push(
-            "(LOWER(serial_number) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(mac_address,'')) LIKE $1 ESCAPE '\\' \
-             OR LOWER(COALESCE(model_name,'')) LIKE $1 ESCAPE '\\' OR LOWER(device_key) LIKE $1 ESCAPE '\\' \
-             OR LOWER(COALESCE(last_ip,'')) LIKE $1 ESCAPE '\\' \
-             OR EXISTS (SELECT 1 FROM acs_device_state st WHERE st.device_id = acs_devices.id \
-                AND st.domain IN ('wan.pppoe_username','wan.ip','wifi.ssid_24','wifi.ssid_5') \
-                AND LOWER(COALESCE(st.value,'')) LIKE $1 ESCAPE '\\'))"
-                .into(),
-        );
-    }
-    match online {
-        Some(true) => where_.push(online_expr(d)),
-        Some(false) => where_.push(format!("NOT {}", online_expr(d))),
-        None => {}
-    }
-    if let Some(c) = presence.and_then(|p| presence_expr(d, p)) {
-        where_.push(c);
-    }
-    // `tag` sudah divalidasi `valid_tag` (huruf, angka, spasi, . _ -), aman ditanam ke SQL.
-    if let Some(t) = tag.filter(|t| crate::automation::valid_tag(t)) {
-        where_.push(format!(
-            "EXISTS (SELECT 1 FROM acs_device_tags t WHERE t.device_id = acs_devices.id AND t.tag = '{t}')"
-        ));
-    }
-    let w = where_.join(" AND ");
-    let (lim_p, off_p) = if like.is_some() { (2, 3) } else { (1, 2) };
+    let w = &filter.where_;
     // `sort` hanya memilih dari daftar tetap ini.
     let order = match sort {
         Some("inform") => "(last_inform_at IS NULL), last_inform_at DESC, id".to_string(),
@@ -146,22 +108,17 @@ pub async fn list(
         _ => "id".to_string(),
     };
     let list_sql = d.sql(&format!(
-        "SELECT {} FROM acs_devices WHERE {w} ORDER BY {order} LIMIT ${lim_p} OFFSET ${off_p}",
+        "SELECT {} FROM acs_devices WHERE {w} ORDER BY {order} LIMIT {limit} OFFSET {offset}",
         cols(d)
     ));
     let count_sql = d.sql(&format!("SELECT COUNT(*) AS n FROM acs_devices WHERE {w}"));
     let mut lq = sqlx::query(sqlx::AssertSqlSafe(list_sql));
     let mut cq = sqlx::query(sqlx::AssertSqlSafe(count_sql));
-    if let Some(l) = &like {
-        lq = lq.bind(l.clone());
-        cq = cq.bind(l.clone());
+    for b in &filter.binds {
+        lq = lq.bind(b.clone());
+        cq = cq.bind(b.clone());
     }
-    let rows = lq
-        .bind(limit)
-        .bind(offset)
-        .fetch_all(pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    let rows = lq.fetch_all(pool).await.map_err(|e| e.to_string())?;
     let total = cq
         .fetch_one(pool)
         .await

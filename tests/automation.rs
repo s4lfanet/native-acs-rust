@@ -389,6 +389,113 @@ async fn bulk_parameters(s: &Arc<AppState>, d: Dialect, zte: i64) {
     exec(s, d, "DELETE FROM acs_devices WHERE device_key = 'HW-1'").await;
 }
 
+/// Saringan daftar dan perubahan tag banyak modem.
+async fn device_filters(s: &Arc<AppState>, d: Dialect) {
+    let mut ids = Vec::new();
+    for (key, maker, model, rx, temp) in [
+        ("SR-1", "Uji Net", "X1", "-19.5", "61"),
+        ("SR-2", "UJI NET", "X1", "-25", "40"),
+        ("SR-3", "Uji Net", "X2", "-27", "abc"),
+        ("SR-4", "Uji Net", "X2", "-27.1", ""),
+        ("SR-5", "Uji Net", "X2", "", ""),
+    ] {
+        exec(s, d, &format!("INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, software_version, data_model, inform_count, first_seen_at, last_inform_at) VALUES ('{key}', '0', '{model}', '{key}', '{maker}', 'V{model}', 'tr098', 1, {{now}}, {{now}})")).await;
+        let id = count(
+            s,
+            d,
+            &format!("SELECT id FROM acs_devices WHERE device_key = '{key}'"),
+        )
+        .await;
+        ids.push(id);
+        // SSID bukan angka: tidak boleh ikut diubah menjadi angka oleh saringan redaman.
+        for (domain, value, valid) in [
+            ("optical.rx_power", rx, !rx.is_empty()),
+            ("optical.temperature", temp, temp == "61" || temp == "40"),
+            ("wifi.ssid_24", "Rumah", true),
+        ] {
+            exec(s, d, &format!("INSERT INTO acs_device_state (device_id, domain, raw_path, raw_value, value, unit, encoding, valid, profile_key, profile_version, updated_at) VALUES ({id}, '{domain}', 'x', '{value}', '{value}', '', '', {valid}, 'uji', '1', {{now}})")).await;
+        }
+    }
+    let total = |q: &'static str| async move {
+        let (st, b) = api(
+            s,
+            "GET",
+            &format!("/devices?vendor=uji%20net&{q}"),
+            TOKEN,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{q}: {b}");
+        b["total"].as_i64().unwrap()
+    };
+    for (q, want) in [
+        ("", 5),
+        ("rx=strong", 1),
+        ("rx=good", 1),
+        ("rx=weak", 1),
+        ("rx=critical", 1),
+        ("rx=none", 1),
+        ("model=x2", 3),
+        ("version=VX1", 2),
+        ("state=hot", 1),
+        ("state=new", 5),
+        ("state=failed", 0),
+        ("state=queued", 0),
+        ("state=rebooted", 0),
+        ("state=no_pppoe", 5),
+        ("tag=-", 5),
+        ("q=sr-3&model=X2&rx=weak", 1),
+        ("model=x2%27%20OR%201=1", 0),
+    ] {
+        assert_eq!(total(q).await, want, "{q}");
+    }
+    let (_, f) = api(s, "GET", "/device-facets", TOKEN, Value::Null).await;
+    let x1 = f["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["model"] == "X1")
+        .unwrap();
+    assert_eq!(x1["count"], 2, "beda huruf besar-kecil digabung: {f}");
+
+    let change = |body: Value| async move { api(s, "POST", "/tags", TOKEN, body).await };
+    let weak = json!({ "vendor": "Uji Net", "rx": "weak" });
+    let (st, b) = change(json!({ "add": ["Cek ODP"], "filter": weak, "expect": 2 })).await;
+    assert_eq!(st, StatusCode::CONFLICT, "{b}");
+    let (st, b) = change(json!({ "add": ["Cek ODP"], "filter": weak, "expect": 1 })).await;
+    assert_eq!((st, &b["devices"]), (StatusCode::OK, &json!(1)), "{b}");
+    assert_eq!(total("tag=cek%20odp").await, 1);
+    // hapus tag yang sekaligus menjadi saringannya
+    let (_, b) = change(json!({ "add": ["selesai"], "remove": ["cek odp"], "filter": { "tag": "cek odp" }, "expect": 1 })).await;
+    assert_eq!(b["devices"], 1, "{b}");
+    assert_eq!(
+        (total("tag=selesai").await, total("tag=cek%20odp").await),
+        (1, 0)
+    );
+    let many: Vec<String> = (0..20).map(|n| format!("t{n}")).collect();
+    let (_, b) = change(json!({ "add": many, "devices": ["SR-3", "SR-1", "TIDAK-ADA"] })).await;
+    assert_eq!((&b["devices"], &b["full"]), (&json!(2), &json!(1)), "{b}");
+    assert_eq!(
+        change(json!({ "add": ["a'b"], "devices": ["SR-1"] }))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        change(json!({ "add": ["a"] })).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    for id in ids {
+        for table in [
+            "acs_device_tags WHERE device_id",
+            "acs_device_state WHERE device_id",
+            "acs_devices WHERE id",
+        ] {
+            exec(s, d, &format!("DELETE FROM {table} = {id}")).await;
+        }
+    }
+}
+
 async fn import_and_ports(s: &Arc<AppState>, d: Dialect, op: &str) {
     let wan = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.";
     let entry = json!({ "_value": "", "_type": "xsd:string" });
@@ -656,6 +763,7 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     assert_eq!(b["total"], 1, "{b}");
     let (_, b) = api(&s, "GET", "/devices?tag=lain", TOKEN, Value::Null).await;
     assert_eq!(b["total"], 0, "{b}");
+    device_filters(&s, d).await;
 
     // konfigurasi satu modem
     let (st, c) = api(

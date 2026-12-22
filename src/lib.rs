@@ -14,6 +14,7 @@ pub mod crypto;
 pub mod cwmp;
 pub mod db;
 pub mod devconfig;
+pub mod device_filter;
 pub mod devices;
 pub mod import;
 pub mod jobs;

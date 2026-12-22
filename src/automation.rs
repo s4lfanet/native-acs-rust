@@ -54,6 +54,28 @@ pub fn valid_tag(t: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || " ._-".contains(c))
 }
 
+/// Rapikan tag dari pengguna: huruf kecil, spasi tunggal, unik.
+pub fn clean_tags(raw: &[String]) -> Res<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
+    for t in raw {
+        let t = t
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        if t.is_empty() {
+            continue;
+        }
+        if !valid_tag(&t) {
+            return Err(format!(
+                "tag \"{t}\" tidak valid (1–32: huruf, angka, spasi, titik, minus, garis bawah)"
+            ));
+        }
+        out.insert(t);
+    }
+    Ok(out)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Action {
@@ -342,23 +364,7 @@ impl Automation {
 
     /// Ganti seluruh tag sebuah modem (huruf kecil, unik, maks 20).
     pub async fn set_tags(&self, device_id: i64, raw: &[String]) -> Res<Vec<String>> {
-        let mut want = BTreeSet::new();
-        for t in raw {
-            let t = t
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            if t.is_empty() {
-                continue;
-            }
-            if !valid_tag(&t) {
-                return Err(format!(
-                    "tag \"{t}\" tidak valid (1–32: huruf, angka, spasi, titik, minus, garis bawah)"
-                ));
-            }
-            want.insert(t);
-        }
+        let want = clean_tags(raw)?;
         if want.len() > MAX_TAGS {
             return Err(format!("maksimal {MAX_TAGS} tag per modem"));
         }
@@ -370,6 +376,87 @@ impl Automation {
             self.add_tag(device_id, t).await?;
         }
         Ok(want.into_iter().collect())
+    }
+
+    pub async fn ids_of(&self, keys: &[String]) -> Res<Vec<i64>> {
+        let mut out = BTreeSet::new();
+        for key in keys {
+            out.extend(self.device_id(key).await?);
+        }
+        Ok(out.into_iter().collect())
+    }
+
+    pub async fn ids_matching(&self, filter: &crate::device_filter::Sql) -> Res<Vec<i64>> {
+        let sql = format!(
+            "SELECT id FROM acs_devices WHERE {} ORDER BY id",
+            filter.where_
+        );
+        let binds: Vec<&str> = filter.binds.iter().map(String::as_str).collect();
+        let rows = self.rows(&sql, &binds).await?;
+        Ok(rows.iter().map(|r| int(r, "id")).collect())
+    }
+
+    /// Hapus lalu tambah tag pada banyak modem sekaligus: semua berhasil atau tidak sama sekali.
+    /// Mengembalikan jumlah modem yang tagnya sudah penuh sehingga ada tag yang tidak ditambahkan.
+    pub async fn change_tags(
+        &self,
+        ids: &[i64],
+        add: &BTreeSet<String>,
+        remove: &BTreeSet<String>,
+    ) -> Res<i64> {
+        const CHUNK: usize = 500;
+        let mut tx = self.pool.begin().await.map_err(err)?;
+        let mut full = 0;
+        for chunk in ids.chunks(CHUNK) {
+            // Angka dari DB sendiri, aman ditanam ke SQL.
+            let list = chunk
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            for tag in remove {
+                let sql =
+                    format!("DELETE FROM acs_device_tags WHERE tag = $1 AND device_id IN ({list})");
+                sqlx::query(self.sql(&sql))
+                    .bind(tag.clone())
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(err)?;
+            }
+            for tag in add {
+                let sql = format!(
+                    "INSERT INTO acs_device_tags (device_id, tag) SELECT d.id, $1 FROM acs_devices d \
+                     WHERE d.id IN ({list}) \
+                     AND (SELECT COUNT(*) FROM acs_device_tags t WHERE t.device_id = d.id) < {MAX_TAGS} \
+                     ON CONFLICT (device_id, tag) DO NOTHING"
+                );
+                sqlx::query(self.sql(&sql))
+                    .bind(tag.clone())
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(err)?;
+            }
+            if add.is_empty() {
+                continue;
+            }
+            let wanted = add
+                .iter()
+                .map(|t| format!("'{t}'")) // sudah lolos `valid_tag`: tanpa tanda kutip
+                .collect::<Vec<_>>()
+                .join(",");
+            let sql = format!(
+                "SELECT COUNT(*) AS n FROM acs_devices d WHERE d.id IN ({list}) AND (SELECT COUNT(*) \
+                 FROM acs_device_tags t WHERE t.device_id = d.id AND t.tag IN ({wanted})) < {}",
+                add.len()
+            );
+            let row = sqlx::query(self.sql(&sql))
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(err)?;
+            full += int(&row, "n");
+        }
+        tx.commit().await.map_err(err)?;
+        Ok(full)
     }
 
     // ------------------------------------------------------------ aturan

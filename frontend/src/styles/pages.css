@@ -162,3 +162,10 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .dist .up{fill:var(--chart-up)}.dist .late{fill:var(--chart-late)}.dist .down{fill:var(--chart-down)}
 .warnings{color:var(--warning)}.warnings li+li{margin-top:var(--s1)}
 .muted+.facts{margin-top:var(--s4)}
+
+/* Daftar perangkat: saringan dan pilihan */
+.filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:var(--s4)}
+.applied{margin-top:0}
+.selection{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center}
+.table.pickable .c-serial{position:relative;padding-left:48px}
+.pick{position:absolute;left:0;top:0;bottom:0;width:48px;display:flex;align-items:center;justify-content:center;cursor:pointer}

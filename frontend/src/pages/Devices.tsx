@@ -1,8 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Search, SlidersHorizontal, Tag, X } from 'lucide-react';
 import { api, useLoad } from '../api';
-import { Card, DeviceTable, Loading, PageHead, Pager, Stale, Updated } from '../ui';
+import { Card, DeviceTable, Loading, PageHead, Pager, Stale, Updated, useMe } from '../ui';
+import { FilterPanel, type Group, type TagCount } from '../devices/FilterPanel';
+import { TagDialog, type Target } from '../devices/TagDialog';
+import { describe, readFilters, type FilterKey, type Filters } from '../devices/filters';
 import type { Device, Overview } from '../types';
 
 const PER = 50;
@@ -11,21 +14,30 @@ let lastSearch = '';
 let lastScroll = 0;
 export const devicesPath = () => '/perangkat' + lastSearch;
 
+const clean = (next: Record<string, string | undefined>) => Object.fromEntries(Object.entries(next).filter((e): e is [string, string] => !!e[1]));
+
 export default function Devices() {
   const navigate = useNavigate();
+  const canEdit = useMe().role !== 'viewer';
   const [params, setParams] = useSearchParams();
-  const page = Number(params.get('page')) || 1, status = params.get('status') || '', q = params.get('q') || '', tag = params.get('tag') || '', sort = params.get('sort') || '';
-  const [text, setText] = useState(q);
+  const page = Number(params.get('page')) || 1, sort = params.get('sort') || '';
+  const filters = readFilters(params);
+  const key = new URLSearchParams(filters).toString();
+  const [text, setText] = useState(filters.q ?? '');
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Map<string, string[]>>(new Map());
+  const [target, setTarget] = useState<Target | null>(null);
+  const [message, setMessage] = useState('');
   const { data, error, at, reload } = useLoad(() => {
-    const p = new URLSearchParams({ per_page: String(PER), page: String(page) });
-    if (status) p.set('presence', status);
-    if (q) p.set('q', q);
-    if (tag) p.set('tag', tag);
-    if (sort) p.set('sort', sort);
-    return Promise.all([api<{ devices: Device[]; total: number }>('/devices?' + p), api<Overview>('/overview'), api<{ tags: { tag: string; count: number }[] }>('/tags').catch(() => ({ tags: [] }))]);
-  }, [page, status, q, tag, sort], true);
+    const p = new URLSearchParams(clean({ ...filters, sort, per_page: String(PER), page: String(page) }));
+    return Promise.all([
+      api<{ devices: Device[]; total: number }>('/devices?' + p), api<Overview>('/overview'),
+      api<{ tags: TagCount[] }>('/tags').catch(() => ({ tags: [] })), api<{ groups: Group[] }>('/device-facets'),
+    ]);
+  }, [page, key, sort], true);
   const search_ = params.toString();
-  useEffect(() => { setText(q); }, [q]);
+  useEffect(() => { setText(filters.q ?? ''); }, [filters.q]);
+  useEffect(() => { setPicked(new Map()); setMessage(''); }, [key]);
   useEffect(() => {
     const next = search_ ? '?' + search_ : '';
     if (next !== lastSearch) { lastSearch = next; lastScroll = 0; }
@@ -33,43 +45,66 @@ export default function Devices() {
   const loaded = !!data;
   useEffect(() => { if (loaded && lastScroll) { scrollTo(0, lastScroll); lastScroll = 0; } }, [loaded]);
 
-  const link = (next: Record<string, string>) => Object.fromEntries(Object.entries(next).filter(([, v]) => v));
-  const search = (e: FormEvent) => { e.preventDefault(); setParams(link({ q: text.trim(), status, tag, sort })); };
-  const open = (key: string) => { lastScroll = scrollY; navigate('/perangkat/' + encodeURIComponent(key)); };
-  const d = data?.[1].devices;
+  const change = (next: Filters) => setParams(clean({ ...filters, ...next, sort }));
+  const search = (e: FormEvent) => { e.preventDefault(); change({ q: text.trim() }); };
+  const openDevice = (id: string) => { lastScroll = scrollY; navigate('/perangkat/' + encodeURIComponent(id)); };
+  const d = data?.[1].devices, devices = data?.[0].devices ?? [], total = data?.[0].total ?? 0, tags = data?.[2].tags ?? [];
+  const presence = filters.presence ?? '';
+  const inPanel = Object.keys(filters).filter((k) => k !== 'q' && k !== 'presence').length, active = Object.entries(filters).filter(([k]) => k !== 'presence') as [FilterKey, string][];
+
+  const pick = (rows: Device[], on: boolean) => {
+    const next = new Map(picked);
+    for (const r of rows) { if (on) next.set(r.device_key, r.tags ?? []); else next.delete(r.device_key); }
+    setPicked(next);
+  };
+  const tagPicked = () => setTarget({ title: `Tag untuk ${picked.size} modem`, count: picked.size, devices: [...picked.keys()], tags: [...new Set([...picked.values()].flat())].sort() });
+  const tagAll = () => setTarget({ title: `Tag untuk ${total} modem hasil saringan`, count: total, filter: filters, tags: tags.map((t) => t.tag) });
+  const tagOne = (r: Device) => setTarget({ title: `Tag ${r.serial_number}`, count: 1, devices: [r.device_key], tags: r.tags ?? [] });
+  const done = (text_?: string) => { setTarget(null); if (text_) { setMessage(text_); setPicked(new Map()); reload(); } };
+
   return (
     <>
       <PageHead title="Perangkat" sub={<Updated at={at} />} />
       <div className="toolbar">
         <nav className="segmented" aria-label="Saring status">
-          {([['', 'Semua', d?.total], ['active', 'Aktif', d?.online], ['stale', 'Terlambat', d?.stale], ['offline', 'Offline', d?.offline]] as const).map(([key, label, n]) => (
-            <Link key={key} to={{ search: new URLSearchParams(link({ status: key, q, tag, sort })).toString() }} aria-current={key === status}>{label} <small>{n}</small></Link>
+          {([['', 'Semua', d?.total], ['active', 'Aktif', d?.online], ['stale', 'Terlambat', d?.stale], ['offline', 'Offline', d?.offline]] as const).map(([value, label, n]) => (
+            <Link key={value} to={{ search: new URLSearchParams(clean({ ...filters, presence: value, sort })).toString() }} aria-current={value === presence}>{label} <small>{n}</small></Link>
           ))}
         </nav>
         <form className="search" onSubmit={search} role="search">
           <Search size={16} aria-hidden="true" />
           <input type="search" aria-label="Cari perangkat" placeholder="Serial, MAC, model, IP, PPPoE, atau SSID" value={text} onChange={(e) => setText(e.target.value)} />
         </form>
-        {data && data[2].tags.length > 0 && (
-          <div><select aria-label="Saring tag" value={tag} onChange={(e) => setParams(link({ q, status, tag: e.target.value, sort }))}>
-            <option value="">Semua tag</option>
-            {data[2].tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.count})</option>)}
-          </select></div>
-        )}
-        <div><select aria-label="Urutkan" value={sort} onChange={(e) => setParams(link({ q, status, tag, sort: e.target.value }))}>
+        <button type="button" className="btn" aria-expanded={open} aria-controls="saringan" onClick={() => setOpen(!open)}><SlidersHorizontal size={16} aria-hidden="true" />Saringan{inPanel > 0 && ` (${inPanel})`}</button>
+        <div><select aria-label="Urutkan" value={sort} onChange={(e) => setParams(clean({ ...filters, sort: e.target.value }))}>
           <option value="">Urutan daftar</option>
           <option value="inform">Inform terbaru</option>
           <option value="rx">Redaman terburuk</option>
         </select></div>
-        {(q || status || tag) && <button type="button" className="btn" onClick={() => { setText(''); setParams({}); }}>Reset saringan</button>}
       </div>
+      {open && data && <FilterPanel groups={data[3].groups} tags={tags} value={filters} change={change} />}
+      {active.length > 0 && (
+        <div className="tagrow applied" aria-label="Saringan aktif">
+          {active.map(([k, v]) => <span className="tag" key={k}>{describe(k, v)}<button type="button" className="ghost" aria-label={'Hapus saringan ' + describe(k, v)} onClick={() => change({ [k]: '' })}><X size={12} /></button></span>)}
+          <button type="button" className="btn small" onClick={() => { setText(''); setParams(clean({ sort })); }}>Reset saringan</button>
+        </div>
+      )}
+      {message && <p className="msg ok" role="status">{message}</p>}
       {!data ? <Loading error={error} retry={reload} /> : (
         <>
           <Stale error={error} at={at} retry={reload} />
-          <Card flush><DeviceTable devices={data[0].devices} onOpen={open} empty={q || status || tag ? 'Tidak ada modem yang cocok dengan saringan ini.' : 'Belum ada modem yang melapor.'} /></Card>
-          <Pager page={page} per={PER} total={data[0].total} go={(n) => setParams(link({ q, status, tag, sort, page: n > 1 ? String(n) : '' }))} />
+          {canEdit && total > 0 && (
+            <div className="selection">
+              <label className="check"><input type="checkbox" checked={devices.every((r) => picked.has(r.device_key))} onChange={(e) => pick(devices, e.target.checked)} />{picked.size ? `${picked.size} dipilih` : 'Pilih semua di halaman ini'}</label>
+              {picked.size > 0 && <button type="button" className="btn small primary" onClick={tagPicked}><Tag size={14} aria-hidden="true" />Atur tag</button>}
+              {!picked.size && (active.length > 0 || presence) && <button type="button" className="btn small" onClick={tagAll}><Tag size={14} aria-hidden="true" />Atur tag {total} hasil saringan</button>}
+            </div>
+          )}
+          <Card flush><DeviceTable devices={devices} onOpen={openDevice} onTag={canEdit ? tagOne : undefined} pick={canEdit ? { has: (k) => picked.has(k), toggle: (r, on) => pick([r], on) } : undefined} empty={active.length || presence ? 'Tidak ada modem yang cocok dengan saringan ini.' : 'Belum ada modem yang melapor.'} /></Card>
+          <Pager page={page} per={PER} total={total} go={(n) => setParams(clean({ ...filters, sort, page: n > 1 ? String(n) : '' }))} />
         </>
       )}
+      {target && <TagDialog target={target} suggestions={tags.map((t) => t.tag)} close={done} />}
     </>
   );
 }
