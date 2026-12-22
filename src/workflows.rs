@@ -59,6 +59,8 @@ pub struct Args {
     /// `add_wan`: `pppoe`, `dhcp`, atau `bridge`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan: Option<crate::wan::Options>,
 }
 
 /// Ingatan antar-langkah.
@@ -80,6 +82,13 @@ pub struct Memo {
     pub(crate) before: Vec<u32>,
     #[serde(default)]
     pub(crate) sets: u32,
+    /// Pelengkap `add_wan`: indeks berikutnya, yang sedang dicoba, dan yang dilewati.
+    #[serde(default)]
+    pub(crate) extra: usize,
+    #[serde(default)]
+    pub(crate) trying: Option<String>,
+    #[serde(default)]
+    pub(crate) skipped: Vec<String>,
     /// Path yang harus dibaca ulang sebelum memutuskan langkah berikutnya.
     #[serde(default)]
     refresh: Vec<String>,
@@ -462,7 +471,38 @@ fn txt(r: &AnyRow, c: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `true`/`false` untuk parameter yang ternyata bertipe angka.
+fn as_type(value: String, typ: &str) -> String {
+    match (value.as_str(), typ) {
+        ("true", "int" | "unsignedInt") => "1".into(),
+        ("false", "int" | "unsignedInt") => "0".into(),
+        _ => value,
+    }
+}
+
 impl Automation {
+    /// Tipe yang dilaporkan modem untuk parameter di bawah `prefix`; yang tanpa tipe tidak ikut.
+    async fn types_of(&self, device_id: i64, prefix: &str) -> Res<BTreeMap<String, &'static str>> {
+        let rows = sqlx::query(self.sql(
+            "SELECT path, xsd_type FROM acs_parameters WHERE device_id = $1 AND path LIKE $2",
+        ))
+        .bind(device_id)
+        .bind(format!("{prefix}%"))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(rows
+            .iter()
+            .filter(|r| !txt(r, "xsd_type").is_empty())
+            .map(|r| {
+                (
+                    txt(r, "path"),
+                    crate::devconfig::xsd_of(&txt(r, "xsd_type")),
+                )
+            })
+            .collect())
+    }
+
     /// Buat workflow; satu yang berjalan per modem per jenis. `auto` (dari preset): lewati bila baru selesai.
     pub async fn create_workflow(
         &self,
@@ -564,6 +604,7 @@ impl Automation {
                 )
                 .await;
         }
+        let mut memo: Memo = serde_json::from_str(&txt(w, "memo")).unwrap_or_default();
         let last = num(w, "last_task_id");
         if last > 0 {
             let t = sqlx::query(
@@ -581,20 +622,25 @@ impl Automation {
                         let why = Some(txt(&t, "fault_string"))
                             .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| other.to_string());
-                        return self
-                            .finish_workflow(
-                                id,
-                                false,
-                                &format!("tugas {} gagal: {why}", txt(&t, "rpc")),
-                            )
-                            .await;
+                        // Pelengkap yang ditolak modem tidak membatalkan WAN yang sudah jadi.
+                        if let Some(label) = memo.trying.take() {
+                            memo.skipped.push(format!("{label} ditolak modem ({why})"));
+                            memo.refresh.clear();
+                        } else {
+                            return self
+                                .finish_workflow(
+                                    id,
+                                    false,
+                                    &format!("tugas {} gagal: {why}", txt(&t, "rpc")),
+                                )
+                                .await;
+                        }
                     }
                 }
             }
         }
         let steps = num(w, "steps");
         let args: Args = serde_json::from_str(&txt(w, "args")).unwrap_or_default();
-        let mut memo: Memo = serde_json::from_str(&txt(w, "memo")).unwrap_or_default();
         let step = if !memo.refresh.is_empty() {
             Step::Refresh(
                 std::mem::take(&mut memo.refresh),
@@ -629,7 +675,13 @@ impl Automation {
             }
             Step::Set(items, note) => {
                 let mut params = Vec::new();
+                // Nama parameter WAN bersifat vendor: pakai tipe yang dilaporkan modem.
+                let types = match txt(w, "kind").as_str() {
+                    crate::wan::KIND => self.types_of(num(w, "device_id"), WCD).await?,
+                    _ => BTreeMap::new(),
+                };
                 for (name, value, typ) in items {
+                    let typ = types.get(&name).copied().unwrap_or(typ);
                     let value = match value {
                         Some(v) => {
                             memo.refresh.push(name.clone());
@@ -641,6 +693,7 @@ impl Automation {
                             .and_then(|c| c.decrypt(&txt(w, "secret")))
                             .ok_or("rahasia workflow tidak bisa dibaca")?,
                     };
+                    let value = as_type(value, typ);
                     params.push(ParamValue {
                         name,
                         value,

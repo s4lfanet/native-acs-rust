@@ -33,6 +33,14 @@
   .table.devices .c-seen{grid-area:5/1;color:var(--text-muted)}
   .table.devices .c-seen::before{content:"Inform"}
   .table.devices .c-menu{grid-area:5/2;justify-content:flex-end;align-self:end}
+  .table.clients tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s3)}
+  .table.clients td{width:auto;min-height:24px}
+  .table.clients td::before{content:none}
+  .table.clients td:nth-child(1){grid-area:1/1;justify-content:flex-start;font-weight:500}
+  .table.clients td:nth-child(2){grid-area:2/1;justify-content:flex-start;text-align:left}
+  .table.clients td:nth-child(3){grid-area:2/2}
+  .table.clients td:nth-child(4){grid-area:3/1/4/3;justify-content:flex-start;color:var(--text-muted)}
+  .table.clients td:nth-child(5){grid-area:1/2;justify-content:flex-end}
   .param,.param.two{grid-template-columns:minmax(0,1fr) 44px}
   .param>:first-child{grid-column:1/-1}
   .param:not(.two)>:last-child{grid-column:2;grid-row:2}

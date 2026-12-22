@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+- **Tambah WAN lebih lengkap**: PPPoE, DHCP, IP statis, bridge PPPoE, atau bridge IP; VLAN tag atau tanpa tag; prioritas 802.1p; layanan; NAT; mode IP; MTU; dan ikatan ke port LAN atau WiFi. Pelengkap yang ditolak modem dilewati dan disebut di hasil, WAN-nya tetap jadi
+- **Daftar WAN** menampilkan tipe, VLAN dan tag, prioritas, layanan, NAT, mode IP, dan port yang terikat, termasuk nama parameter khas Huawei, ZTE, FiberHome, CT-COM, dan CMCC
+- **WiFi dan WAN diringkas**: satu baris per SSID atau WAN, pengaturannya muncul saat diklik
+- **Perangkat terhubung** tampil di Ringkasan modem: nama, WiFi atau kabel, IP, MAC, dan sinyal, dengan tombol baca ulang. Perangkat yang sudah pergi tidak lagi ikut terdaftar
+- VLAN dan status aktif WAN yang membawa TR-069 tidak bisa diubah dari halaman Konfigurasi, agar modem tidak terputus dari ACS
+
 ## 0.20.0
 - **Perubahan langsung diterapkan.** Modem dipanggil otomatis (Connection Request) begitu ada tugas dari web: WiFi, parameter, WAN, reboot, workflow, dan operasi massal. Sebelumnya sebagian besar menunggu Inform berikutnya
 - **Tambah WAN dan workflow selesai dalam satu sesi**, tidak lagi satu langkah per menit

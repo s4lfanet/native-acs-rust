@@ -758,13 +758,30 @@ impl TaskQueue {
         task_id: i64,
         params: &[crate::cwmp::model::ParamValue],
     ) -> Result<usize, sqlx::Error> {
-        let row = sqlx::query(self.q("SELECT d.id FROM acs_devices d JOIN acs_tasks t ON t.device_key = d.device_key WHERE t.id = $1"))
+        let row = sqlx::query(self.q("SELECT d.id, t.payload, CASE WHEN t.payload_encrypted THEN 1 ELSE 0 END AS enc FROM acs_devices d JOIN acs_tasks t ON t.device_key = d.device_key WHERE t.id = $1"))
             .bind(task_id)
             .fetch_optional(&self.pool)
             .await?;
         let Some(row) = row else { return Ok(0) };
         let device_id = row_id(&row)?;
         let mut tx = self.pool.begin().await?;
+        // Tabel klien dibaca utuh: yang sudah pergi harus hilang, bukan tetap tampak tersambung.
+        if let Ok(AcsRequest::GetParameterValues { names }) = self.decode_payload(
+            &get_str(&row, "payload").unwrap_or_default(),
+            get_i64(&row, "enc") == 1,
+        ) {
+            for name in names.iter().filter(|n| n.is_empty() || n.ends_with('.')) {
+                sqlx::query(self.q(
+                    "DELETE FROM acs_parameters WHERE device_id = $1 AND substr(path, 1, $2) = $3 \
+                     AND (path LIKE '%.AssociatedDevice.%' OR path LIKE '%.Hosts.Host.%')",
+                ))
+                .bind(device_id)
+                .bind(name.len() as i32)
+                .bind(name.clone())
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
         upsert_params(&mut tx, self.d, device_id, params).await?;
         crate::persist::store_state(&mut tx, self.d, device_id, params).await?;
         tx.commit().await?;

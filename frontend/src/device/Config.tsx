@@ -1,23 +1,25 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { api, useLoad } from '../api';
-import { Card, Empty, Field, Loading, useAsk } from '../ui';
+import { Badge, Card, Empty, Field, Loading, useAsk } from '../ui';
 import { Tabs } from '../components/Tabs';
+import type { Client } from './Clients';
 
 type ConfigField = { name: string; label: string; value: string; kind: 'bool' | 'number' | 'text'; secret: boolean; editable: boolean; options: string[] };
 type Section = { section: string; base: string; title: string | null; fields: ConfigField[] };
-type Host = { name: string; ip: string; mac: string; iface: string; active: boolean };
-type Client = { wifi: string; ssid: string; mac: string; ip: string; signal: string };
+type Host = { name: string; ip: string; mac: string; iface: string; active: boolean | null };
 
 const TABS: [string, string][] = [['wifi', 'WiFi'], ['wan', 'WAN'], ['lan', 'LAN'], ['admin', 'Admin web'], ['mgmt', 'Manajemen'], ['hosts', 'Klien LAN']];
-const LABELS = new Map([['SSID', 'Nama WiFi'], ['KeyPassphrase', 'Kunci WiFi'], ['PreSharedKey', 'Kunci PSK'], ['Enable', 'Aktif'], ['Channel', 'Kanal'], ['SSIDAdvertisementEnabled', 'Siarkan nama'], ['Username', 'Nama pengguna'], ['Password', 'Kata sandi'], ['VLANID', 'VLAN ID'], ['TotalAssociations', 'Klien tersambung'], ['BeaconType', 'Keamanan'], ['ModeEnabled', 'Keamanan'], ['IEEE11iEncryptionModes', 'Enkripsi WPA2'], ['WPAEncryptionModes', 'Enkripsi WPA'], ['AutoChannelEnable', 'Kanal otomatis'], ['TransmitPower', 'Daya pancar (%)'], ['Standard', 'Standar'], ['OperatingFrequencyBand', 'Band']]);
+const LABELS = new Map([['SSID', 'Nama WiFi'], ['KeyPassphrase', 'Kunci WiFi'], ['PreSharedKey', 'Kunci PSK'], ['Enable', 'Aktif'], ['Channel', 'Kanal'], ['SSIDAdvertisementEnabled', 'Siarkan nama'], ['Username', 'Nama pengguna'], ['Password', 'Kata sandi'], ['VLANID', 'VLAN ID'], ['TotalAssociations', 'Klien tersambung'], ['BeaconType', 'Keamanan'], ['ModeEnabled', 'Keamanan'], ['IEEE11iEncryptionModes', 'Enkripsi WPA2'], ['WPAEncryptionModes', 'Enkripsi WPA'], ['AutoChannelEnable', 'Kanal otomatis'], ['TransmitPower', 'Daya pancar (%)'], ['Standard', 'Standar'], ['OperatingFrequencyBand', 'Band'], ['VLANEnable', 'Tag VLAN'], ['VLANMode', 'Mode VLAN (kode modem)'], ['Mode', 'Mode VLAN (kode modem)'], ['8021p', 'Prioritas 802.1p'], ['NATEnabled', 'NAT'], ['IPMode', 'Mode IP (kode modem)'], ['ServiceList', 'Layanan'], ['ConnectionType', 'Tipe koneksi'], ['ConnectionStatus', 'Status'], ['ExternalIPAddress', 'Alamat IP'], ['MACAddress', 'MAC'], ['MaxMTUSize', 'MTU'], ['MaxMRUSize', 'MTU (MRU)'], ['Name', 'Nama']]);
 const OPTION_LABELS = new Map([['None', 'Terbuka (tanpa kata sandi)'], ['Basic', 'Basic / WEP'], ['11i', 'WPA2'], ['WPAand11i', 'WPA + WPA2'], ['AESEncryption', 'AES'], ['TKIPEncryption', 'TKIP'], ['TKIPandAESEncryption', 'TKIP + AES']]);
 
 const isOn = (v: string) => v === '1' || v.toLowerCase() === 'true';
 
 export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: string; canEdit: boolean; onQueued: () => void }) {
   const path = `/devices/${encodeURIComponent(deviceKey)}/config`;
-  const { data, error, reload } = useLoad(() => api<{ sections: Section[]; hosts: Host[]; wifi_clients: Client[] }>(path), [deviceKey]);
+  const { data, error, reload } = useLoad(() => api<{ sections: Section[]; hosts: Host[]; clients: Client[] }>(path), [deviceKey]);
   const [tab, setTab] = useState('');
+  const [open, setOpen] = useState('');
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [note, setNote] = useState<{ text: string; tone: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
     setBusy(true);
     try {
       const r = await api<{ task_id: number }>(path, { method: 'POST', body: { changes: changes.map(([name, value]) => ({ name, value })) } });
-      setNote({ text: `Perubahan dijadwalkan (tugas #${r.task_id}). Modem sedang dipanggil.`, tone: 'ok' });
+      setNote({ text: `Perubahan dijadwalkan (tugas #${r.task_id}).`, tone: 'ok' });
       setEdits({});
       onQueued();
       reload();
@@ -68,6 +70,8 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
       placeholder={f.secret ? 'Kosongkan bila tetap' : undefined} value={value} onChange={(e) => set(f, e.target.value)} />;
   };
 
+  const fields = (s: Section) => <div className="fields">{s.fields.map((f) => <Field key={f.name} label={LABELS.get(f.label) ?? f.label}>{input(f)}</Field>)}</div>;
+
   return (
     <Card title="Konfigurasi">
       {!tabs.length ? <Empty>Modem belum melaporkan parameter konfigurasi. Jalankan “Segarkan parameter” dulu.</Empty> : (
@@ -77,23 +81,21 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
             <table className="table">
               <thead><tr><th>Nama</th><th>IP</th><th>MAC</th><th>Antarmuka</th><th>Aktif</th></tr></thead>
               <tbody>{data.hosts.map((h) => (
-                <tr key={h.mac + h.ip}><td data-label="Nama">{h.name || '-'}</td><td data-label="IP" className="mono">{h.ip || '-'}</td><td data-label="MAC" className="mono">{h.mac || '-'}</td><td data-label="Antarmuka">{h.iface || '-'}</td><td data-label="Aktif">{h.active ? 'Ya' : 'Tidak'}</td></tr>
+                <tr key={h.mac + h.ip}><td data-label="Nama">{h.name || '-'}</td><td data-label="IP" className="mono">{h.ip || '-'}</td><td data-label="MAC" className="mono">{h.mac || '-'}</td><td data-label="Antarmuka">{h.iface || '-'}</td><td data-label="Aktif">{h.active === null ? '-' : h.active ? 'Ya' : 'Tidak'}</td></tr>
               ))}</tbody>
             </table>
+          ) : current === 'wifi' || current === 'wan' ? (
+            <ul className="accordion">{data.sections.filter((s) => group(s) === current).map((s) => (
+              <SectionRow key={s.base} section={s} open={open === s.base} toggle={() => setOpen(open === s.base ? '' : s.base)} edited={s.fields.some((f) => f.name in edits)} clients={current !== 'wifi' ? [] : data.clients.filter((c) => c.link === 'wifi' && s.base.endsWith(`.${c.wifi}.`) && !s.base.includes('.Radio.'))}>
+                {fields(s)}
+              </SectionRow>
+            ))}</ul>
           ) : data.sections.filter((s) => group(s) === current).map((s) => (
             <fieldset key={s.base} className="cfg">
               <legend className={s.title ? '' : 'mono'}>{s.title ?? s.base.replace(/^(InternetGatewayDevice|Device)\./, '')}</legend>
-              <div className="fields">{s.fields.map((f) => <Field key={f.name} label={LABELS.get(f.label) ?? f.label}>{input(f)}</Field>)}</div>
+              {fields(s)}
             </fieldset>
           ))}
-          {current === 'wifi' && data.wifi_clients.length > 0 && (
-            <table className="table">
-              <thead><tr><th>Perangkat WiFi (MAC)</th><th>SSID</th><th>IP</th><th>Sinyal</th></tr></thead>
-              <tbody>{data.wifi_clients.map((c) => (
-                <tr key={c.wifi + c.mac}><td data-label="MAC" className="mono">{c.mac}</td><td data-label="SSID">{c.ssid || 'WiFi ' + c.wifi}</td><td data-label="IP" className="mono">{c.ip || '-'}</td><td data-label="Sinyal">{c.signal || '-'}</td></tr>
-              ))}</tbody>
-            </table>
-          )}
           {canEdit && current !== 'hosts' && (
             <div className="actions save">
               <button type="submit" className="btn primary" disabled={busy || !changes.length}>Kirim {changes.length || ''} perubahan</button>
@@ -104,5 +106,31 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
         </form>
       )}
     </Card>
+  );
+}
+
+/** Satu SSID atau WAN: ringkasannya satu baris, pengaturannya baru muncul saat diklik. */
+function SectionRow({ section, open, toggle, edited, clients, children }: { section: Section; open: boolean; toggle: () => void; edited: boolean; clients: Client[]; children: ReactNode }) {
+  const get = (label: string) => section.fields.find((f) => f.label === label)?.value;
+  const enabled = get('Enable'), ssid = get('SSID'), security = get('BeaconType') ?? get('ModeEnabled');
+  const count = clients.length || Number(get('TotalAssociations')) || 0;
+  const title = section.title ?? section.base.replace(/^(InternetGatewayDevice|Device)\./, '').replace(/\.$/, '');
+  const id = 'section-' + section.base.replace(/\W/g, '-');
+  return (
+    <li>
+      <button type="button" className="accordion-head" aria-expanded={open} aria-controls={id} onClick={toggle}>
+        <span><strong>{ssid || title}</strong><small>{[ssid && title, get('ConnectionType'), get('VLANID') && 'VLAN ' + get('VLANID'), security && (security === 'None' ? 'terbuka' : OPTION_LABELS.get(security) ?? security), count > 0 && count + ' perangkat'].filter(Boolean).join(', ')}</small></span>
+        {edited && <Badge kind="stale">belum dikirim</Badge>}
+        {enabled !== undefined && <Badge kind={isOn(enabled) ? 'active' : ''}>{isOn(enabled) ? 'Aktif' : 'Mati'}</Badge>}
+        <ChevronDown size={18} aria-hidden="true" />
+      </button>
+      <div id={id} className="accordion-body" hidden={!open}>
+        {open && children}
+        {open && clients.length > 0 && (
+          <><h3>Perangkat di WiFi ini</h3>
+            <ul className="plain">{clients.map((c) => <li key={c.mac}><span>{c.name || 'Tanpa nama'}</span> <span className="mono muted">{[c.ip, c.mac].filter(Boolean).join(', ')}</span></li>)}</ul></>
+        )}
+      </div>
+    </li>
   );
 }

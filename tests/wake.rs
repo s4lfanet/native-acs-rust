@@ -194,3 +194,103 @@ async fn workflow_steps_continue_inside_the_session() {
     let w = a.workflows_of(9001).await.unwrap();
     assert_ne!(w[0]["status"], "running", "{w:?} {ran:?}");
 }
+
+/// WAN tetap jadi walau modem menolak satu pelengkap, dan yang ditolak disebut di hasil akhir.
+#[tokio::test]
+async fn rejected_extra_does_not_fail_the_wan() {
+    use salfanet_acs::cwmp::model::{Fault, ParamValue};
+    const WAN: &str = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.";
+    let (port, _) = modem("acs").await;
+    let (a, _dir) = setup(port).await;
+    let pv = |n: &str, v: &str, t: &str| ParamValue {
+        name: format!("{WAN}{n}"),
+        value: v.into(),
+        xsd_type: t.into(),
+    };
+    let mut have = vec![pv("1.WANIPConnection.1.Name", "1_TR069_R_VID_10", "string")];
+    a.tasks
+        .create(NewTask {
+            request: AcsRequest::GetParameterValues {
+                names: vec![WAN.into()],
+            },
+            ..task("admin")
+        })
+        .await
+        .unwrap();
+    let args: salfanet_acs::workflows::Args = serde_json::from_value(serde_json::json!({
+        "vlan": 30, "mode": "dhcp",
+        "wan": { "service": "INTERNET", "priority": 5, "mtu": 1400 }
+    }))
+    .unwrap();
+    let mut started = false;
+    let mut sent = vec![];
+    while let Some((id, req)) = a.tasks.next(DEV).await {
+        let out = match req {
+            AcsRequest::GetParameterValues { names } => {
+                Outcome::Response(Response::GetParameterValues {
+                    params: have
+                        .iter()
+                        .filter(|p| names.iter().any(|n| p.name.starts_with(n.as_str())))
+                        .cloned()
+                        .collect(),
+                })
+            }
+            AcsRequest::AddObject { object, .. } if object == WAN => {
+                have.push(pv("2.WANIPConnectionNumberOfEntries", "0", "unsignedInt"));
+                Outcome::Response(Response::AddObject {
+                    instance: 2,
+                    status: 0,
+                })
+            }
+            AcsRequest::AddObject { .. } => {
+                let c = "2.WANIPConnection.1.";
+                for (l, v, t) in [
+                    ("Enable", "0", "xsd:boolean"),
+                    ("ConnectionType", "", "xsd:string"),
+                    ("NATEnabled", "0", "xsd:boolean"),
+                    ("X_HW_VLAN", "0", "xsd:unsignedInt"),
+                    ("X_HW_VlanEnable", "0", "xsd:unsignedInt"),
+                    ("X_HW_PRI", "0", "xsd:unsignedInt"),
+                    ("MaxMTUSize", "1500", "xsd:unsignedInt"),
+                ] {
+                    have.push(pv(&format!("{c}{l}"), v, t));
+                }
+                Outcome::Response(Response::AddObject {
+                    instance: 1,
+                    status: 0,
+                })
+            }
+            AcsRequest::SetParameterValues { params, .. } => {
+                if params.iter().any(|p| p.name.ends_with("X_HW_PRI")) {
+                    Outcome::Fault(Fault::new(9007, "nilai ditolak"))
+                } else {
+                    for p in params {
+                        sent.push((p.name.clone(), p.value.clone(), p.xsd_type.clone()));
+                        have.iter_mut().find(|h| h.name == p.name).unwrap().value = p.value;
+                    }
+                    Outcome::Response(Response::SetParameterValues { status: 0 })
+                }
+            }
+            other => panic!("{other:?}"),
+        };
+        a.tasks.complete(DEV, id, out).await;
+        if !started {
+            started = true;
+            a.create_workflow(9001, "add_wan", &args, None, "admin", false)
+                .await
+                .unwrap();
+        }
+    }
+    let w = a.workflows_of(9001).await.unwrap();
+    assert_eq!(w[0]["status"], "done", "{w:?}");
+    let note = w[0]["note"].as_str().unwrap();
+    assert!(note.contains("prioritas 802.1p ditolak modem"), "{note}");
+    assert!(!note.contains("MTU"), "{note}");
+    // Saklar yang ternyata bertipe angka dikirim sebagai angka.
+    let c = format!("{WAN}2.WANIPConnection.1.");
+    let has = |l: &str, v: &str, t: &str| {
+        sent.contains(&(format!("{c}{l}"), v.to_string(), t.to_string()))
+    };
+    assert!(has("X_HW_VlanEnable", "1", "unsignedInt"), "{sent:?}");
+    assert!(has("MaxMTUSize", "1400", "unsignedInt"), "{sent:?}");
+}

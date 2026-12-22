@@ -10,6 +10,7 @@ import { ParamExplorer } from '../components/ParamExplorer';
 import { devicesPath } from './Devices';
 import Diagnostics from '../device/Diagnostics';
 import Summary from '../device/Summary';
+import Clients from '../device/Clients';
 import Config from '../device/Config';
 import Tags from '../device/Tags';
 import Workflows from '../device/Workflows';
@@ -69,7 +70,7 @@ export default function Device() {
   };
   const send = (request: object, done: string) => run(async () => {
     const t = await api<{ id?: number; task_id?: number }>('/tasks', { method: 'POST', body: { device_key: d.device_key, request, created_by: 'web', expires_in_secs: 3600 } });
-    return { text: `${done} (tugas #${t.id || t.task_id}). Modem sedang dipanggil.`, tone: 'ok' };
+    return { text: `${done} (tugas #${t.id || t.task_id})`, tone: 'ok' };
   });
   const connect = () => run(async () => {
     const r = await api<{ result?: string }>(`/devices/${d.id}/connection-request`, { method: 'POST', body: {} });
@@ -130,11 +131,12 @@ export default function Device() {
         </dl>
       </header>
       <Stale error={error} at={at} retry={reload} />
-      {note && <p className={'banner' + (note.tone === 'bad' ? ' bad' : '')} role="status">{note.text}</p>}
+      {note && <p className={'banner' + (note.tone === 'bad' ? ' bad' : note.tone === 'ok' ? ' info' : '')} role="status">{note.text}</p>}
       <Delivery deviceKey={d.device_key} tasks={tasks} wake={wake} />
       <Tabs tabs={tabs} current={tab} label="Bagian perangkat" idBase="dev" onChange={(k) => setSearch(k === 'ringkasan' ? {} : { tab: k }, { replace: true })} />
       {panel('ringkasan', <>
         <Summary state={state} />
+        <Clients key={'cl' + d.device_key} deviceKey={d.device_key} tr181={d.data_model === 'tr181'} canOperate={canOperate} onQueued={refresh} />
         <Card title="Informasi perangkat"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || '-'}</dd></div>)}</dl></Card>
       </>)}
       {panel('konfigurasi', <>
