@@ -1,43 +1,38 @@
-# Audit UI Native ACS (dasar: v0.14.0)
+# Audit UI Native ACS (dasar: v0.18.0, Ocean Teal)
 
 ## Halaman dan fitur
 
 | Rute | Halaman | Fitur | Akses |
 |---|---|---|---|
 | (tanpa sesi) | Masuk | akun; token hanya di mode terpadu | publik |
-| `/` | Ringkasan | hitungan aktif/lama diam/offline, tugas antre, modem perlu dicek, gangguan, status layanan | semua |
-| `/perangkat` | Perangkat | cari, saring status dan tag, halaman | semua |
-| `/perangkat/:key` | Detail | info, tag, kondisi layanan, konfigurasi, workflow, port forwarding, pemeliharaan, aksi, diagnostik, tugas, parameter | operator ubah; pemeliharaan admin |
-| `/tugas` | Tugas | saring status, batalkan antrean | semua |
-| `/gangguan` | Gangguan | saring kode fault | semua |
-| `/provision`, `/preset` | Aturan dan preset | daftar, editor, pratinjau | admin mengubah |
-| `/massal`, `/firmware` | Aksi massal, firmware | unggah, pratinjau, jalankan | admin |
-| `/pengaturan` | Pengaturan | URL ACS, NBI, parameter virtual, impor | admin mengubah |
-| `/pengguna`, `/pembaruan`, `/akun` | Sistem | akun, pembaruan, ganti sandi | admin / pemilik akun |
+| `/` | Dashboard | jumlah per status, tugas, gangguan, modem yang ditolak, perangkat bermasalah, status layanan | semua |
+| `/perangkat` | Perangkat | cari, saring status dan tag, urutkan, menu baris, halaman | semua |
+| `/perangkat/:key` | Detail | Ringkasan, Konfigurasi (WAN, WiFi, LAN, admin, manajemen, klien), Parameter, Diagnostik, Otomasi, Tugas & gangguan, Pemeliharaan | operator ubah; WAN dan pemeliharaan admin |
+| `/tugas`, `/gangguan` | Tugas, Gangguan | saring status atau kode, batalkan antrean, hasil lengkap | semua |
+| `/provision`, `/preset` | Provisioning, Preset | daftar, editor, pratinjau, pulihkan bawaan | admin mengubah |
+| `/massal`, `/firmware` | Operasi massal, Firmware | pratinjau target, jalankan, riwayat, unggah, hapus | admin |
+| `/sistem` | Informasi sistem | CPU, RAM, disk, database, pekerjaan terjadwal | semua |
+| `/pengaturan` | Pengaturan | URL ACS, akun modem, NBI, parameter virtual, impor | admin mengubah |
+| `/pengguna`, `/pembaruan`, `/akun` | Pengguna, Pembaruan, Akun saya | peran, sandi, versi | admin / pemilik akun |
 
-Komponen bersama (`ui.tsx`): PageHead, Card, Field, Badge, Time, Empty, Loading, DeviceTable, Pager, dialog konfirmasi. Folder `components/`, `ui/`, dan `api/` tidak ada.
+Dialog: satu dialog konfirmasi bersama (`useAsk`), termasuk isian sandi. `AGENTS.md`, `components/ui`, dan lint frontend tidak ada di repo.
 
 ## Temuan
 
-- **Hierarki:** halaman detail menumpuk 10 kartu tanpa pengelompokan; aksi berisiko (reboot, factory reset) berada di tengah gulungan. Provision dan Preset memakai satu kartu besar per baris.
-- **Parameter:** daftar datar 100 baris per halaman, tanpa pohon, tanpa salin path.
-- **Duplikasi:** dua gaya tab (`.tabs a`, `.tabs button`), tiga pola baris daftar (`.fw`, `.run`, `.feed`), blok warna gelap ditulis dua kali.
-- **CSS:** satu berkas 179 baris padat; aturan tambahan di bawah menimpa aturan di atas (`.facts small`, `h3`, `.tabs button`).
-- **Responsif:** tombol 32–40px di HP (di bawah 44px); tabel parameter sangat panjang di HP.
-- **Mode gelap:** tidak ada pilihan "ikuti sistem" setelah pengguna pernah mengganti tema.
-- **Aksesibilitas:** laci menu bukan dialog (fokus tidak terkurung, Escape tidak menutup); baris tabel hanya bisa diklik dengan tetikus selain tautan serial.
-- **Status data:** penyegaran yang gagal tidak diberi tahu; data lama tetap tampil seolah baru.
-- **Tipografi:** angka statistik 36px; judul 24px sama untuk HP dan desktop.
-- **Kembali dari detail:** saringan dan posisi gulir daftar perangkat hilang.
+- **Navigasi:** 9 dari 11 menu tersembunyi di balik dropdown; butuh dua klik dan tidak terlihat posisi saat ini.
+- **Dasbor:** panel laut tua besar mendominasi; total perangkat tidak punya angka sendiri; tabel bermasalah berdesakan di kolom dua pertiga.
+- **Muat ulang:** tombolnya ada di sebagian halaman saja, di tempat berbeda.
+- **Tab:** 7 tab detail harus digeser ke samping di HP. Saringan status memakai gaya tab yang sama dengan navigasi.
+- **Parameter:** rincian mendorong daftar ke bawah, jadi posisi hilang; di HP rincian dan daftar bertumpuk.
+- **Responsif:** titik ganti mengikuti lebar layar, tidak cocok bila sidebar bisa dibuka dan ditutup.
+- **Akses ditolak:** halaman admin melempar viewer ke Beranda tanpa penjelasan.
+- **CSS:** `.menu-list` punya dua cara penempatan, `.menu.right` dan `.table tr.selected` tidak terpakai.
+- **Mode gelap:** pilihan gelap di perangkat bermode terang sempat bisa berkedip terang.
 
 ## Potensi regresi yang dijaga
 
-Izin per peran, dialog konfirmasi, jeda muat ulang saat pengguna mengisi, nama berkas build tetap (`app.js`, `index.css`, font) karena ditanam Rust, CSP `script-src 'self'`.
+Izin per peran, dialog konfirmasi, jeda muat ulang saat mengisi, saringan dan gulir daftar, nama berkas build tetap karena ditanam Rust, CSP `script-src 'self'` dan `style-src 'self'`.
 
 ## Referensi
 
-`DESIGN-Ocean.md`, `Native-ACS-Ocean.html`, dan `Ocean-*.png` **tidak tersedia** di repo maupun lampiran, jadi arah visual mengikuti token di permintaan. Format DESIGN.md dan unslop dibaca dari repo aslinya; Carbon, Linear, Grafana, Vercel, dan Refactoring UI dipakai dari pengetahuan umum, tidak disalin.
-
-## Ukuran build sebelum redesign
-
-`app.js` 347.784 B, `index.css` 16.969 B.
+Isi repo unslop dan DESIGN.md dibaca. Linear, Cloudflare, UniFi, Grafana, Vercel, Carbon, dan Refactoring UI dipakai dari pengetahuan umum; tidak dibuka dan tidak ada yang disalin.
