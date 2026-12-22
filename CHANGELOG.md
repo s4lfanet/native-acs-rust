@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.19.0
 - **Tampilan baru Nordic Blue** terang dan gelap, dengan sidebar di kiri yang bisa diciutkan dan menjadi laci di HP
 - **Bilah atas**: lokasi halaman, waktu data terakhir, dan satu tombol muat ulang untuk semua halaman
 - **Dashboard**: empat statistik, distribusi status, Inform terbaru, dan tabel perangkat yang perlu diperiksa
