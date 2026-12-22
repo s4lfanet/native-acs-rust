@@ -1,8 +1,8 @@
 //! Endpoint HTTP CWMP untuk CPE.
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -170,6 +170,8 @@ impl CwmpMetrics {
 
 pub struct CwmpState {
     pub cfg: CwmpConfig,
+    /// Akun yang berlaku sekarang; bisa diganti dari web tanpa restart.
+    credentials: RwLock<Option<(String, String)>>,
     pub store: SessionStore,
     pub work: Arc<dyn WorkSource>,
     pub sink: Arc<dyn EventSink>,
@@ -184,6 +186,7 @@ impl CwmpState {
         let store = SessionStore::new(cfg.max_sessions, cfg.session_timeout);
         let limiter = PeerLimiter::new(cfg.limits.clone());
         Arc::new(Self {
+            credentials: RwLock::new(cfg.credentials.clone()),
             cfg,
             store,
             work,
@@ -193,6 +196,22 @@ impl CwmpState {
             pending: PendingList::new(1000),
             rejected: RejectedList::new(200),
         })
+    }
+
+    /// Akun CWMP yang berlaku (nama pengguna, kata sandi).
+    pub fn credentials(&self) -> Option<(String, String)> {
+        self.credentials
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Ganti akun CWMP. Blokir IP dan daftar tolakan ikut dikosongkan supaya
+    /// modem yang tadinya salah akun bisa langsung mencoba lagi.
+    pub fn set_credentials(&self, credentials: Option<(String, String)>) {
+        *self.credentials.write().unwrap_or_else(|e| e.into_inner()) = credentials;
+        self.limiter.reset_auth();
+        self.rejected.clear();
     }
 
     /// Menutup sesi idle. Dipanggil berkala oleh `spawn_sweeper`.
@@ -298,8 +317,8 @@ async fn handle(
         st.metrics.auth_blocked.fetch_add(1, Ordering::Relaxed);
         return too_many(secs);
     }
-    if let Some(creds) = &st.cfg.credentials {
-        if !auth_ok(&headers, creds) {
+    if let Some(creds) = st.credentials() {
+        if !auth_ok(&headers, &creds) {
             return auth_failed(&st, &headers, peer);
         }
         st.limiter.auth_succeeded(peer);

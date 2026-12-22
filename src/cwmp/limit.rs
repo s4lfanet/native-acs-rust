@@ -152,6 +152,15 @@ impl PeerLimiter {
         }
     }
 
+    /// Lepas semua blokir dan hitungan gagal (akun CWMP baru saja diganti).
+    pub fn reset_auth(&self) {
+        let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        for e in map.values_mut() {
+            e.fails = 0;
+            e.blocked_until = None;
+        }
+    }
+
     /// Satu Inform (awal sesi) dari IP ini. `None` = tabel penuh (tidak dibatasi).
     pub fn inform(&self, ip: IpAddr, now: Instant) -> Option<Verdict> {
         let max = self.cfg.informs_per_min;

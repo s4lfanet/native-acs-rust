@@ -1013,3 +1013,63 @@ async fn default_admin_is_created_once_flagged_and_recoverable() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn cwmp_account_is_changed_from_web_and_stored_encrypted() {
+    use salfanet_acs::cwmp::server::{CwmpConfig, CwmpState};
+    use salfanet_acs::cwmp::session::{LogSink, NoWork};
+    use salfanet_acs::tasks::TaskQueue;
+
+    let (_d, s) = standalone(None).await;
+    let mut s = Arc::into_inner(s).unwrap();
+    s.cfg.field_cipher = Some(salfanet_acs::crypto::FieldCipher::from_secret("uji"));
+    s.tasks = Some(Arc::new(TaskQueue::new(
+        s.pool.clone(),
+        Dialect::Sqlite,
+        s.cfg.field_cipher.clone(),
+    )));
+    s.cwmp = Some(CwmpState::new(
+        CwmpConfig {
+            bind: "127.0.0.1:0".parse().unwrap(),
+            credentials: Some(("acs".into(), "lama".into())),
+            session_timeout: std::time::Duration::from_secs(30),
+            max_sessions: 10,
+            max_rpcs_per_session: 10,
+            max_body_bytes: 1 << 20,
+            max_concurrent: 10,
+            request_timeout: std::time::Duration::from_secs(5),
+            limits: salfanet_acs::cwmp::limit::LimitConfig::off(),
+            enrolment: salfanet_acs::cwmp::enrolment::Enrolment::Open,
+        },
+        Arc::new(NoWork),
+        Arc::new(LogSink),
+    ));
+    let s = Arc::new(s);
+    let put = |body: &str| {
+        Request::put("/api/v1/settings/cwmp")
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let creds = || s.cwmp.as_ref().unwrap().credentials().unwrap();
+
+    let (st, _) = call(&s, put(r#"{"username":"a:b","password":"x"}"#)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(creds().0, "acs");
+
+    let (st, body) = call(&s, put(r#"{"username":"modem","password":"sandi-baru"}"#)).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(!body.contains("sandi-baru"), "{body}");
+    assert_eq!(creds(), ("modem".to_string(), "sandi-baru".to_string()));
+
+    // Kata sandi kosong = tetap.
+    let (st, _) = call(&s, put(r#"{"username":"modem2"}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(creds(), ("modem2".to_string(), "sandi-baru".to_string()));
+
+    let auto = salfanet_acs::automation_api::context(&s).unwrap();
+    assert_eq!(auto.cwmp_saved().await.unwrap(), Some(creds()));
+    let stored = auto.setting("cwmp_password").await.unwrap().unwrap();
+    assert!(!stored.contains("sandi-baru"));
+}

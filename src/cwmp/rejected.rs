@@ -96,6 +96,10 @@ impl RejectedList {
         map.remove(&(ip, Some(username.to_string())));
     }
 
+    pub fn clear(&self) {
+        self.map.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     /// Terbaru lebih dulu.
     pub fn list(&self) -> Vec<Rejected> {
         let map = self.map.lock().unwrap_or_else(|e| e.into_inner());

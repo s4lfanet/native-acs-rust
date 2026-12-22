@@ -4,8 +4,9 @@ import { Card, Field, Loading, PageHead, useMe } from '../ui';
 import Nbi from '../settings/Nbi';
 import Virtual from '../settings/Virtual';
 import Import from '../settings/Import';
+import Cwmp from '../settings/Cwmp';
 
-type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean };
+type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; cwmp_enabled: boolean; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean };
 
 export default function SettingsPage() {
   const { data, error, reload } = useLoad(() => api<Settings>('/settings'), []);
@@ -29,7 +30,7 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const sections: [string, string][] = [['acs', 'ACS'], ...(admin ? [['nbi', 'NBI'], ['virtual', 'Parameter virtual'], ['impor', 'Impor GenieACS']] as [string, string][] : []), ['server', 'Server']];
+  const sections: [string, string][] = [['acs', 'ACS'], ...(admin && data.cwmp_enabled ? [['cwmp', 'Akun modem']] as [string, string][] : []), ...(admin ? [['nbi', 'NBI'], ['virtual', 'Parameter virtual'], ['impor', 'Impor GenieACS']] as [string, string][] : []), ['server', 'Server']];
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
@@ -57,11 +58,12 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
             {!dirty && note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
           </Card>
         </section>
+        {admin && data.cwmp_enabled && <section id="set-cwmp"><Cwmp user={data.cwmp_user} changed={saved} /></section>}
         {admin && <section id="set-nbi"><Nbi enabled={data.nbi_enabled} changed={saved} /></section>}
         {admin && <section id="set-virtual"><Virtual /></section>}
         {admin && <section id="set-impor"><Import /></section>}
         <section id="set-server">
-          <Card title="Dari konfigurasi server">
+          <Card title="Informasi server">
             <dl className="kv">
               <dt>Akun CWMP (modem ke ACS)</dt><dd>{data.cwmp_user || 'tidak diatur'}</dd>
               <dt>Akun Connection Request</dt><dd>{data.connreq_user || 'tidak diatur'}</dd>

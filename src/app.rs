@@ -497,7 +497,7 @@ async fn status(State(s): State<Shared>) -> Json<serde_json::Value> {
                 "enabled": true,
                 "bind": c.cfg.bind.to_string(),
                 "active_sessions": c.store.len(),
-                "auth": c.cfg.credentials.is_some(),
+                "auth": c.credentials().is_some(),
                 "enrolment": c.cfg.enrolment.as_str(),
                 "pending_enrolment": c.pending.len(),
                 "informs_per_min": c.cfg.limits.informs_per_min,
@@ -1101,7 +1101,7 @@ async fn list_rejected(State(s): State<Shared>) -> Response {
         return Json(json!({ "expected_user": null, "rejected": [] })).into_response();
     };
     Json(json!({
-        "expected_user": c.cfg.credentials.as_ref().map(|x| &x.0),
+        "expected_user": c.credentials().map(|x| x.0),
         "rejected": c.rejected.list(),
     }))
     .into_response()

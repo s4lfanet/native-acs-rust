@@ -102,6 +102,9 @@ pub struct Preset {
     pub executed: i64,
 }
 
+const CWMP_USER_SETTING: &str = "cwmp_username";
+const CWMP_PASS_SETTING: &str = "cwmp_password";
+
 /// Nilai sistem untuk variabel `{acs_url}`, `{acs_user}`, dst. (dari konfigurasi server).
 #[derive(Clone, Default)]
 pub struct ServerVars {
@@ -186,6 +189,29 @@ impl Automation {
         .await
         .map_err(err)?;
         Ok(())
+    }
+
+    /// Akun CWMP yang disimpan dari web. `None` = pakai konfigurasi server.
+    pub async fn cwmp_saved(&self) -> Res<Option<(String, String)>> {
+        let user = self.setting(CWMP_USER_SETTING).await?.unwrap_or_default();
+        let pass = self.setting(CWMP_PASS_SETTING).await?.unwrap_or_default();
+        if user.is_empty() || pass.is_empty() {
+            return Ok(None);
+        }
+        let pass = self
+            .cipher
+            .as_ref()
+            .and_then(|c| c.decrypt(&pass))
+            .ok_or("kata sandi CWMP tersimpan tidak bisa dibuka (kunci enkripsi berubah?)")?;
+        Ok(Some((user, pass)))
+    }
+
+    /// Simpan akun CWMP; kata sandi selalu terenkripsi.
+    pub async fn save_cwmp(&self, user: &str, pass: &str) -> Res<()> {
+        let pass = self.store_var(pass, true)?.value;
+        // Kata sandi lebih dulu: bila gagal di tengah, nama pengguna kosong = belum dipakai.
+        self.set_setting(CWMP_PASS_SETTING, &pass).await?;
+        self.set_setting(CWMP_USER_SETTING, user).await
     }
 
     pub async fn refresh_hours(&self) -> Res<i64> {
@@ -436,8 +462,13 @@ impl Automation {
             "acs_url".into(),
             self.setting("acs_url").await?.unwrap_or_default(),
         );
+        // Akun yang disimpan dari web mengalahkan konfigurasi server.
+        let cwmp = self
+            .cwmp_saved()
+            .await?
+            .or_else(|| self.server.cwmp.clone());
         for (user, pass, creds) in [
-            ("acs_user", "acs_pass", &self.server.cwmp),
+            ("acs_user", "acs_pass", &cwmp),
             ("cr_user", "cr_pass", &self.server.connreq),
         ] {
             let (u, p) = creds.clone().unwrap_or_default();

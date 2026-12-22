@@ -65,7 +65,7 @@ export default function Dashboard() {
       </nav>
       {cwmp.rejected.length > 0 && (
         <Card title="Modem yang ditolak masuk" flush>
-          <p className="pad">Akun ACS di modem harus memakai nama pengguna <b className="mono">{cwmp.expected_user}</b> dan kata sandi yang diatur di server.</p>
+          <p className="pad">Akun ACS di modem harus memakai nama pengguna <b className="mono">{cwmp.expected_user}</b> dan kata sandi yang diatur di Pengaturan.</p>
           <ul className="feed">{cwmp.rejected.slice(0, 8).map((r) => (
             <li key={r.ip + "/" + r.username}><a><span className="mono">{r.ip}</span><small>{r.username === null ? 'tidak mengirim kata sandi' : 'mencoba sebagai "' + r.username + '"'} · {r.attempts}× · <Time value={new Date(r.last_seen * 1000).toISOString()} /></small></a></li>
           ))}</ul>

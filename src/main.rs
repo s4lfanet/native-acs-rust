@@ -186,6 +186,15 @@ async fn main() -> ExitCode {
         connreq,
     });
     if let Some(auto) = salfanet_acs::automation_api::context(&state) {
+        // Akun CWMP yang pernah disimpan dari web mengalahkan env. Dipasang sebelum
+        // API melayani permintaan.
+        if let Some(cwmp) = &state.cwmp {
+            match auto.cwmp_saved().await {
+                Ok(Some(c)) => cwmp.set_credentials(Some(c)),
+                Ok(None) => {}
+                Err(e) => tracing::error!(error = %e, "akun CWMP dari web diabaikan"),
+            }
+        }
         salfanet_acs::automation::spawn(Arc::new(auto));
     }
     let server = axum::serve(

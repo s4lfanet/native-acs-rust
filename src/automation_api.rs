@@ -25,6 +25,7 @@ use crate::tasks::NewTask;
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/settings", get(settings_get).put(settings_put))
+        .route("/settings/cwmp", put(cwmp_put))
         .route("/settings/nbi", post(nbi_enable).delete(nbi_disable))
         .route("/settings/virtual-parameters", get(vp_get).put(vp_put))
         .route(
@@ -107,12 +108,64 @@ async fn settings_get(State(s): State<Shared>) -> Response {
     let hours = tryr!(a.refresh_hours().await, fail);
     Json(json!({
         "acs_url": url, "autorefresh_hours": hours,
-        "cwmp_user": a.server.cwmp.as_ref().map(|c| &c.0),
+        "cwmp_user": s.cwmp.as_ref().and_then(|c| c.credentials()).map(|c| c.0),
+        "cwmp_enabled": s.cwmp.is_some(),
         "connreq_user": a.server.connreq.as_ref().map(|c| &c.0),
         "secret_encryption": a.cipher.is_some(),
         "nbi_enabled": !tryr!(a.setting(crate::nbi::HASH_SETTING).await, fail).unwrap_or_default().is_empty(),
     }))
     .into_response()
+}
+
+#[derive(Deserialize)]
+struct CwmpBody {
+    username: String,
+    /// Kosong = kata sandi lama tetap dipakai.
+    #[serde(default)]
+    password: String,
+}
+
+/// Ganti akun CWMP (modem ke ACS) dan langsung berlakukan.
+async fn cwmp_put(
+    State(s): State<Shared>,
+    Extension(p): Extension<Principal>,
+    Json(b): Json<CwmpBody>,
+) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let Some(cwmp) = &s.cwmp else {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "endpoint CWMP nonaktif (ACS_CWMP_BIND tidak diset)",
+        );
+    };
+    if a.cipher.is_none() {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "kunci enkripsi (CREDENTIAL_ENCRYPTION_KEY) belum diatur di server",
+        );
+    }
+    let user = b.username.trim();
+    if user.is_empty()
+        || user.chars().count() > 64
+        || user.contains(':')
+        || user.chars().any(char::is_control)
+    {
+        return invalid("nama pengguna 1–64 karakter, tanpa titik dua");
+    }
+    let password = match b.password.is_empty() {
+        false => b.password.clone(),
+        true => match cwmp.credentials() {
+            Some((_, old)) => old,
+            None => return invalid("kata sandi wajib diisi"),
+        },
+    };
+    if password.chars().count() > 128 || password.chars().any(char::is_control) {
+        return invalid("kata sandi maksimal 128 karakter");
+    }
+    tryr!(a.save_cwmp(user, &password).await, fail);
+    cwmp.set_credentials(Some((user.to_string(), password)));
+    tracing::info!(by = %p.username, user, "akun CWMP diganti dari web");
+    settings_get(State(s)).await
 }
 
 #[derive(Deserialize)]

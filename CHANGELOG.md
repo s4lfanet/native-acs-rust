@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.1
+- **Akun modem (CWMP) bisa diatur dari web** di Pengaturan (admin). Langsung berlaku tanpa restart, blokir IP dilepas, kata sandi disimpan terenkripsi dan mengalahkan `ACS_CWMP_USERNAME/PASSWORD`
+
 ## 0.16.0
 - **Modem yang ditolak masuk tampil di Beranda**: alamat IP, nama pengguna yang dicoba, jumlah percobaan, dan waktunya. Kata sandi tidak disimpan; daftar kosong lagi setelah layanan dijalankan ulang
 
