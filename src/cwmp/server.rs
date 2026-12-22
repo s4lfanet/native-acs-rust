@@ -233,7 +233,15 @@ pub fn spawn_sweeper(state: Arc<CwmpState>) -> tokio::task::JoinHandle<()> {
         let mut tick = tokio::time::interval(Duration::from_secs(5));
         loop {
             tick.tick().await;
+            let started = Instant::now();
             state.sweep().await;
+            crate::jobs::record(
+                "7-sesi",
+                "Bersihkan sesi CWMP kedaluwarsa",
+                5,
+                started,
+                Ok("selesai".into()),
+            );
         }
     })
 }

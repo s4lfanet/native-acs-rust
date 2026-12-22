@@ -18,6 +18,7 @@ import Presets from './pages/Presets';
 import Bulk from './pages/Bulk';
 import FirmwarePage from './pages/Firmware';
 import Settings from './pages/Settings';
+import System from './pages/System';
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -63,6 +64,7 @@ export default function App() {
             {admin && <Route path="/massal" element={<Bulk />} />}
             {admin && <Route path="/firmware" element={<FirmwarePage />} />}
             <Route path="/pengaturan" element={<Settings />} />
+            <Route path="/sistem" element={<System />} />
             {admin && <Route path="/pengguna" element={<Users />} />}
             {admin && <Route path="/pembaruan" element={<Updates />} />}
             {!me.machine_token && <Route path="/akun" element={<Account onChanged={() => leave('Kata sandi diganti, silakan masuk lagi')} />} />}

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1267,23 +1267,47 @@ impl Automation {
     }
 
     pub async fn cycle(&self) {
-        if let Err(e) = self.run_presets().await {
-            tracing::warn!(error = %e, "putaran preset gagal");
+        let t = Instant::now();
+        let r = self.run_presets().await.map(|()| "selesai".to_string());
+        note("1-preset", "Preset", t, r);
+        let t = Instant::now();
+        let r = self.run_autorefresh().await;
+        if let Ok(n) = r
+            && n > 0
+        {
+            tracing::info!(tasks = n, "ambil parameter otomatis");
         }
-        match self.run_autorefresh().await {
-            Ok(n) if n > 0 => tracing::info!(tasks = n, "ambil parameter otomatis"),
-            Ok(_) => {}
-            Err(e) => tracing::warn!(error = %e, "ambil parameter otomatis gagal"),
+        note(
+            "2-refresh",
+            "Ambil parameter otomatis",
+            t,
+            r.map(|n| format!("{n} tugas dibuat")),
+        );
+        let t = Instant::now();
+        let r = self.run_workflows().await.map(|()| "selesai".to_string());
+        note("3-workflow", "Workflow", t, r);
+        let t = Instant::now();
+        let r = self.run_rules().await;
+        if let Ok(n) = r
+            && n > 0
+        {
+            tracing::info!(tasks = n, "provision diterapkan");
         }
-        if let Err(e) = self.run_workflows().await {
-            tracing::warn!(error = %e, "putaran workflow gagal");
-        }
-        match self.run_rules().await {
-            Ok(n) if n > 0 => tracing::info!(tasks = n, "provision diterapkan"),
-            Ok(_) => {}
-            Err(e) => tracing::warn!(error = %e, "putaran provision gagal"),
-        }
+        note(
+            "4-provision",
+            "Aturan provision",
+            t,
+            r.map(|n| format!("{n} tugas dibuat")),
+        );
     }
+}
+
+/// Catat hasil satu bagian putaran; kegagalan juga ditulis ke log.
+fn note(name: &'static str, label: &'static str, started: Instant, outcome: Res<String>) {
+    if let Err(e) = &outcome {
+        tracing::warn!(error = %e, job = label, "pekerjaan otomatis gagal");
+    }
+    crate::jobs::record(name, label, CYCLE_SECS, started, outcome);
 }
 
 pub fn spawn(auto: Arc<Automation>) -> tokio::task::JoinHandle<()> {

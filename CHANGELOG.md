@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+- **Tambah dan hapus WAN** di tab Konfigurasi (khusus admin, TR-098): PPPoE, DHCP, atau bridge dengan VLAN. WAN pembawa TR-069, WAN yang dipakai modem menuju ACS, dan satu-satunya WAN tidak bisa dihapus
+- **Informasi sistem** (menu Sistem): CPU, RAM, disk, swap, proses ACS, ukuran database, pekerjaan terjadwal beserta hasil terakhirnya, dan tugas otomatis terbaru
+
 ## 0.17.0
 - **Perbaikan:** pengambilan parameter otomatis tidak lagi tertunda terus oleh pembacaan kredensial Connection Request (modem baru tampak kosong)
 - **Pengaturan WiFi lengkap:** jenis keamanan dan enkripsi, kanal otomatis, daya pancar, judul per band, dan daftar perangkat WiFi beserta sinyal. Peringatan sebelum membuat WiFi terbuka

@@ -74,6 +74,8 @@ pub fn router(state: Shared) -> Router {
         .merge(crate::automation_api::routes())
         .merge(crate::bulk::routes())
         .merge(crate::portmap::routes())
+        .merge(crate::wan::routes())
+        .merge(crate::system::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Login publik (tanpa token); dibatasi per IP + nama pengguna.
         .route("/auth/login", post(auth_login));
@@ -589,7 +591,9 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
             || path.starts_with("/firmware")
             || path.starts_with("/import")
             || path.starts_with("/bulk")
-            || path.ends_with("/factory-reset"))
+            || path.ends_with("/factory-reset")
+            || path.ends_with("/wans")
+            || path.ends_with("/wans/delete"))
     {
         return Role::Admin;
     }

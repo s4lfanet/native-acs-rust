@@ -10,7 +10,7 @@ export type Device = {
   summary?: Record<string, string>; tags?: string[]; pending_tasks?: number;
 };
 export type Param = { path: string; value: string | null; type: string | null; writable: boolean | null };
-export type Task = { id: number; device_key: string; rpc: string; status: string; created_at: string | null; fault_string: string | null; idempotency_key: string | null; claimed_at?: string | null; finished_at?: string | null; fault_code?: number | null; result?: unknown };
+export type Task = { id: number; device_key: string; created_by?: string | null; rpc: string; status: string; created_at: string | null; fault_string: string | null; idempotency_key: string | null; claimed_at?: string | null; finished_at?: string | null; fault_code?: number | null; result?: unknown };
 export type Fault = { task_id: number; device_key: string; rpc: string; status: string; fault_code: number | null; fault_string: string | null; finished_at: string | null; attempts?: number };
 export type Status = {
   version: string; database: string; schema: string;

@@ -31,7 +31,7 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
   const groups: [string, Link_[]][] = [
     ['Operasional', [['/tugas', 'Tugas'], ['/gangguan', 'Gangguan'], ...(admin ? [['/massal', 'Operasi massal'] as Link_] : [])]],
     ['Provisioning', [['/provision', 'Provision'], ['/preset', 'Preset'], ...(admin ? [['/firmware', 'Firmware'] as Link_] : [])]],
-    ['Sistem', [...(admin ? [['/pengguna', 'Pengguna'] as Link_] : []), ['/pengaturan', 'Pengaturan'], ...(admin ? [['/pembaruan', 'Pembaruan'] as Link_] : []), ...(me.machine_token ? [] : [['/akun', 'Akun saya'] as Link_])]],
+    ['Sistem', [...(admin ? [['/pengguna', 'Pengguna'] as Link_] : []), ['/sistem', 'Informasi sistem'], ['/pengaturan', 'Pengaturan'], ...(admin ? [['/pembaruan', 'Pembaruan'] as Link_] : []), ...(me.machine_token ? [] : [['/akun', 'Akun saya'] as Link_])]],
   ];
 
   useEffect(() => {

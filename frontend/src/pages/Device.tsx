@@ -15,6 +15,7 @@ import Tags from '../device/Tags';
 import Workflows from '../device/Workflows';
 import Maintenance from '../device/Maintenance';
 import PortForward from '../device/PortForward';
+import WanList from '../device/Wan';
 import { TaskTable } from './Tasks';
 
 const TYPES = ['string', 'unsignedInt', 'int', 'boolean'];
@@ -133,7 +134,10 @@ export default function Device() {
         <Summary state={state} />
         <Card title="Informasi perangkat"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || '-'}</dd></div>)}</dl></Card>
       </>)}
-      {panel('konfigurasi', <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />)}
+      {panel('konfigurasi', <>
+        <WanList key={'wan' + d.device_key} deviceKey={d.device_key} canEdit={role === 'admin'} onQueued={refresh} />
+        <Config key={d.device_key} deviceKey={d.device_key} canEdit={canOperate} onQueued={refresh} />
+      </>)}
       {panel('parameter', <>
         <ParamExplorer key={d.device_key} parameters={d.parameters} canOperate={canOperate} onEdit={edit} onRead={(name) => send({ rpc: 'GetParameterValues', names: [name] }, 'Pembacaan dijadwalkan')} />
         {canOperate && (

@@ -19,6 +19,7 @@ pub const KINDS: &[&str] = &[
     "fh_acl_rules",
     "zte_http_wan",
     "port_forward",
+    "add_wan",
 ];
 /// Jenis tanpa argumen, boleh dipakai aksi preset.
 pub const PRESET_KINDS: &[&str] = &["fh_acl_rules", "zte_http_wan"];
@@ -55,19 +56,30 @@ pub struct Args {
     pub protocol: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// `add_wan`: `pppoe`, `dhcp`, atau `bridge`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
 }
 
 /// Ingatan antar-langkah.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Memo {
     #[serde(default)]
-    adds: u32,
+    pub(crate) adds: u32,
     #[serde(default)]
-    adds_ppp: u32,
+    pub(crate) adds_ppp: u32,
     #[serde(default)]
-    pw_set: bool,
+    pub(crate) pw_set: bool,
     #[serde(default)]
-    probed: bool,
+    pub(crate) probed: bool,
+    /// WANConnectionDevice yang sedang diisi `add_wan`.
+    #[serde(default)]
+    pub(crate) device: Option<u32>,
+    /// WANConnectionDevice yang sudah ada sebelum `add_wan` menambah yang baru.
+    #[serde(default)]
+    pub(crate) before: Vec<u32>,
+    #[serde(default)]
+    pub(crate) sets: u32,
     /// Path yang harus dibaca ulang sebelum memutuskan langkah berikutnya.
     #[serde(default)]
     refresh: Vec<String>,
@@ -396,6 +408,7 @@ pub fn plan(kind: &str, manufacturer: &str, p: &Params, args: &Args, memo: &mut 
         "fh_acl_rules" => plan_fh(manufacturer, p, memo),
         "zte_http_wan" => plan_zte(manufacturer, p, memo),
         "port_forward" => plan_port(p, args, memo),
+        "add_wan" => crate::wan::plan(p, args, memo),
         _ => Step::Fail("jenis workflow tidak dikenal".into()),
     }
 }
@@ -408,7 +421,7 @@ pub fn validate(
     username: Option<&str>,
     password: Option<&str>,
 ) -> Res<(Args, Option<String>)> {
-    if !KINDS.contains(&kind) || kind == crate::portmap::KIND {
+    if !KINDS.contains(&kind) || [crate::portmap::KIND, crate::wan::KIND].contains(&kind) {
         return Err("jenis workflow tidak dikenal".into());
     }
     if kind != "nokia_pppoe" {
@@ -840,8 +853,11 @@ mod tests {
     #[test]
     fn other_vendors_are_skipped() {
         let mut memo = Memo::default();
-        // port_forward tidak tergantung produsen.
-        for kind in KINDS.iter().filter(|k| **k != crate::portmap::KIND) {
+        // port_forward dan add_wan tidak tergantung produsen.
+        for kind in KINDS
+            .iter()
+            .filter(|k| ![crate::portmap::KIND, crate::wan::KIND].contains(k))
+        {
             assert!(matches!(
                 plan(kind, "Huawei", &Params::new(), &Args::default(), &mut memo),
                 Step::Done(_)

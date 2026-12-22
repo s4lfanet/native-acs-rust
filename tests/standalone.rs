@@ -1129,3 +1129,116 @@ async fn credential_probe_does_not_postpone_full_refresh() {
     assert_eq!(auto.run_autorefresh().await.unwrap(), 1);
     assert_eq!(auto.run_autorefresh().await.unwrap(), 0); // sudah antre
 }
+
+#[tokio::test]
+async fn wan_add_delete_and_system_info() {
+    use salfanet_acs::tasks::TaskQueue;
+
+    let (_d, s) = standalone(None).await;
+    seed(&s).await;
+    let mut s = Arc::into_inner(s).unwrap();
+    s.tasks = Some(Arc::new(TaskQueue::new(
+        s.pool.clone(),
+        Dialect::Sqlite,
+        None,
+    )));
+    let s = Arc::new(s);
+    let wcd = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.";
+    for (leaf, value) in [
+        ("1.WANIPConnection.1.X_FH_ServiceList", "TR069,VOIP"),
+        ("2.WANPPPConnection.1.X_FH_ServiceList", "INTERNET"),
+        ("2.WANPPPConnection.1.VLANID", "30"),
+    ] {
+        sqlx::query("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES (1, ?1, ?2, 'xsd:string', 1, 0, strftime('%Y-%m-%d %H:%M:%S','now'))")
+            .bind(format!("{wcd}{leaf}"))
+            .bind(value)
+            .execute(&s.pool)
+            .await
+            .unwrap();
+    }
+    let base = "/api/v1/devices/AABBCC-F670L-ZTEG0001/wans";
+    let delete = |object: &str| {
+        req(
+            "POST",
+            &format!("{base}/delete"),
+            Some(TOKEN),
+            Some(serde_json::json!({ "object": format!("{wcd}{object}") })),
+        )
+    };
+    let (status, body) = call(&s, get(base, true)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // WAN TR-069 dan objek sembarang ditolak; WAN internet boleh.
+    assert_eq!(
+        call(&s, delete("1.WANIPConnection.1.")).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(call(&s, delete("")).await.0, StatusCode::NOT_FOUND);
+    let (status, body) = call(&s, delete("2.WANPPPConnection.1.")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Seluruh WANConnectionDevice dihapus karena hanya berisi koneksi itu.
+    assert!(body.contains(&format!("{wcd}2.\"")), "{body}");
+
+    let add = |vlan: u32| {
+        req(
+            "POST",
+            base,
+            Some(TOKEN),
+            Some(serde_json::json!({ "mode": "dhcp", "vlan": vlan })),
+        )
+    };
+    assert_eq!(call(&s, add(30)).await.0, StatusCode::BAD_REQUEST);
+    let (status, body) = call(&s, add(40)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(call(&s, add(41)).await.0, StatusCode::CONFLICT);
+
+    // Operator tidak boleh menambah atau menghapus WAN.
+    let password = ["operator", "kata", "sandi", "1"].join("-");
+    let (status, body) = call(
+        &s,
+        req(
+            "POST",
+            "/api/v1/users",
+            Some(TOKEN),
+            Some(
+                serde_json::json!({"username": "acc-op", "password": password, "role": "operator"}),
+            ),
+        ),
+    )
+    .await;
+    assert!(status.is_success(), "{body}");
+    let token = login_as(&s, "acc-op", &password).await.1["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (uri, body) in [
+        (
+            base.to_string(),
+            serde_json::json!({ "mode": "dhcp", "vlan": 42 }),
+        ),
+        (
+            format!("{base}/delete"),
+            serde_json::json!({ "object": "x" }),
+        ),
+    ] {
+        let r = req("POST", &uri, Some(&token), Some(body));
+        assert_eq!(call(&s, r).await.0, StatusCode::FORBIDDEN);
+    }
+
+    assert_eq!(
+        call(&s, get("/api/v1/system/info", false)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, body) = call(&s, get("/api/v1/system/info", true)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let info: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(info["database"]["engine"], "SQLite");
+    assert!(info["database"]["size"].as_i64().unwrap() > 0, "{body}");
+    if cfg!(target_os = "linux") {
+        assert!(info["host"]["cpu_percent"].is_number(), "{body}");
+        assert!(info["process"]["rss"].as_u64().unwrap() > 0, "{body}");
+        assert!(
+            info["host"]["disk"]["total"].as_u64().unwrap() > 0,
+            "{body}"
+        );
+    }
+}

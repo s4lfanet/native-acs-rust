@@ -598,7 +598,19 @@ pub fn spawn_pruner(db: std::sync::Arc<DbEventSink>) -> tokio::task::JoinHandle<
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
         loop {
             tick.tick().await;
-            match db.db.prune().await {
+            let started = std::time::Instant::now();
+            let result = db.db.prune().await;
+            crate::jobs::record(
+                "6-event",
+                "Pangkas event lama",
+                3600,
+                started,
+                result
+                    .as_ref()
+                    .map(|n| format!("{n} baris dipangkas"))
+                    .map_err(ToString::to_string),
+            );
+            match result {
                 Ok(0) => {}
                 Ok(n) => tracing::info!(rows = n, "event ACS lama dipangkas"),
                 Err(e) => tracing::warn!(error = %e, "gagal memangkas event ACS"),

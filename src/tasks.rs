@@ -952,7 +952,19 @@ pub fn spawn_maintenance(q: std::sync::Arc<TaskQueue>) -> tokio::task::JoinHandl
         let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
         loop {
             tick.tick().await;
-            match q.maintain().await {
+            let started = std::time::Instant::now();
+            let result = q.maintain().await;
+            crate::jobs::record(
+                "5-antrean",
+                "Pemeliharaan antrean tugas",
+                60,
+                started,
+                result
+                    .as_ref()
+                    .map(|(e, p)| format!("{e} kedaluwarsa, {p} dipangkas"))
+                    .map_err(ToString::to_string),
+            );
+            match result {
                 Ok((0, 0)) => {}
                 Ok((e, p)) => tracing::info!(expired = e, pruned = p, "pemeliharaan antrean tugas"),
                 Err(e) => tracing::warn!(error = %e, "pemeliharaan antrean gagal"),
