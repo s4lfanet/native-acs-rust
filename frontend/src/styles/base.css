@@ -1,17 +1,17 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header) + var(--s4))}
 html:has(dialog[open]){overflow:hidden}
-body{margin:0;background:var(--bg);color:var(--text);font:400 14px/21px var(--sans);font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--background);color:var(--text-primary);font:400 14px/21px var(--sans);font-variant-numeric:tabular-nums}
 a{color:inherit}
-h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}
-ul{list-style:none}
-h1{font-size:26px;line-height:34px;font-weight:600;overflow-wrap:anywhere}
+h1,h2,h3,p,dl,dd,ul,ol{margin:0;padding:0}
+ul,ol{list-style:none}
+h1{font-size:24px;line-height:32px;letter-spacing:-.01em;font-weight:600;overflow-wrap:anywhere}
 h2{font-size:15px;line-height:22px;font-weight:600}
 h3{font-size:13px;line-height:18px;font-weight:600;margin:var(--s5) 0 var(--s2)}
 :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-.mono,code{font-family:var(--mono);font-size:13px;line-height:20px}
+.mono,code{font-family:var(--mono);font-synthesis:none;font-size:13px;line-height:20px}
 code{overflow-wrap:anywhere}
-.muted{color:var(--muted)}
+.muted{color:var(--text-muted)}
 small{font-size:12px;line-height:18px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;left:var(--s3);top:-60px;z-index:60;padding:var(--s2) var(--s4);background:var(--surface);border-radius:var(--r-button)}
