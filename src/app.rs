@@ -75,6 +75,10 @@ pub fn router(state: Shared) -> Router {
 
     Router::new()
         .route("/", get(ui_index))
+        .route("/app.css", get(ui_css))
+        .route("/app.js", get(ui_js))
+        .route("/core.js", get(ui_core))
+        .route("/pages.js", get(ui_pages))
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
@@ -91,7 +95,45 @@ pub fn router(state: Shared) -> Router {
         .with_state(state)
 }
 
-/// Halaman admin (satu berkas, tertanam). Tidak memuat data apa pun — data diambil lewat API ber-token.
+/// Berkas statis web admin, tertanam di binary.
+fn asset(content_type: &'static str, body: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn ui_css() -> Response {
+    asset("text/css; charset=utf-8", include_str!("../web/app.css"))
+}
+
+async fn ui_js() -> Response {
+    asset(
+        "text/javascript; charset=utf-8",
+        include_str!("../web/app.js"),
+    )
+}
+
+async fn ui_core() -> Response {
+    asset(
+        "text/javascript; charset=utf-8",
+        include_str!("../web/core.js"),
+    )
+}
+
+async fn ui_pages() -> Response {
+    asset(
+        "text/javascript; charset=utf-8",
+        include_str!("../web/pages.js"),
+    )
+}
+
+/// Halaman admin (tertanam). Tidak memuat data apa pun — data diambil lewat API ber-token.
 async fn ui_index() -> Response {
     (
         [
@@ -100,7 +142,7 @@ async fn ui_index() -> Response {
             (header::X_FRAME_OPTIONS, "DENY"),
             (
                 header::CONTENT_SECURITY_POLICY,
-                "default-src 'self'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+                "default-src 'self'; img-src data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             ),
         ],
         include_str!("../web/index.html"),
@@ -860,6 +902,7 @@ struct ListQuery {
     device_key: Option<String>,
     status: Option<String>,
     limit: Option<i64>,
+    offset: Option<i64>,
 }
 
 async fn list_tasks(State(s): State<Shared>, Query(lq): Query<ListQuery>) -> Response {
@@ -872,10 +915,11 @@ async fn list_tasks(State(s): State<Shared>, Query(lq): Query<ListQuery>) -> Res
             lq.device_key.as_deref(),
             lq.status.as_deref(),
             lq.limit.unwrap_or(50),
+            lq.offset.unwrap_or(0),
         )
         .await
     {
-        Ok(v) => Json(json!({ "tasks": v })).into_response(),
+        Ok((v, total)) => Json(json!({ "tasks": v, "total": total })).into_response(),
         Err(e) => task_error(e),
     }
 }

@@ -28,9 +28,7 @@ jobs:
       - run: for f in deploy/*.sh; do bash -n "$f"; done
       - run: shellcheck -S warning deploy/*.sh
       - name: Sintaks JavaScript web admin
-        run: |
-          python3 -c "import re;open('/tmp/ui.js','w').write(re.search(r'<script>([\s\S]*)</script>',open('web/index.html').read()).group(1))"
-          node --check /tmp/ui.js
+        run: for f in web/*.js; do node --check --input-type=module < "$f"; done
 
   arm64:
     # Pastikan biner ARM64 (Armbian/STB, Raspberry Pi 64-bit) selalu bisa dibangun dan dijalankan.

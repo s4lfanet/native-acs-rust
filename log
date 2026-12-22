@@ -1,0 +1,15 @@
+[2m2026-12-22T00:25:27.543943Z[0m [32m INFO[0m salfanet-acs mulai [3mconfig[0m[2m=[0mConfig { internal_bind: 127.0.0.1:17560, internal_token: "***", database_url: "sqlite:///tmp/e2e/acs.db?mode=rwc", db_max_connections: 5, request_timeout: 30s, max_concurrent_requests: 256, max_body_bytes: 1048576, shutdown_grace: 20s, log_json: false, cwmp: Some(CwmpConfig { bind: 127.0.0.1:17561, auth: None, session_timeout: 30s, max_sessions: 10000, max_rpcs_per_session: 256, limits: LimitConfig { informs_per_min: 20, auth_fail_max: 10, auth_block: 600s, max_entries: 200000 }, enrolment: Open }), field_cipher: false, connreq: Some(CrConfig { username: "", password: "***", allow: [], deny: [], require_peer_match: true, timeout: 5s }) } [3mversion[0m[2m=[0m"0.6.0"
+[2m2026-12-22T00:25:27.544137Z[0m [32m INFO[0m pool database disiapkan [3mdb[0m[2m=[0msqlite:///tmp/e2e/acs.db?mode=rwc [3mmax[0m[2m=[0m5
+[2m2026-12-22T00:25:27.548823Z[0m [33m WARN[0m CREDENTIAL_ENCRYPTION_KEY/SECRET_KEY tidak diset — tugas berisi password/PSK akan ditolak
+[2m2026-12-22T00:25:27.549143Z[0m [33m WARN[0m endpoint CWMP tanpa autentikasi — pakai hanya di jaringan manajemen tertutup
+[2m2026-12-22T00:25:27.549321Z[0m [32m INFO[0m endpoint CWMP siap [3mbind[0m[2m=[0m127.0.0.1:17561
+[2m2026-12-22T00:25:27.550322Z[0m [32m INFO[0m API internal siap
+[2m2026-12-22T00:25:36.701097Z[0m [32m INFO[0m tugas ACS dibuat [3mtask[0m[2m=[0m64 [3mdevice[0m[2m=[0m"00259E-F660-ZTEGC8A10000" [3mrpc[0m[2m=[0m"SetParameterValues"
+[2m2026-12-22T00:25:43.806614Z[0m [32m INFO[0m login berhasil [3muser[0m[2m=[0m"budi-d" [3mip[0m[2m=[0m"127.0.0.1"
+[2m2026-12-22T00:25:53.167172Z[0m [32m INFO[0m tugas ACS dibuat [3mtask[0m[2m=[0m65 [3mdevice[0m[2m=[0m"00259E-F660-ZTEGC8A10000" [3mrpc[0m[2m=[0m"SetParameterValues"
+[2m2026-12-22T00:26:00.154020Z[0m [32m INFO[0m login berhasil [3muser[0m[2m=[0m"budi-m" [3mip[0m[2m=[0m"127.0.0.1"
+[2m2026-12-22T00:26:09.618557Z[0m [32m INFO[0m tugas ACS dibuat [3mtask[0m[2m=[0m66 [3mdevice[0m[2m=[0m"00259E-F660-ZTEGC8A10000" [3mrpc[0m[2m=[0m"SetParameterValues"
+[2m2026-12-22T00:26:16.680780Z[0m [32m INFO[0m login berhasil [3muser[0m[2m=[0m"budi-k" [3mip[0m[2m=[0m"127.0.0.1"
+[2m2026-12-22T00:26:19.694669Z[0m [32m INFO[0m sinyal berhenti diterima
+[2m2026-12-22T00:26:19.695264Z[0m [32m INFO[0m sinyal berhenti diterima
+[2m2026-12-22T00:26:19.697327Z[0m [32m INFO[0m salfanet-acs berhenti

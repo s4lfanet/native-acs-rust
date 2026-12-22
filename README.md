@@ -126,3 +126,6 @@ Masuk pertama kali dengan **token admin** (`ACS_INTERNAL_TOKEN` di `/etc/native-
 | viewer | hanya melihat |
 
 Kata sandi minimal 10 karakter (Argon2id). Sesi berlaku 12 jam. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
+
+## Web admin
+Berkasnya ada di `web/` dan tertanam di binary (tanpa proses build). Aturan tampilan ada di [DESIGN.md](DESIGN.md).

@@ -504,10 +504,10 @@ async fn suite(env: Env) {
     assert!(q.get(spv_id).await.unwrap().is_none());
 
     // Daftar & filter.
-    let list = q.list(Some(DEV), Some("unknown"), 50).await.unwrap();
+    let list = q.list(Some(DEV), Some("unknown"), 50, 0).await.unwrap().0;
     // rb2 (sesi putus), fr (pemulihan restart), stuck (running terlalu lama).
     assert!(list.iter().all(|t| t["status"] == "unknown") && list.len() == 3);
-    let none: Vec<Value> = q.list(Some("tidak-ada"), None, 50).await.unwrap();
+    let none: Vec<Value> = q.list(Some("tidak-ada"), None, 50, 0).await.unwrap().0;
     assert!(none.is_empty());
     assert!(q.render_metrics().contains("acs_tasks_completed_total 2"));
 }

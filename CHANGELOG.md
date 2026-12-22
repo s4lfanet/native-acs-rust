@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+- **Web admin dirombak**: tema terang (mode gelap mengikuti perangkat, bisa diubah), Ringkasan dengan bar kondisi modem dan daftar yang perlu dicek, menu bawah di HP
+- Setiap halaman punya alamat sendiri: muat ulang dan tombol kembali tetap di halaman yang sama
+- Waktu tampil di zona perangkat (mis. WIB); sebelumnya jam UTC tampil mentah
+- Perangkat, tugas, dan gangguan bisa dibuka semua per halaman (sebelumnya berhenti di 100); parameter bisa disaring dan diisi ke form lewat tombol "Ubah"
+- Muat ulang otomatis tiap 15 detik (bisa dimatikan; berhenti saat sedang mengetik)
+- Keamanan: ganti sandi memakai isian tersembunyi (sebelumnya tampil terang), CSP tanpa `unsafe-inline`
+- API: `GET /api/v1/tasks` menerima `offset` dan mengembalikan `total`
+
 ## 0.5.0
 - **Akun web multi-pengguna** (mode mandiri): peran `admin` (semua), `operator` (aksi operasional) dan `viewer` (hanya baca); halaman login nama pengguna + kata sandi, tab **Pengguna** (tambah, ubah peran, nonaktifkan, ganti sandi, hapus) dan **Akun saya** (ganti sandi sendiri)
 - Keamanan: kata sandi Argon2id (min. 10 karakter), sesi token acak 256-bit (hanya hash SHA-256 disimpan, berlaku 12 jam), **5 login gagal → terkunci 15 menit** (per IP + nama pengguna), mengubah peran/status/sandi mencabut semua sesi akun itu, waktu respons login disamakan agar tak membocorkan keberadaan akun
