@@ -170,8 +170,8 @@ async fn nbi_disable(State(s): State<Shared>, Extension(who): Extension<Principa
 
 async fn vp_get(State(s): State<Shared>) -> Response {
     let a = tryr!(ctx(&s), |r| r);
-    let stored = tryr!(a.setting(crate::vparams::SETTING).await, fail);
-    Json(json!({ "params": crate::vparams::parse(stored.as_deref()) })).into_response()
+    let params = tryr!(crate::vparams::load(&a).await, fail);
+    Json(json!({ "params": params })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -186,10 +186,7 @@ async fn vp_put(State(s): State<Shared>, Json(b): Json<VpBody>) -> Response {
     if let Err(e) = crate::vparams::validate(&list) {
         return invalid(&e);
     }
-    let json = tryr!(serde_json::to_string(&list), |e: serde_json::Error| fail(
-        e.to_string()
-    ));
-    tryr!(a.set_setting(crate::vparams::SETTING, &json).await, fail);
+    tryr!(crate::vparams::save(&a, &list).await, fail);
     Json(json!({ "params": list })).into_response()
 }
 
