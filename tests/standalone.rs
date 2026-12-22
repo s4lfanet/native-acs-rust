@@ -119,8 +119,15 @@ async fn device_api_filters_and_hides_secrets() {
     let (st, b) = call(&s, get("/api/v1/devices/AABBCC-F670L-ZTEG0001", true)).await;
     assert_eq!(st, StatusCode::OK);
     assert!(b.contains("DeviceInfo.UpTime"), "{b}");
+    // Nilai rahasia tidak pernah keluar; parameternya hanya disebut namanya di `secret_paths`.
+    assert!(!b.contains("rahasia-wifi"), "{b}");
+    let v: serde_json::Value = serde_json::from_str(&b).unwrap();
     assert!(
-        !b.contains("rahasia-wifi") && !b.contains("KeyPassphrase"),
+        !v["parameters"].to_string().contains("KeyPassphrase"),
+        "{b}"
+    );
+    assert!(
+        v["secret_paths"].to_string().contains("KeyPassphrase"),
         "{b}"
     );
     let (st, _) = call(&s, get("/api/v1/devices/tidak-ada", true)).await;
