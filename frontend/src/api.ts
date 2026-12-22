@@ -1,0 +1,79 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export const storage = {
+  get(area: 'localStorage' | 'sessionStorage', key: string) { try { return window[area].getItem(key); } catch { return null; } },
+  set(area: 'localStorage' | 'sessionStorage', key: string, value: string) { try { window[area].setItem(key, value); } catch { /* penyimpanan diblokir */ } },
+  del(area: 'localStorage' | 'sessionStorage', key: string) { try { window[area].removeItem(key); } catch { /* penyimpanan diblokir */ } },
+};
+
+let token = storage.get('sessionStorage', 'acs_token') || '';
+export const getToken = () => token;
+export function setToken(next: string) {
+  token = next;
+  if (next) storage.set('sessionStorage', 'acs_token', next);
+  else storage.del('sessionStorage', 'acs_token');
+}
+export const EXPIRED = 'acs:expired';
+
+export async function api<T = unknown>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch('/api/v1' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* bukan JSON */ }
+  if (res.status === 401 && token && path !== '/auth/login') dispatchEvent(new Event(EXPIRED));
+  if (!res.ok) throw new Error(json?.error || json?.message || (res.status === 401 ? 'Token atau kata sandi salah' : 'HTTP ' + res.status));
+  return json as T;
+}
+
+export const AUTO_KEY = 'acs_auto';
+
+/* Muat data, ulangi tiap 15 detik bila diminta; tidak mengganggu saat pengguna sedang mengisi sesuatu. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[], watch = false) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const seq = useRef(0);
+  const loader = useRef(load);
+  loader.current = load;
+  const run = useCallback(async () => {
+    const mine = ++seq.current;
+    try {
+      const next = await loader.current();
+      if (mine === seq.current) { setData(next); setError(''); }
+    } catch (e) {
+      if (mine === seq.current) setError((e as Error).message);
+    }
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setData(null); run(); return () => { seq.current++; }; }, deps);
+  useEffect(() => {
+    if (!watch) return;
+    const id = setInterval(() => {
+      const busy = document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+      if (!busy && !document.hidden && storage.get('localStorage', AUTO_KEY) !== 'off') run();
+    }, 15000);
+    return () => clearInterval(id);
+  }, [watch, run]);
+  return { data, error, reload: run };
+}
+
+/* API mengirim UTC tanpa zona; tampilkan di zona perangkat (mis. WIB). */
+function parseTime(v: string | null | undefined) {
+  if (!v) return null;
+  let s = v.replace(' ', 'T');
+  if (!/(Z|[+-]\d\d:?\d\d)$/.test(s)) s += 'Z';
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+const clock = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+export const exact = (v: string | null | undefined) => { const d = parseTime(v); return d ? clock.format(d) : '-'; };
+export function ago(v: string | null | undefined) {
+  const d = parseTime(v);
+  if (!d) return '-';
+  const s = Math.max(0, (Date.now() - d.getTime()) / 1000);
+  if (s < 60) return 'baru saja';
+  if (s < 3600) return Math.floor(s / 60) + ' menit lalu';
+  if (s < 86400) return Math.floor(s / 3600) + ' jam lalu';
+  return Math.floor(s / 86400) + ' hari lalu';
+}

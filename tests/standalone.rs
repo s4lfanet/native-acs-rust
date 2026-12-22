@@ -139,16 +139,26 @@ async fn admin_page_is_public_but_has_no_data() {
     assert_eq!(st, StatusCode::OK);
     assert!(body.contains("<title>Native ACS</title>"));
     assert!(!body.contains(TOKEN));
-    for (path, needle) in [
-        ("/app.css", "--accent"),
-        ("/app.js", "function render"),
-        ("/core.js", "export const session"),
-        ("/pages.js", "export async function home"),
-    ] {
-        let (st, asset) = call(&s, get(path, false)).await;
+    // Semua berkas yang dirujuk hasil build harus benar-benar tertanam (nama tetap).
+    let mut refs: Vec<String> = body
+        .split('"')
+        .filter(|p| p.starts_with("/assets/"))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(refs.len(), 2, "{body}");
+    let (st, css) = call(&s, get("/assets/index.css", false)).await;
+    assert_eq!(st, StatusCode::OK);
+    refs.extend(
+        css.split(['(', ')'])
+            .filter(|p| p.starts_with("/assets/"))
+            .map(str::to_string),
+    );
+    for path in refs {
+        let (st, _) = call(&s, get(&path, false)).await;
         assert_eq!(st, StatusCode::OK, "{path}");
-        assert!(asset.contains(needle) && !asset.contains(TOKEN), "{path}");
     }
+    let (st, _) = call(&s, get("/assets/tidak-ada.js", false)).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

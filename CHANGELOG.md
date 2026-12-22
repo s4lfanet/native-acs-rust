@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+- **Front end dan back end dipisah**: web admin kini proyek React + TypeScript sendiri di `frontend/`; Rust hanya menyediakan API dan menyajikan hasil build. Update tetap satu binary
+- Sidebar baru berikon dan berkelompok, bisa diciutkan; di HP menjadi laci
+- Halaman masuk baru, dan Ringkasan dengan kartu angka, kondisi armada, daftar yang perlu dicek, serta status layanan
+
 ## 0.6.0
 - **Web admin dirombak**: tema terang (mode gelap mengikuti perangkat, bisa diubah), Ringkasan dengan bar kondisi modem dan daftar yang perlu dicek, menu bawah di HP
 - Setiap halaman punya alamat sendiri: muat ulang dan tombol kembali tetap di halaman yang sama
