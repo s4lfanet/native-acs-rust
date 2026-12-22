@@ -1,0 +1,30 @@
+/* Sumber nilai: DESIGN.md. Ubah keduanya bersamaan. */
+:root{
+  color-scheme:light;
+  --primary:#007c78;--primary-hover:#006864;--primary-active:#005753;--primary-soft:#e1f5f1;--on-primary:#fff;
+  --ocean:#083747;--ocean-2:#0b4657;--ocean-active:#205564;--on-ocean:#fff;--on-ocean-mute:#b9d5da;
+  --accent:#66e7c9;--accent-soft:#ddf8f1;--late-on-ocean:#ffc37f;--down-on-ocean:#ff8496;
+  --bg:#eff5f6;--surface:#fff;--surface-2:#f6fafb;--hover:#edf6f7;
+  --text:#102f3b;--text-2:#526e78;--muted:#56707b;
+  --border:#d8e6e8;--divider:#e5eef0;
+  --up:#007969;--up-soft:#e1f5ef;--late:#995400;--late-soft:#fff2dc;--down:#b83a4c;--down-soft:#fdecef;--info:#1769aa;--info-soft:#eaf4ff;
+  --sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
+  --r-control:6px;--r-button:8px;--r-input:9px;--r-menu:10px;--r-panel:14px;--r-modal:16px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
+  --elevation:0 8px 28px rgb(8 55 71/.16);
+  --fast:120ms;--normal:180ms;--slow:240ms;--ease:cubic-bezier(.2,.7,.3,1);
+  --header:56px;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --primary:#6fe2d7;--primary-hover:#8dede2;--primary-active:#a6f2ea;--primary-soft:#14453f;--on-primary:#07332f;
+  --ocean:#0c2b37;--ocean-2:#123a48;--ocean-active:#1d4a58;--on-ocean:#edfafa;--on-ocean-mute:#adcad0;
+  --accent-soft:#14453f;
+  --bg:#071e29;--surface:#102e3a;--surface-2:#153845;--hover:#1a414e;
+  --text:#edfafa;--text-2:#adcad0;--muted:#91b2ba;
+  --border:#244853;--divider:#21414c;
+  --up:#60e1c4;--up-soft:#12433c;--late:#ffc375;--late-soft:#413420;--down:#ff939b;--down-soft:#44272f;--info:#82c5ff;--info-soft:#163a55;
+  --elevation:0 8px 28px rgb(0 0 0/.4);
+}
+/* Sebelum skrip berjalan: hindari kilatan terang pada perangkat bermode gelap. */
+@media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;--bg:#071e29;--text:#edfafa}}

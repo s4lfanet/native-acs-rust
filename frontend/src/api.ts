@@ -33,6 +33,7 @@ export const AUTO_KEY = 'acs_auto';
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[], watch = false) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
+  const [at, setAt] = useState<Date | null>(null);
   const seq = useRef(0);
   const loader = useRef(load);
   loader.current = load;
@@ -40,7 +41,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], watch = fals
     const mine = ++seq.current;
     try {
       const next = await loader.current();
-      if (mine === seq.current) { setData(next); setError(''); }
+      if (mine === seq.current) { setData(next); setError(''); setAt(new Date()); }
     } catch (e) {
       if (mine === seq.current) setError((e as Error).message);
     }
@@ -55,7 +56,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], watch = fals
     }, 15000);
     return () => clearInterval(id);
   }, [watch, run]);
-  return { data, error, reload: run };
+  return { data, error, at, reload: run };
 }
 
 /* API mengirim UTC tanpa zona; tampilkan di zona perangkat (mis. WIB). */

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { api, setToken } from '../api';
 import { Field } from '../ui';
+import { Logo } from '../components/Shell';
+import { ThemeMenu } from '../components/ThemeMenu';
 
 export default function Login({ notice, onDone }: { notice: string; onDone: () => Promise<void> }) {
   const [useToken, setUseToken] = useState(false);
@@ -37,13 +39,13 @@ export default function Login({ notice, onDone }: { notice: string; onDone: () =
   return (
     <div className="login">
       <section className="hero">
-        <div className="brand"><span className="ferrule" />Native ACS</div>
+        <div className="brand"><Logo />Native ACS</div>
         <div>
           <h1>Semua modem pelanggan, terpantau dari satu layar</h1>
           <p>Server TR-069 untuk jaringan FTTH: lihat siapa yang masih melapor, ubah pengaturan, dan reboot tanpa datang ke lokasi.</p>
         </div>
         {/* jalur fiber: OLT, splitter, ONT */}
-        <svg viewBox="0 0 360 150" aria-hidden="true">
+        <svg className="fiber" viewBox="0 0 360 150" aria-hidden="true">
           <path d="M44 75H128M160 75C210 75 215 20 300 20M160 75H300M160 75C210 75 215 130 300 130" />
           <rect x="4" y="55" width="40" height="40" rx="6" />
           <path className="split" d="M128 58L160 75L128 92Z" />
@@ -52,6 +54,7 @@ export default function Login({ notice, onDone }: { notice: string; onDone: () =
         </svg>
       </section>
       <section className="pane">
+        <ThemeMenu buttonClass="btn icon" />
         <form onSubmit={submit}>
           <h2>{useToken ? 'Masuk dengan token' : 'Masuk'}</h2>
           <p className="muted">{useToken ? 'Token ada di file konfigurasi server.' : 'Masukkan nama pengguna dan kata sandi.'}</p>

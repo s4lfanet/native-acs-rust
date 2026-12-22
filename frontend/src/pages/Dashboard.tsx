@@ -1,46 +1,73 @@
 import { Link, useNavigate } from 'react-router-dom';
+import { RotateCw } from 'lucide-react';
 import { api, useLoad } from '../api';
-import { Card, DeviceTable, Empty, Loading, PageHead, Time } from '../ui';
+import { Card, DeviceTable, Empty, Loading, PageHead, Stale, Time, clockTime } from '../ui';
 import type { Device, Fault, Overview, Status } from '../types';
+
+const R = 70;
+const LEN = 2 * Math.PI * R;
+
+function Donut({ parts, total, active }: { parts: [string, number][]; total: number; active: number }) {
+  let offset = 0;
+  return (
+    <div className="donut">
+      <svg viewBox="0 0 168 168" aria-hidden="true">
+        <circle className="track" cx="84" cy="84" r={R} />
+        {parts.filter(([, n]) => n > 0).map(([tone, n]) => {
+          const size = (n / total) * LEN;
+          const circle = <circle key={tone} className={tone} cx="84" cy="84" r={R} strokeDasharray={`${size} ${LEN - size}`} strokeDashoffset={-offset} />;
+          offset += size;
+          return circle;
+        })}
+      </svg>
+      <div><b>{total ? Math.round((active / total) * 100) : 0}%</b><span>modem aktif</span></div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { data, error } = useLoad(() => Promise.all([
+  const { data, error, at, reload } = useLoad(() => Promise.all([
     api<Status>('/status'), api<Overview>('/overview'),
-    api<{ devices: Device[] }>('/devices?presence=offline&per_page=6'), api<{ devices: Device[] }>('/devices?presence=stale&per_page=6'),
-    api<{ faults: Fault[] }>('/faults?per_page=5'),
+    api<{ devices: Device[] }>('/devices?presence=offline&per_page=8'), api<{ devices: Device[] }>('/devices?presence=stale&per_page=8'),
+    api<{ faults: Fault[]; total: number }>('/faults?per_page=5'),
   ]), [], true);
-  if (!data) return <Loading error={error} />;
+  if (!data) return <Loading error={error} retry={reload} />;
   const [s, o, off, late, faults] = data;
   const d = o.devices;
-  const share = (n: number) => (d.total ? Math.round((n / d.total) * 100) : 0);
-  const stats = [
-    ['Aktif', d.online, `${share(d.online)}% · lapor di bawah 2 jam`, 'up', '/perangkat?status=active'],
-    ['Lama diam', d.stale, 'Terakhir lapor 2–24 jam', 'late', '/perangkat?status=stale'],
-    ['Offline', d.offline, 'Diam lebih dari 24 jam', 'down', '/perangkat?status=offline'],
-    ['Tugas antre', o.tasks.queued || 0, `${o.tasks.failed || 0} gagal`, '', '/tugas?status=queued'],
-  ] as const;
+  const attention = [...off.devices, ...late.devices].slice(0, 8);
+  const stats = [['up', 'Aktif', d.online, 'Lapor di bawah 2 jam', 'active'], ['late', 'Lama diam', d.stale, 'Terakhir lapor 2–24 jam', 'stale'], ['down', 'Offline', d.offline, 'Diam lebih dari 24 jam', 'offline']] as const;
   return (
     <>
-      <PageHead title="Ringkasan" sub={d.total ? `${d.online} dari ${d.total} modem melapor dalam 2 jam terakhir` : 'Belum ada modem yang melapor'} />
-      <div className="stats">
-        {stats.map(([label, n, note, tone, to]) => (
-          <Link key={label} to={to} className={'stat ' + tone}><span>{label}</span><b>{n}</b><small>{note}</small></Link>
-        ))}
-      </div>
-      <Card title="Kondisi armada" aside={<span className="muted">{d.total} modem</span>}>
-        <div className="fleet">
-          {([['up', d.online, 'active', 'Aktif'], ['late', d.stale, 'stale', 'Lama diam'], ['down', d.offline, 'offline', 'Offline']] as const).filter(([, n]) => n > 0).map(([tone, n, key, label]) => (
-            <Link key={key} to={'/perangkat?status=' + key} className={tone} style={{ flexGrow: n }} aria-label={`${n} ${label}`} title={`${label}: ${n}`} />
-          ))}
-        </div>
-      </Card>
+      <PageHead title="Kondisi jaringan" sub={at ? 'Diperbarui pukul ' + clockTime(at) : undefined}>
+        <button type="button" className="btn" onClick={reload}><RotateCw size={16} aria-hidden="true" />Muat ulang</button>
+      </PageHead>
+      <Stale error={error} at={at} retry={reload} />
+      {d.total ? (
+        <section className="health" aria-label="Kesehatan jaringan">
+          <Donut parts={stats.map(([tone, , n]) => [tone, n])} total={d.total} active={d.online} />
+          <div>
+            <h2>{d.total} modem terdaftar</h2>
+            <p>{d.online} melapor dalam 2 jam terakhir</p>
+            <div className="health-stats">
+              {stats.map(([tone, label, n, note, key]) => (
+                <Link key={key} to={'/perangkat?status=' + key} className={tone}><span>{label}</span><b>{n}</b><small>{note}</small></Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : <Card><Empty>Belum ada modem yang melapor. Arahkan URL ACS di modem ke server ini untuk mulai.</Empty></Card>}
+      <nav className="summary-line" aria-label="Ringkasan operasional">
+        <Link to="/tugas?status=queued"><b>{o.tasks.queued || 0}</b><span>tugas antre</span></Link>
+        <Link to="/tugas?status=failed"><b className={o.tasks.failed ? 'bad' : ''}>{o.tasks.failed || 0}</b><span>tugas gagal</span></Link>
+        <Link to="/gangguan"><b className={faults.total ? 'bad' : ''}>{faults.total}</b><span>gangguan tercatat</span></Link>
+      </nav>
       <div className="split">
-        <Card title="Perlu dicek" aside={<Link to="/perangkat">Semua perangkat</Link>} flush>
-          <DeviceTable devices={[...off.devices, ...late.devices].slice(0, 8)} onOpen={(k) => navigate('/perangkat/' + encodeURIComponent(k))} empty={d.total ? 'Semua modem aktif.' : 'Arahkan URL ACS di modem ke server ini untuk mulai.'} />
+        <Card title="Perangkat perlu diperiksa" aside={<Link to="/perangkat">Semua perangkat</Link>} flush>
+          <DeviceTable devices={attention} onOpen={(k) => navigate('/perangkat/' + encodeURIComponent(k))} empty={d.total ? 'Semua modem aktif.' : 'Belum ada modem.'} />
         </Card>
-        <div>
-          <Card title="Gangguan terbaru" flush>
+        <div className="stack">
+          <Card title="Gangguan terbaru" aside={<Link to="/gangguan">Semua</Link>} flush>
             {faults.faults.length ? (
               <ul className="feed">{faults.faults.map((f) => (
                 <li key={f.task_id}><Link to={'/perangkat/' + encodeURIComponent(f.device_key)}><span className="mono">{f.device_key}</span><small>{f.fault_string || f.rpc} · <Time value={f.finished_at} /></small></Link></li>
