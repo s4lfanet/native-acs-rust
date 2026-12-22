@@ -845,7 +845,7 @@ async fn post_task(
     }
     tracing::info!(device = %key, task = id, rpc = %name, "nbi: tugas dibuat");
     if q.contains_key("connection_request") {
-        kick(&s, &a, &key).await;
+        a.tasks.wake(&key);
     }
     // Seperti GenieACS saat belum dieksekusi: 202.
     (
@@ -853,31 +853,6 @@ async fn post_task(
         Json(json!({ "_id": id.to_string(), "device": key, "name": name, "status": "queued" })),
     )
         .into_response()
-}
-
-/// Connection Request best-effort; gagal → tugas jalan di Inform berikutnya.
-pub(crate) async fn kick(s: &Shared, a: &Automation, key: &str) {
-    let sql =
-        a.d.sql("SELECT id, conn_req_url, last_ip FROM acs_devices WHERE device_key = $1");
-    let Ok(Some(r)) = sqlx::query(AssertSqlSafe(sql))
-        .bind(key.to_string())
-        .fetch_optional(&a.pool)
-        .await
-    else {
-        return;
-    };
-    let (url, ip): (Option<String>, Option<String>) = (
-        r.try_get("conn_req_url").ok().flatten(),
-        r.try_get("last_ip").ok().flatten(),
-    );
-    let (s, id) = (s.clone(), int(&r, "id"));
-    tokio::spawn(async move {
-        let out = s
-            .connreq
-            .send_with(id, url.as_deref(), ip.as_deref(), &[])
-            .await;
-        tracing::debug!(device = id, status = out.status, "nbi: connection request");
-    });
 }
 
 async fn tasks(State(s): State<Shared>, Query(q): Query<BTreeMap<String, String>>) -> Response {

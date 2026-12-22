@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0
+- **Perubahan langsung diterapkan.** Modem dipanggil otomatis (Connection Request) begitu ada tugas dari web: WiFi, parameter, WAN, reboot, workflow, dan operasi massal. Sebelumnya sebagian besar menunggu Inform berikutnya
+- **Tambah WAN dan workflow selesai dalam satu sesi**, tidak lagi satu langkah per menit
+- Bila modem menolak akun Connection Request yang dikenal, ACS memasang akunnya sendiri pada Inform berikutnya. Tidak dilakukan bila `ACS_CR_USERNAME` diisi atau aturan provision sudah mengaturnya
+- Halaman modem menampilkan apakah modem sudah dipanggil, sedang menjalankan perintah, atau alasan belum bisa dipanggil
+- Perintah teknisi didahulukan dari pembacaan parameter berkala; jeda antar panggilan ke modem yang sama 3 detik (sebelumnya 10)
+
 ## 0.19.0
 - **Tampilan baru Nordic Blue** terang dan gelap, dengan sidebar di kiri yang bisa diciutkan dan menjadi laci di HP
 - **Bilah atas**: lokasi halaman, waktu data terakhir, dan satu tombol muat ulang untuk semua halaman

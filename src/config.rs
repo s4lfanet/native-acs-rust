@@ -254,7 +254,7 @@ impl Config {
                     min_interval: Duration::from_secs(parse_range(
                         "ACS_CR_MIN_INTERVAL_SECS",
                         val("ACS_CR_MIN_INTERVAL_SECS"),
-                        10,
+                        3,
                         0,
                         3600,
                     )?),

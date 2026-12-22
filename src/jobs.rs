@@ -33,6 +33,12 @@ pub fn service_uptime_secs() -> u64 {
     STARTED.elapsed().as_secs()
 }
 
+pub fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// `outcome`: `Ok(ringkasan)` atau `Err(pesan)`.
 pub fn record(
     name: &'static str,
@@ -48,9 +54,7 @@ pub fn record(
     job.every_secs = every_secs;
     job.runs += 1;
     job.last_ms = started.elapsed().as_millis() as u64;
-    job.last_run = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    job.last_run = unix_now();
     job.ok = outcome.is_ok();
     job.failures += u64::from(!job.ok);
     job.message = outcome.unwrap_or_else(|e| e.chars().take(300).collect());

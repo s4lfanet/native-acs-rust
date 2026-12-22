@@ -990,7 +990,11 @@ async fn list_tasks(State(s): State<Shared>, Query(lq): Query<ListQuery>) -> Res
         )
         .await
     {
-        Ok((v, total)) => Json(json!({ "tasks": v, "total": total })).into_response(),
+        Ok((v, total)) => {
+            // Untuk satu modem: hasil pemanggilan terakhir, agar web bisa menjelaskan kenapa menunggu.
+            let wake = lq.device_key.as_deref().and_then(|k| q.wakes.get(k));
+            Json(json!({ "tasks": v, "total": total, "wake": wake })).into_response()
+        }
         Err(e) => task_error(e),
     }
 }

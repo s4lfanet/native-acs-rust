@@ -435,7 +435,6 @@ async fn create(
     {
         Ok(Some(w)) => {
             tracing::info!(workflow = w, device = %key, by = %who.username, "tambah WAN diminta");
-            crate::nbi::kick(&s, &a, &key).await;
             Json(json!({ "id": w })).into_response()
         }
         Ok(None) => bad(StatusCode::CONFLICT, "tambah WAN sebelumnya masih diproses"),
@@ -494,10 +493,7 @@ async fn remove(
         created_by: Some(who.username.clone()),
     };
     match a.tasks.create(new).await {
-        Ok((v, _)) => {
-            crate::nbi::kick(&s, &a, &key).await;
-            Json(v).into_response()
-        }
+        Ok((v, _)) => Json(v).into_response(),
         Err(e) => bad(StatusCode::BAD_REQUEST, &e.to_string()),
     }
 }

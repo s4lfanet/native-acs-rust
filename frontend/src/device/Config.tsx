@@ -44,7 +44,7 @@ export default function Config({ deviceKey, canEdit, onQueued }: { deviceKey: st
     setBusy(true);
     try {
       const r = await api<{ task_id: number }>(path, { method: 'POST', body: { changes: changes.map(([name, value]) => ({ name, value })) } });
-      setNote({ text: `Perubahan dijadwalkan (tugas #${r.task_id}). Dijalankan saat modem terhubung.`, tone: 'ok' });
+      setNote({ text: `Perubahan dijadwalkan (tugas #${r.task_id}). Modem sedang dipanggil.`, tone: 'ok' });
       setEdits({});
       onQueued();
       reload();

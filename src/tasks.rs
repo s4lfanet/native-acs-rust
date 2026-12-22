@@ -12,6 +12,7 @@
 //!   perintah yang mengubah perangkat → `unknown` (TIDAK diulang otomatis —
 //!   bisa jadi sudah dijalankan modem).
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Deserialize;
@@ -90,8 +91,17 @@ pub struct TaskQueue {
     /// selesai bersamaan (hasil GPV ribuan parameter) berebut pool kecil dan kehabisan waktu
     /// menunggu koneksi — hasilnya hilang dan tugas tersangkut `running`.
     gate: tokio::sync::Semaphore,
+    /// Ke pekerja pemanggil modem (`wake`); kosong bila Connection Request mati atau mode terpadu.
+    waker: OnceLock<tokio::sync::mpsc::UnboundedSender<String>>,
+    /// Dipanggil saat antrean modem habis tetapi sesinya masih terbuka: langkah workflow berikutnya
+    /// dibuat saat itu juga. `true` = mungkin ada tugas baru.
+    idle: OnceLock<IdleHook>,
+    pub wakes: crate::wake::WakeLog,
     pub metrics: TaskMetrics,
 }
+
+pub type IdleHook = Box<dyn Fn(String) -> BoxFut<'static, bool> + Send + Sync>;
+type Contact = (i64, Option<String>, Option<String>, Option<&'static str>);
 
 /// Apakah permintaan membawa nilai rahasia (password/PSK, kredensial download).
 pub fn has_secret(req: &AcsRequest) -> bool {
@@ -119,6 +129,14 @@ pub fn redacted(req: &AcsRequest) -> AcsRequest {
         _ => {}
     }
     r
+}
+
+fn model_root(data_model: Option<&str>) -> Option<&'static str> {
+    match data_model {
+        Some("tr098") => Some("InternetGatewayDevice."),
+        Some("tr181") => Some("Device."),
+        _ => None,
+    }
 }
 
 struct Decision {
@@ -231,8 +249,91 @@ impl TaskQueue {
             d,
             cipher,
             gate: tokio::sync::Semaphore::new(permits),
+            waker: OnceLock::new(),
+            idle: OnceLock::new(),
+            wakes: Default::default(),
             metrics: TaskMetrics::default(),
         }
+    }
+
+    pub fn on_wake(&self, tx: tokio::sync::mpsc::UnboundedSender<String>) -> bool {
+        self.waker.set(tx).is_ok()
+    }
+
+    pub fn on_idle(&self, hook: IdleHook) {
+        let _ = self.idle.set(hook);
+    }
+
+    /// Panggil modem bila masih ada tugas yang menunggu. Tidak memblokir.
+    pub fn wake(&self, device_key: &str) {
+        if let Some(tx) = self.waker.get() {
+            let _ = tx.send(device_key.to_string());
+        }
+    }
+
+    pub fn note_wake(&self, key: &str, status: &'static str, detail: &str) {
+        self.wakes.set(key, status, detail);
+    }
+
+    /// Jumlah tugas (siap kirim, sedang berjalan) milik modem.
+    pub async fn waiting(&self, key: &str) -> Result<(i64, i64), sqlx::Error> {
+        let row = sqlx::query(self.q(
+            "SELECT COUNT(CASE WHEN status = 'queued' THEN 1 END) AS queued, COUNT(CASE WHEN status = 'running' THEN 1 END) AS running \
+             FROM acs_tasks WHERE device_key = $1 AND status IN ('queued','running') \
+             AND (not_before IS NULL OR not_before <= {now}) AND (expires_at IS NULL OR expires_at > {now})",
+        ))
+        .bind(key)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok((get_i64(&row, "queued"), get_i64(&row, "running")))
+    }
+
+    /// id, URL Connection Request, IP Inform terakhir, dan akar data model.
+    pub async fn device_contact(&self, key: &str) -> Result<Option<Contact>, sqlx::Error> {
+        let row = sqlx::query(self.q(
+            "SELECT id, conn_req_url, last_ip, data_model FROM acs_devices WHERE device_key = $1",
+        ))
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|r| {
+            (
+                get_i64(&r, "id"),
+                get_str(&r, "conn_req_url"),
+                get_str(&r, "last_ip"),
+                model_root(get_str(&r, "data_model").as_deref()),
+            )
+        }))
+    }
+
+    /// Aturan provision yang aktif sudah mengatur akun Connection Request? Gagal baca = anggap ya.
+    pub async fn rule_sets_cr(&self) -> bool {
+        let found = sqlx::query(self.q(
+            "SELECT id FROM acs_prov_rules WHERE enabled = 1 AND mode = 'apply' AND def LIKE '%ConnectionRequestPassword%' LIMIT 1",
+        ))
+        .fetch_optional(&self.pool)
+        .await;
+        !matches!(found, Ok(None))
+    }
+
+    /// Akun Connection Request yang baru dipasang di modem langsung dikenal, tanpa menunggu dibaca ulang.
+    async fn learn_cr(&self, task_id: i64) -> Result<(), sqlx::Error> {
+        let row = sqlx::query(self.q(
+            "SELECT d.id AS device, t.payload, CASE WHEN t.payload_encrypted THEN 1 ELSE 0 END AS enc \
+             FROM acs_tasks t JOIN acs_devices d ON d.device_key = t.device_key WHERE t.id = $1",
+        ))
+        .bind(task_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        if let Some(r) = row
+            && let Ok(AcsRequest::SetParameterValues { params, .. }) = self.decode_payload(
+                &get_str(&r, "payload").unwrap_or_default(),
+                get_i64(&r, "enc") == 1,
+            )
+        {
+            crate::connreq::learn_from_params(get_i64(&r, "device"), &params);
+        }
+        Ok(())
     }
 
     fn q(&self, template: &str) -> AssertSqlSafe<String> {
@@ -391,6 +492,9 @@ impl TaskQueue {
             rpc = t.request.name(),
             "tugas ACS dibuat"
         );
+        if crate::wake::wants_wake(t.created_by.as_deref()) {
+            self.wake(key);
+        }
         Ok((self.get(id).await?.ok_or(TaskError::NotFound)?, true))
     }
 
@@ -606,6 +710,9 @@ impl TaskQueue {
         tx.commit().await?;
         if rpc == "DeleteObject" && dcs.status == "completed" {
             self.forget_object(id).await?;
+        }
+        if rpc == "SetParameterValues" && dcs.status == "completed" {
+            self.learn_cr(id).await?;
         }
         if dcs.retry_in.is_none() {
             self.scrub(id).await?;
@@ -863,10 +970,8 @@ impl TaskQueue {
         if crate::connreq::has_learned(id) || !crate::connreq::should_probe(id) {
             return;
         }
-        let root = match get_str(&r, "data_model").as_deref() {
-            Some("tr098") => "InternetGatewayDevice.",
-            Some("tr181") => "Device.",
-            _ => return,
+        let Some(root) = model_root(get_str(&r, "data_model").as_deref()) else {
+            return;
         };
         for leaf in ["ConnectionRequestUsername", "ConnectionRequestPassword"] {
             let t = NewTask {
@@ -899,9 +1004,18 @@ impl WorkSource for TaskQueue {
     fn next<'a>(&'a self, device_key: &'a str) -> BoxFut<'a, Option<(u64, AcsRequest)>> {
         Box::pin(async move {
             self.probe_cr_credentials(device_key).await;
+            let mut idle_left = 3; // paling banyak tiga workflow selesai berurutan
             loop {
                 let claimed = match self.claim(device_key).await {
-                    Ok(c) => c?,
+                    Ok(Some(c)) => c,
+                    Ok(None) => {
+                        let hook = self.idle.get().filter(|_| idle_left > 0)?;
+                        idle_left -= 1;
+                        if hook(device_key.to_string()).await {
+                            continue;
+                        }
+                        return None;
+                    }
                     Err(e) => {
                         tracing::error!(device = device_key, error = %e, "gagal mengklaim tugas");
                         return None;

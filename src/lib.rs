@@ -29,5 +29,6 @@ pub mod system;
 pub mod tasks;
 pub mod update;
 pub mod vparams;
+pub mod wake;
 pub mod wan;
 pub mod workflows;

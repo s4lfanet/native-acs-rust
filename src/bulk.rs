@@ -527,7 +527,6 @@ async fn factory_reset(
     match a.tasks.create(new).await {
         Ok((v, _)) => {
             tracing::warn!(device = %key, by = %who.username, "factory reset diminta");
-            crate::nbi::kick(&s, &a, &key).await;
             Json(v).into_response()
         }
         Err(e) => bad(StatusCode::BAD_REQUEST, &e.to_string()),
