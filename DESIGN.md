@@ -1,80 +1,91 @@
 ---
 version: alpha
-name: Native ACS Nordic Blue
-description: Konsol operasional TR-069 untuk teknisi jaringan FTTH. Sidebar navy tua sebagai rangka, biru untuk aksi, permukaan putih yang tenang untuk data.
+name: Native ACS Serat
+description: Konsol operasional TR-069 untuk teknisi jaringan FTTH. Rangka putih, tiap bagian menu punya warnanya sendiri, warna status tidak dipakai untuk hal lain.
 colors:
-  primary: "#2563EB"
-  primary-hover: "#1D4ED8"
-  primary-active: "#1E40AF"
-  primary-soft: "#EFF6FF"
-  primary-border: "#BFDBFE"
-  on-primary: "#FFFFFF"
-  sidebar-bg: "#101C30"
-  sidebar-secondary: "#15243B"
-  sidebar-hover: "#1B2D49"
-  sidebar-active: "#203B65"
-  sidebar-indicator: "#60A5FA"
-  sidebar-text: "#CBD5E1"
-  sidebar-text-active: "#FFFFFF"
-  sidebar-muted: "#94A3B8"
-  sidebar-border: "#263752"
-  background: "#F5F7FA"
-  surface: "#FFFFFF"
-  surface-secondary: "#F8FAFC"
-  surface-hover: "#F1F5F9"
-  surface-selected: "#EFF6FF"
-  text-primary: "#172033"
-  text-secondary: "#475569"
-  text-muted: "#5B6B82"
-  border: "#E2E8F0"
-  border-strong: "#CBD5E1"
-  divider: "#E9EEF5"
-  success: "#047857"
-  success-soft: "#ECFDF5"
-  warning: "#B45309"
-  warning-soft: "#FFFBEB"
-  danger: "#C92A40"
-  danger-soft: "#FFF1F2"
-  info: "#1D4ED8"
-  info-soft: "#EFF6FF"
-  chart-up: "#10B981"
-  chart-late: "#F59E0B"
-  chart-down: "#F43F5E"
-  chart-track: "#E9EEF5"
-  dark-primary: "#60A5FA"
-  dark-primary-hover: "#93C5FD"
-  dark-primary-active: "#BFDBFE"
-  dark-primary-soft: "#1B355B"
-  dark-primary-border: "#2F5688"
-  dark-on-primary: "#0B1220"
-  dark-sidebar-bg: "#080F1D"
-  dark-sidebar-secondary: "#0F1A2C"
-  dark-sidebar-hover: "#15243B"
-  dark-sidebar-active: "#1C365C"
-  dark-sidebar-border: "#1C2A40"
-  dark-background: "#0B1220"
-  dark-surface: "#111C2E"
-  dark-surface-secondary: "#162338"
-  dark-surface-hover: "#1C2C45"
-  dark-surface-selected: "#1B355B"
-  dark-text-primary: "#F1F5F9"
-  dark-text-secondary: "#CBD5E1"
-  dark-text-muted: "#94A3B8"
-  dark-border: "#25344B"
-  dark-border-strong: "#3A4D6B"
-  dark-divider: "#1F2D43"
-  dark-success: "#34D399"
-  dark-success-soft: "#0F3130"
-  dark-warning: "#FBBF24"
-  dark-warning-soft: "#352A17"
-  dark-danger: "#FB7185"
-  dark-danger-soft: "#3A1C2B"
-  dark-info: "#60A5FA"
-  dark-info-soft: "#172F52"
-  dark-chart-up: "#34D399"
-  dark-chart-late: "#FBBF24"
-  dark-chart-down: "#FB7185"
-  dark-chart-track: "#1F2D43"
+  primary: "#1F5FD6"
+  primary-hover: "#1A50B8"
+  primary-active: "#154196"
+  primary-soft: "#EBF2FE"
+  primary-border: "#BCD2F8"
+  on-primary: "#FFF"
+  sidebar-bg: "#FFF"
+  sidebar-hover: "#F1F3F6"
+  sidebar-text: "#3C4656"
+  sidebar-text-active: "#141A24"
+  sidebar-muted: "#626D7E"
+  sidebar-border: "#E3E7ED"
+  inverse-bg: "#161B24"
+  inverse-secondary: "#212836"
+  inverse-text: "#E6E9EF"
+  inverse-strong: "#FFF"
+  inverse-muted: "#9AA5B6"
+  inverse-border: "#313A4A"
+  inverse-accent: "#6EA8FE"
+  background: "#F4F5F7"
+  surface: "#FFF"
+  surface-secondary: "#F8F9FB"
+  surface-hover: "#F1F3F6"
+  text-primary: "#141A24"
+  text-secondary: "#465063"
+  text-muted: "#5D687A"
+  border: "#E3E7ED"
+  border-strong: "#CBD2DC"
+  divider: "#EAEDF2"
+  success: "#04704F"
+  success-soft: "#E5F7EF"
+  warning: "#9A4D08"
+  warning-soft: "#FDF2DF"
+  danger: "#C0253B"
+  danger-soft: "#FDECEE"
+  info: "#1A55BD"
+  info-soft: "#EBF2FE"
+  chart-up: "#12A877"
+  chart-late: "#E8960C"
+  chart-down: "#E5425A"
+  chart-track: "#EAEDF2"
+  dark-primary: "#6EA8FE"
+  dark-primary-hover: "#93BFFF"
+  dark-primary-active: "#B6D3FF"
+  dark-primary-soft: "#16263F"
+  dark-primary-border: "#2C4A78"
+  dark-on-primary: "#0D1117"
+  dark-sidebar-bg: "#10141B"
+  dark-sidebar-hover: "#1B212B"
+  dark-sidebar-text: "#C3CBD8"
+  dark-sidebar-text-active: "#F0F3F8"
+  dark-sidebar-muted: "#909BAC"
+  dark-sidebar-border: "#252D39"
+  dark-inverse-bg: "#232A36"
+  dark-inverse-secondary: "#2C3442"
+  dark-inverse-border: "#3B4556"
+  dark-background: "#0D1117"
+  dark-surface: "#151A22"
+  dark-surface-secondary: "#1A202A"
+  dark-surface-hover: "#202733"
+  dark-text-primary: "#EEF1F6"
+  dark-text-secondary: "#C3CBD8"
+  dark-text-muted: "#909BAC"
+  dark-border: "#29313E"
+  dark-border-strong: "#414C5D"
+  dark-divider: "#222A35"
+  dark-success: "#3FD29C"
+  dark-success-soft: "#10302A"
+  dark-warning: "#F5B944"
+  dark-warning-soft: "#33280F"
+  dark-danger: "#FF7A8A"
+  dark-danger-soft: "#3A1A22"
+  dark-info: "#6EA8FE"
+  dark-info-soft: "#16263F"
+  dark-chart-up: "#3FD29C"
+  dark-chart-late: "#F5B944"
+  dark-chart-down: "#FF7A8A"
+  dark-chart-track: "#222A35"
+  area-ringkasan: "#1F5FD6"
+  area-manajemen: "#0B7285"
+  area-otomasi: "#9C2C77"
+  area-pemeliharaan: "#4C45C2"
+  area-administrasi: "#46566D"
 typography:
   page-title: { fontFamily: Inter Variable, fontSize: 24px, lineHeight: 32px, fontWeight: 600 }
   page-title-mobile: { fontFamily: Inter Variable, fontSize: 21px, lineHeight: 28px, fontWeight: 600 }
@@ -92,8 +103,8 @@ typography:
 rounded:
   control: 6px
   button: 8px
-  panel: 10px
-  modal: 12px
+  panel: 12px
+  modal: 14px
 spacing:
   "1": 4px
   "2": 8px
@@ -105,7 +116,7 @@ spacing:
 components:
   page: { backgroundColor: "{colors.background}", textColor: "{colors.text-primary}" }
   sidebar: { backgroundColor: "{colors.sidebar-bg}", textColor: "{colors.sidebar-text}", width: 248px }
-  sidebar-item-active: { backgroundColor: "{colors.sidebar-active}", textColor: "{colors.sidebar-text-active}", rounded: "{rounded.button}", height: 42px }
+  sidebar-item-active: { backgroundColor: "{colors.primary-soft}", textColor: "{colors.sidebar-text-active}", rounded: "{rounded.button}", height: 42px }
   topbar: { backgroundColor: "{colors.surface}", textColor: "{colors.text-primary}", height: 64px }
   panel: { backgroundColor: "{colors.surface}", rounded: "{rounded.panel}", padding: "{spacing.5}" }
   button-primary: { backgroundColor: "{colors.primary}", textColor: "{colors.on-primary}", rounded: "{rounded.button}", height: 36px }
@@ -119,19 +130,20 @@ components:
 
 Alat kerja teknisi dan admin jaringan yang dibuka 8 sampai 12 jam di meja NOC dan sebentar-sebentar di HP di lapangan. Karakter: tenang, teliti, padat informasi.
 
-Satu bidang berwarna kuat per layar: sidebar navy. Isi halaman netral supaya data yang terbaca. Tanda khasnya lambang satu serat bercabang ke tiga ONT, dan jalur ACS, OLT, splitter, ONT di halaman masuk.
+Rangka putih (grafit di mode gelap). Warna menandai posisi: tiap bagian menu punya satu warna, seperti warna tube pada kabel serat. Tanda khasnya lambang satu serat bercabang ke tiga ONT, dan jalur ACS, OLT, splitter, ONT di halaman masuk.
 
 Nilai token ada di `frontend/src/styles/tokens.css` (terang) dan `themes.css` (gelap). Ubah bersama berkas ini.
 
 ## Colors
 
-- `sidebar-*` hanya untuk sidebar, laci menu, sisi kiri halaman masuk, tooltip, dan toast.
-- `primary` untuk satu aksi utama, tautan, fokus, dan pilihan aktif.
+- Warna bagian (`data-area` di `<html>`): Ringkasan biru, Manajemen teal, Otomasi plum, Pemeliharaan indigo, Administrasi slate. `primary` selalu berarti warna bagian yang sedang dibuka.
+- Warna bagian dipakai untuk ikon halaman, ikon menu, aksi utama, tautan, fokus, pilihan aktif, kepala tabel, dan penanda judul panel. Tidak ada bagian yang memakai hijau, kuning, atau merah.
+- `inverse-*` hanya untuk sisi kiri halaman masuk, tooltip, dan toast.
 - `success`, `warning`, `danger`, `info` hanya untuk status dan selalu bersama teks. Bentuk tandanya juga berbeda: bulat, belah ketupat, kotak.
 - Aktif = success. Terlambat dan Antre = warning. Berjalan dan Menunggu transfer = info. Offline, Gagal, Tidak pasti = danger. Tidak diketahui = netral. Offline tidak boleh disebut LOS tanpa bukti optik.
 - `chart-*` hanya untuk donat, batang sebaran, dan tanda di sampingnya.
-- Mode gelap (Deep Midnight Blue) tanpa hitam murni; kedalaman dari tingkat permukaan dan garis tipis.
-- `text-muted` terang digelapkan dari usulan #64748B ke #5B6B82 karena nilai aslinya hanya 4,3 sampai 4,4:1 di atas latar dan baris tersorot. Semua pasangan teks yang dipakai kini minimal 4,5:1.
+- Mode gelap (grafit) tanpa hitam murni; kedalaman dari tingkat permukaan dan garis tipis.
+- Semua pasangan teks yang dipakai minimal 4,5:1, di kelima warna bagian, terang dan gelap.
 
 ## Typography
 
@@ -166,7 +178,7 @@ Pilihan buka atau ciut disimpan dan mengalahkan bawaan di atas 1024px.
 ## Navigation
 
 - Grup: Ringkasan, Manajemen, Otomasi, Pemeliharaan, Administrasi. Menu mengikuti peran pengguna.
-- Menu aktif: latar `sidebar-active`, ikon `sidebar-indicator`, garis 3px di kiri.
+- Menu aktif: latar `primary-soft` dan garis 3px di kiri, dalam warna bagiannya.
 - Saat ciut: hanya ikon, dengan tooltip saat disorot atau difokus. Nama tetap dibaca pembaca layar.
 - Menu bergulir sendiri; Akun, Tema, dan Keluar tetap di bawah. Di layar setinggi 480px atau kurang seluruh sidebar bergulir.
 - Laci memakai `<dialog>`: fokus terkurung, Escape dan klik latar menutup, fokus kembali ke tombol pembuka.
@@ -209,5 +221,7 @@ Bahasa Indonesia yang lugas. Tombol menyebut hasilnya ("Kirim 2 perubahan"). Pes
 - Lakukan: pakai `data-tip` untuk tooltip, dan `aria-label` untuk namanya.
 - Jangan: gradien, glassmorphism, neon, emoji sebagai ikon, dekorasi tanpa fungsi, kartu di dalam kartu, grafik atau angka karangan.
 - Jangan: menambah berkas aset baru; binari hanya menyajikan `app.js`, `index.css`, dan font yang sudah terdaftar.
+
+Referensi arah warna: [Tabler](https://github.com/tabler/tabler) (terang), [Primer](https://github.com/primer/primitives) (gelap), dan cara Grafana menyimpan warna jenuh untuk data. Tidak ada kode atau aset yang disalin.
 
 Proses desain mengacu pada [unslop](https://github.com/heydamir/unslop) oleh Damir Sokolovsky (CC BY 4.0) dan format [DESIGN.md](https://github.com/google-labs-code/design.md).

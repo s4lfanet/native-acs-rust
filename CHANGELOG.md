@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0
+
+- Tampilan web diperbarui: sidebar putih, tiap bagian menu punya warna sendiri, ikon di kepala halaman, kartu status berwarna, dan mode gelap grafit.
+
 ## 0.25.0
 
 - **Preset baru "Interval lapor (status realtime)"**: mengatur modem melapor tiap 5 menit (bisa diubah) tanpa menyentuh URL ACS atau akun. Bawaannya mati: buka Provisioning, tekan "Pulihkan bawaan", lalu aktifkan dan pilih Terapkan

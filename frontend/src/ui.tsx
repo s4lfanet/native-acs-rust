@@ -1,7 +1,7 @@
 import { rxTone, uptime } from './reading';
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { ago, exact } from './api';
 import { Menu } from './components/Menu';
 import { copyText } from './components/Copy';
@@ -29,8 +29,11 @@ export function presenceNote(d: Device): string {
 export const Time = ({ value }: { value: string | null }) => <time title={exact(value)}>{ago(value)}</time>;
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}</label>;
 
+/** Ikon halaman aktif, diisi oleh Shell dari menu. */
+export const PageIcon = createContext<LucideIcon | null>(null);
 export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
-  return <header className="pagehead"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children}</header>;
+  const Icon = useContext(PageIcon);
+  return <header className="pagehead">{Icon && <span className="pageicon"><Icon size={22} strokeWidth={1.75} aria-hidden="true" /></span>}<div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children}</header>;
 }
 export const Card = ({ title, aside, children, flush, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; flush?: boolean; className?: string }) => (
   <section className={'panel' + (flush ? ' flush' : '') + (className ? ' ' + className : '')}>

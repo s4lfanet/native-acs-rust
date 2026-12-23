@@ -129,16 +129,16 @@
 
 /* Masuk */
 .login{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);min-height:100dvh}
-.login-brand{display:flex;flex-direction:column;gap:var(--s8);padding:40px 48px;background:var(--sidebar-bg);color:var(--sidebar-text)}
-.login-brand .brand{padding:0;font-size:16px}
-.login-brand p{color:var(--sidebar-muted)}
+.login-brand{display:flex;flex-direction:column;gap:var(--s8);padding:40px 48px;background:var(--inverse-bg);color:var(--inverse-text)}
+.login-brand .brand{padding:0;font-size:16px;color:var(--inverse-strong)}
+.login-brand p{color:var(--inverse-muted)}
 .topology{flex:1;width:100%;min-height:0;max-height:560px;margin:auto 0}
-.topology path{fill:none;stroke:var(--sidebar-border);stroke-width:2}
-.topology .trunk{stroke:var(--sidebar-indicator)}
-.topology .box{fill:var(--sidebar-secondary);stroke:var(--sidebar-border);stroke-width:1.5}
-.topology .lit{fill:var(--sidebar-indicator)}.topology .dim{fill:var(--sidebar-border)}
-.topology text{fill:var(--sidebar-text);font-size:13px;font-weight:500;text-anchor:middle}
-.topology .sub{fill:var(--sidebar-muted);font-size:12px;font-weight:400}
+.topology path{fill:none;stroke:var(--inverse-border);stroke-width:2}
+.topology .trunk{stroke:var(--inverse-accent)}
+.topology .box{fill:var(--inverse-secondary);stroke:var(--inverse-border);stroke-width:1.5}
+.topology .lit{fill:var(--inverse-accent)}.topology .dim{fill:var(--inverse-border)}
+.topology text{fill:var(--inverse-text);font-size:13px;font-weight:500;text-anchor:middle}
+.topology .sub{fill:var(--inverse-muted);font-size:12px;font-weight:400}
 .pane{display:grid;place-items:center;padding:var(--s8) var(--s5);background:var(--surface);position:relative}
 .pane form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:var(--s4)}
 .pane h1+p{margin-top:-12px}
@@ -169,3 +169,21 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .selection{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center}
 .table.pickable .c-serial{position:relative;padding-left:48px}
 .pick{position:absolute;left:0;top:0;bottom:0;width:48px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+
+/* Warna bagian */
+.login-brand{--logo:var(--inverse-accent)}
+.pagehead{justify-content:flex-start;align-items:center}
+.pagehead>.pageicon+div{flex:1 1 220px}
+.pageicon{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:var(--r-panel);background:var(--primary);color:var(--on-primary)}
+.table th{background:var(--primary-soft);color:var(--text-secondary);font-weight:600}
+.panelhead h2{display:flex;align-items:center;gap:var(--s2)}
+.panelhead h2:not(:empty)::before{content:"";width:4px;height:16px;flex:none;border-radius:2px;background:var(--primary)}
+.devhead{border-top:3px solid var(--primary)}
+.stat:has(.dot.up){background:var(--success-soft);border-color:transparent}.stat:has(.dot.up)>b{color:var(--success)}
+.stat:has(.dot.late){background:var(--warning-soft);border-color:transparent}.stat:has(.dot.late)>b{color:var(--warning)}
+.stat:has(.dot.down){background:var(--danger-soft);border-color:transparent}.stat:has(.dot.down)>b{color:var(--danger)}
+.stat:has(.dot):hover{border-color:currentColor}
+.stats>.stat:not(:has(.dot)){background:var(--primary-soft);border-color:transparent}
+.stats>.stat:not(:has(.dot))>b{color:var(--primary)}
+/* HP: judul halaman sudah ada di bilah atas, ikonnya tidak diulang. */
+@media (max-width:767px){.pageicon{display:none}}

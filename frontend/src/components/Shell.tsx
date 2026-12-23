@@ -4,7 +4,7 @@ import { ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, 
 import { AUTO_KEY, api, refreshAll, storage, useActivity } from '../api';
 import type { Me, Status } from '../types';
 import { devicesPath } from '../pages/Devices';
-import { clockTime } from '../ui';
+import { PageIcon, clockTime } from '../ui';
 import { Menu } from './Menu';
 import { SidebarBody, isAt, navFor } from './Sidebar';
 import { Tooltip } from './Tooltip';
@@ -45,6 +45,12 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
   const detail = pathname.startsWith('/perangkat/');
   const crumbs: ReactNode[] = [group && group.items.length > 1 && <span>{group.name}</span>, detail ? <Link to={devicesPath()}>{title}</Link> : <span>{title}</span>, detail && <span>Detail perangkat</span>].filter(Boolean);
 
+  // Warna halaman mengikuti bagian menu; di <html> agar dialog ikut.
+  const area = group?.name.toLowerCase() ?? 'administrasi';
+  useEffect(() => {
+    document.documentElement.dataset.area = area;
+    return () => { delete document.documentElement.dataset.area; };
+  }, [area]);
   useEffect(() => {
     drawer.current?.close();
     scrollTo(0, 0);
@@ -95,7 +101,7 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
             </Menu>
           </div>
         </header>
-        <main ref={main} tabIndex={-1}><div className="page">{children}</div></main>
+        <main ref={main} tabIndex={-1}><PageIcon.Provider value={entry?.icon ?? UserCog}><div className="page">{children}</div></PageIcon.Provider></main>
       </div>
       <Tooltip />
       <Toast />
