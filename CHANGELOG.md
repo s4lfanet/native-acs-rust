@@ -2,7 +2,7 @@
 
 ## Belum dirilis
 
-- Profil khusus ONT ZICG: redaman dan suhu dibaca dari node ZTE atau node EPON CT-COM/CMCC, masing-masing dengan satuannya.
+- Profil khusus ONT ZICG (GPON): redaman dan suhu dibaca dari node ZTE, CT-COM, CMCC, atau generik; "Ambil parameter" mengambil seluruh pohon parameter.
 
 ## 0.26.0
 

@@ -129,6 +129,11 @@ pub enum Encoding {
     /// Satuan belum diketahui pasti: dBm atau dBm×10ⁿ, ditebak dari rentang wajar
     /// (perilaku integrasi GenieACS yang sudah berjalan). Hanya untuk profil `unverified`.
     AutoDbm,
+    /// Daya optik node GPON yang satuannya beda antar firmware: bilangan bulat
+    /// positif >= 10 = 0,1 µW; selain itu dBm.
+    AutoPon,
+    /// Suhu: mentah > 200 = 1/256 °C; selain itu °C.
+    AutoCelsius,
     // Suhu
     Celsius,
     CelsiusX10,
@@ -152,8 +157,8 @@ impl Encoding {
     fn kind(self) -> Kind {
         use Encoding::*;
         match self {
-            Dbm | DbmX10 | DbmX100 | DbmX1000 | Mw | Uw | UwX10 | AutoDbm => Kind::Power,
-            Celsius | CelsiusX10 | CelsiusX256 => Kind::Temperature,
+            Dbm | DbmX10 | DbmX100 | DbmX1000 | Mw | Uw | UwX10 | AutoDbm | AutoPon => Kind::Power,
+            Celsius | CelsiusX10 | CelsiusX256 | AutoCelsius => Kind::Temperature,
             String | Boolean => Kind::Text,
             Integer => Kind::Integer,
         }
@@ -368,7 +373,11 @@ fn validate_one(file: &str, p: &Profile) -> Result<(), ProfileError> {
                 format!("encoding {:?} tidak cocok untuk {domain}", spec.encoding),
             ));
         }
-        if spec.encoding == Encoding::AutoDbm && p.status != Status::Unverified {
+        if matches!(
+            spec.encoding,
+            Encoding::AutoDbm | Encoding::AutoPon | Encoding::AutoCelsius
+        ) && p.status != Status::Unverified
+        {
             return Err(err(
                 file,
                 format!(

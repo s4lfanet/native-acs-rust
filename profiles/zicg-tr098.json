@@ -1,6 +1,6 @@
 {
   "key": "zicg-tr098",
-  "version": 1,
+  "version": 2,
   "vendor": "ZICG",
   "status": "unverified",
   "data_model": "tr098",
@@ -19,6 +19,15 @@
       "alt": [
         {
           "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        },
+        {
+          "paths": [
             "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower",
             "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.RXPower"
           ],
@@ -34,6 +43,15 @@
       "alt": [
         {
           "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        },
+        {
+          "paths": [
             "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TXPower",
             "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TXPower"
           ],
@@ -47,6 +65,15 @@
       ],
       "encoding": "celsius",
       "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        },
         {
           "paths": [
             "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
@@ -75,7 +102,10 @@
       "encoding": "integer"
     }
   },
-  "notes": "ONT ZICG: node ZTE 'X_ZTE-COM_WANPONInterfaceConfig' (teks dBm, suhu °C) dicoba dulu; bila tidak ada, node EPON CT-COM/CMCC (0,1 µW, suhu 1/256 °C). Node ZTE pada ZICG BELUM dibuktikan dengan data modem nyata.",
+  "refresh": [
+    "InternetGatewayDevice."
+  ],
+  "notes": "ONT ZICG diperlakukan sebagai GPON (keterangan pemilik jaringan). Urutan: node ZTE (dBm), node GPON CT-COM/CMCC/generik (satuan ditebak: bulat positif = 0,1 µW, selain itu dBm), lalu node EPON CT-COM/CMCC. 'Ambil parameter' meminta seluruh pohon InternetGatewayDevice. Node GPON dan ZTE pada ZICG BELUM dibuktikan dengan data modem nyata.",
   "sources": [
     "GenieACS produksi, survei 2026-12-16: ZICG F663NV3A XPON 1 (V9.0.0P1T6), node CT-COM EPON.",
     "Node ZTE: satuan mengikuti bukti ZTE GPON F679D/F670L (zte-tr098); daftar kandidat node untuk keluarga ZICG juga tercantum di proyek Rust-ACS (hanya sebagai petunjuk, tidak menyalin kode)."

@@ -45,6 +45,8 @@ pub fn encoding_name(e: Encoding) -> &'static str {
         Uw => "uw",
         UwX10 => "uw_x10",
         AutoDbm => "auto_dbm",
+        AutoPon => "auto_pon",
+        AutoCelsius => "auto_celsius",
         Celsius => "celsius",
         CelsiusX10 => "celsius_x10",
         CelsiusX256 => "celsius_x256",
@@ -177,6 +179,20 @@ fn convert(
                     )
                 })
                 .ok_or("di luar rentang wajar")
+        }
+        AutoPon => {
+            let v = num().ok_or("bukan angka")?;
+            let raw = v >= 10.0 && v.fract() == 0.0;
+            let dbm = if raw { power_from_mw(v / 10_000.0)? } else { v };
+            checked(
+                dbm,
+                "dBm",
+                Some("satuan ditebak (profil belum terverifikasi)"),
+            )
+        }
+        AutoCelsius => {
+            let v = num().ok_or("bukan angka")?;
+            checked(if v > 200.0 { v / 256.0 } else { v }, "°C", None)
         }
         Celsius | CelsiusX10 | CelsiusX256 => {
             let div = match enc {
@@ -537,5 +553,21 @@ mod tests {
             Some("-18.93")
         );
         assert_eq!(get("B.RXPower", "280")[0].value.as_deref(), Some("-15.53"));
+    }
+
+    #[test]
+    fn auto_pon_reads_raw_and_dbm() {
+        for (value, want) in [("280", "-15.53"), ("-18.93", "-18.93"), ("2.36", "2.36")] {
+            let s = spec("optical.rx_power", &["A"], Encoding::AutoPon);
+            let got = normalize(
+                &s,
+                &[ParamValue {
+                    name: "A".into(),
+                    value: value.into(),
+                    xsd_type: "string".into(),
+                }],
+            );
+            assert_eq!(got[0].value.as_deref(), Some(want), "{value}");
+        }
     }
 }

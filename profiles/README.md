@@ -36,7 +36,7 @@ Panel Native ACS di detail ONU menampilkannya, dan "Ambil parameter" memakai `re
   (password/passphrase/PSK) ditolak.
 - `encoding` daya optik: `dbm`, `dbm_x10`, `dbm_x100`, `dbm_x1000` (0,001 dBm, satuan TR-181),
   `mw`, `uw`, `uw_x10` (0,1 µW), `auto_dbm` (tebakan rentang — hanya untuk profil `unverified`).
-  Suhu: `celsius`, `celsius_x10`, `celsius_x256`. Lain: `string`, `integer`, `boolean`.
+  `auto_pon` / `auto_celsius` (node GPON, hanya `unverified`). Suhu: `celsius`, `celsius_x10`, `celsius_x256`. Lain: `string`, `integer`, `boolean`.
 
 ## Bukti dari GenieACS (survei lapangan)
 
