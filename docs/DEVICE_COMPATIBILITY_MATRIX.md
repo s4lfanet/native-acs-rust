@@ -23,7 +23,8 @@ Legenda: ✅ terverifikasi di modem fisik · 🧪 lolos di simulator saja · ⏳
 | `fiberhome-tr098` | TR-098 | `fiberhome` | unverified 📊 | HG6145D2/HG6045F3: dBm; **WLAN 5 GHz belum diketahui** (tidak dipetakan) |
 | `cdtc-tr098` | TR-098 | `cdtc` | unverified 📊 | FD512XW-R460: RX/TX teks bersuffix `dBm` (butuh pengurai toleran satuan) |
 | `nokia-tr098` | TR-098 | `nokia`, `alcatel`, `alcl` | unverified | **tanpa data nyata**; objek optik ekstensi ALU; firmware TR-181 jatuh ke `generic-tr181` |
-| `ctcom-tr098` | TR-098 | `vsol`, `cdata`, `ciot`, `zicg`, `rteg`, `cmcc`, `raisecom`, `bdcom` | unverified 📊 | hanya EPON (0,1 µW) dan baru 2 modem (CIOT, ZICG); node GPON dihapus (tanpa data); VSOL/CDATA/Raisecom/BDCOM belum ada datanya |
+| `ctcom-tr098` | TR-098 | `vsol`, `cdata`, `ciot`, `rteg`, `cmcc`, `raisecom`, `bdcom` | unverified 📊 | hanya EPON (0,1 µW) dan baru 2 modem (CIOT, ZICG); node GPON dihapus (tanpa data); VSOL/CDATA/Raisecom/BDCOM belum ada datanya |
+| `zicg-tr098` | TR-098 | `zicg` | unverified 📊 | node ZTE (dBm, belum ada data ZICG) lalu CT-COM/CMCC EPON (0,1 µW, 1 modem) |
 
 ## Matriks fitur
 

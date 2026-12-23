@@ -223,19 +223,22 @@ pub fn normalize(spec: &BTreeMap<String, ParamSpec>, params: &[ParamValue]) -> V
     for (domain, ps) in spec {
         let mut first_invalid: Option<State> = None;
         let mut found: Option<State> = None;
-        'paths: for pat in &ps.paths {
+        'paths: for (pat, encoding) in std::iter::once(ps)
+            .chain(&ps.alt)
+            .flat_map(|s| s.paths.iter().map(move |p| (p, s.encoding)))
+        {
             let mut cands: Vec<&ParamValue> =
                 params.iter().filter(|p| matches(pat, &p.name)).collect();
             cands.sort_by(|x, y| sort_key(&x.name).cmp(&sort_key(&y.name)));
             for p in cands {
-                let st = match convert(domain, ps.encoding, &p.value) {
+                let st = match convert(domain, encoding, &p.value) {
                     Ok((v, unit, note)) => State {
                         domain: domain.clone(),
                         raw_path: p.name.clone(),
                         raw_value: p.value.clone(),
                         value: Some(v),
                         unit,
-                        encoding: encoding_name(ps.encoding),
+                        encoding: encoding_name(encoding),
                         valid: true,
                         note,
                     },
@@ -245,7 +248,7 @@ pub fn normalize(spec: &BTreeMap<String, ParamSpec>, params: &[ParamValue]) -> V
                         raw_value: p.value.clone(),
                         value: None,
                         unit: "",
-                        encoding: encoding_name(ps.encoding),
+                        encoding: encoding_name(encoding),
                         valid: false,
                         note: Some(note),
                     },
@@ -286,6 +289,7 @@ mod tests {
             ParamSpec {
                 paths: paths.iter().map(|s| s.to_string()).collect(),
                 encoding: enc,
+                alt: Vec::new(),
             },
         )])
     }
@@ -507,5 +511,31 @@ mod tests {
         // Semua kandidat kosong → entri kosong tetap dicatat (WAN belum tersambung).
         let s = normalize(&sp, &[pv("P.IP", "")]).pop().unwrap();
         assert_eq!(s.value.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn alt_nodes_use_their_own_unit() {
+        let raw = ParamSpec {
+            paths: vec!["B.RXPower".into()],
+            encoding: Encoding::UwX10,
+            alt: Vec::new(),
+        };
+        let mut s = spec("optical.rx_power", &["A.RXPower"], Encoding::Dbm);
+        s.get_mut("optical.rx_power").unwrap().alt.push(raw);
+        let get = |name: &str, value: &str| {
+            normalize(
+                &s,
+                &[ParamValue {
+                    name: name.into(),
+                    value: value.into(),
+                    xsd_type: "string".into(),
+                }],
+            )
+        };
+        assert_eq!(
+            get("A.RXPower", "-18.93")[0].value.as_deref(),
+            Some("-18.93")
+        );
+        assert_eq!(get("B.RXPower", "280")[0].value.as_deref(), Some("-15.53"));
     }
 }

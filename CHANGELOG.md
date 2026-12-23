@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+
+- Profil khusus ONT ZICG: redaman dan suhu dibaca dari node ZTE atau node EPON CT-COM/CMCC, masing-masing dengan satuannya.
+
 ## 0.26.0
 
 - Tampilan web diperbarui: sidebar putih, tiap bagian menu punya warna sendiri, ikon di kepala halaman, kartu status berwarna, dan mode gelap grafit.

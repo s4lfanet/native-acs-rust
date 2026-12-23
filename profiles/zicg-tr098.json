@@ -1,0 +1,83 @@
+{
+  "key": "zicg-tr098",
+  "version": 1,
+  "vendor": "ZICG",
+  "status": "unverified",
+  "data_model": "tr098",
+  "extends": "generic-tr098",
+  "match": {
+    "manufacturer": [
+      "zicg"
+    ]
+  },
+  "params": {
+    "optical.rx_power": {
+      "paths": [
+        "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower"
+      ],
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.RXPower"
+          ],
+          "encoding": "uw_x10"
+        }
+      ]
+    },
+    "optical.tx_power": {
+      "paths": [
+        "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower"
+      ],
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TXPower"
+          ],
+          "encoding": "uw_x10"
+        }
+      ]
+    },
+    "optical.temperature": {
+      "paths": [
+        "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TransceiverTemperature"
+      ],
+      "encoding": "celsius",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "celsius_x256"
+        }
+      ]
+    },
+    "wifi.ssid_5": {
+      "paths": [
+        "InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.SSID"
+      ],
+      "encoding": "string"
+    },
+    "wifi.enabled_5": {
+      "paths": [
+        "InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.Enable"
+      ],
+      "encoding": "boolean"
+    },
+    "wifi.clients_5": {
+      "paths": [
+        "InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.TotalAssociations"
+      ],
+      "encoding": "integer"
+    }
+  },
+  "notes": "ONT ZICG: node ZTE 'X_ZTE-COM_WANPONInterfaceConfig' (teks dBm, suhu °C) dicoba dulu; bila tidak ada, node EPON CT-COM/CMCC (0,1 µW, suhu 1/256 °C). Node ZTE pada ZICG BELUM dibuktikan dengan data modem nyata.",
+  "sources": [
+    "GenieACS produksi, survei 2026-12-16: ZICG F663NV3A XPON 1 (V9.0.0P1T6), node CT-COM EPON.",
+    "Node ZTE: satuan mengikuti bukti ZTE GPON F679D/F670L (zte-tr098); daftar kandidat node untuk keluarga ZICG juga tercantum di proyek Rust-ACS (hanya sebagai petunjuk, tidak menyalin kode)."
+  ]
+}
