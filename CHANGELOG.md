@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.28.0
 
 - Redaman dan suhu dicari di lebih banyak node vendor untuk semua merek (ZTE, Huawei, FiberHome, Nokia, CDTC, CIOT/CMCC/VSOL/CDATA, dan merek lain).
 - Daftar perangkat WiFi menampilkan nama, mode, laju, dan SNR bila modem melaporkannya.
