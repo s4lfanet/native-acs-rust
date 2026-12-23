@@ -77,6 +77,7 @@ pub fn router(state: Shared) -> Router {
         .merge(crate::portmap::routes())
         .merge(crate::wan::routes())
         .merge(crate::system::routes())
+        .merge(crate::tunnel::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Login publik (tanpa token); dibatasi per IP + nama pengguna.
         .route("/auth/login", post(auth_login));
@@ -579,7 +580,10 @@ struct BearerToken(String);
 
 /// Peran minimum untuk metode + path (relatif terhadap `/api/v1`).
 fn required_role(method: &axum::http::Method, path: &str) -> Role {
-    if path.starts_with("/users") || path.starts_with("/sync") || path.starts_with("/system/update")
+    if path.starts_with("/users")
+        || path.starts_with("/sync")
+        || path.starts_with("/system/update")
+        || path.starts_with("/tunnel")
     {
         return Role::Admin; // data mentah, akun, dan pembaruan hanya admin
     }
@@ -654,11 +658,24 @@ struct LoginBody {
     password: String,
 }
 
+/// Lewat Cloudflare Tunnel semua koneksi datang dari loopback; pakai IP asli agar satu penebak
+/// sandi tidak mengunci semua orang. Header hanya dipercaya dari loopback.
+fn forwarded_ip(peer: String, h: &HeaderMap) -> String {
+    let loopback = peer
+        .parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback());
+    h.get("cf-connecting-ip")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| loopback && v.parse::<std::net::IpAddr>().is_ok())
+        .map(str::to_string)
+        .unwrap_or(peer)
+}
+
 async fn auth_login(State(s): State<Shared>, req: Request) -> Response {
     if let Some(r) = accounts_unavailable(&s) {
         return r;
     }
-    let ip = client_ip(req.extensions());
+    let ip = forwarded_ip(client_ip(req.extensions()), req.headers());
     let body = match axum::body::to_bytes(req.into_body(), 4096).await {
         Ok(b) => b,
         Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),

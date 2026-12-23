@@ -1,5 +1,11 @@
 # Changelog
 
+## Belum dirilis
+
+- Menu samping dikelompokkan dengan submenu yang bisa dibuka-tutup: Dashboard, Perangkat, Otomasi, Sistem, Pengaturan.
+- Halaman baru **Pengaturan > Cloudflare Tunnel** (admin): tempel token tunnel, ACS mengunduh dan menjalankan `cloudflared` sendiri, tanpa langkah di server. Ditolak selama masih ada akun dengan sandi bawaan.
+- Lewat tunnel, kunci login salah-sandi dihitung per IP asli pengunjung, bukan IP lokal tunnel.
+
 ## 0.28.0
 
 - Redaman dan suhu dicari di lebih banyak node vendor untuk semua merek (ZTE, Huawei, FiberHome, Nokia, CDTC, CIOT/CMCC/VSOL/CDATA, dan merek lain).

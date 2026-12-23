@@ -263,6 +263,25 @@ async fn password_matches(
         .map_err(|e| AuthError::Db(e.to_string()))
 }
 
+/// Ada akun mana pun yang masih memakai sandi bawaan. Gagal membaca dianggap ada.
+pub async fn any_default_password(pool: &AnyPool, d: Dialect) -> bool {
+    let Ok(rows) = sqlx::query("SELECT id FROM acs_users")
+        .fetch_all(pool)
+        .await
+    else {
+        return true;
+    };
+    for row in rows {
+        let Ok(id) = sqlx::Row::try_get::<i64, _>(&row, 0) else {
+            return true;
+        };
+        if uses_default_password(pool, d, id).await {
+            return true;
+        }
+    }
+    false
+}
+
 pub async fn uses_default_password(pool: &AnyPool, d: Dialect, user_id: i64) -> bool {
     password_matches(pool, d, user_id, DEFAULT_PASSWORD)
         .await

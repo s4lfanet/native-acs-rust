@@ -30,6 +30,7 @@ pub mod schema;
 pub mod sync;
 pub mod system;
 pub mod tasks;
+pub mod tunnel;
 pub mod update;
 pub mod vparams;
 pub mod wake;

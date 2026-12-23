@@ -91,7 +91,7 @@ typography:
   page-title-mobile: { fontFamily: Inter Variable, fontSize: 21px, lineHeight: 28px, fontWeight: 600 }
   card-title: { fontFamily: Inter Variable, fontSize: 15px, lineHeight: 22px, fontWeight: 600 }
   sidebar-item: { fontFamily: Inter Variable, fontSize: 14px, lineHeight: 20px, fontWeight: 500 }
-  sidebar-group: { fontFamily: Inter Variable, fontSize: 11px, lineHeight: 16px, fontWeight: 600 }
+  sidebar-parent: { fontFamily: Inter Variable, fontSize: 14px, lineHeight: 20px, fontWeight: 600 }
   body: { fontFamily: Inter Variable, fontSize: 14px, lineHeight: 21px, fontWeight: 400 }
   table: { fontFamily: Inter Variable, fontSize: 13px, lineHeight: 20px, fontWeight: 400 }
   button: { fontFamily: Inter Variable, fontSize: 14px, lineHeight: 20px, fontWeight: 500 }
@@ -180,6 +180,7 @@ Pilihan buka atau ciut disimpan dan mengalahkan bawaan di atas 1024px.
 - Grup: Ringkasan, Manajemen, Otomasi, Pemeliharaan, Administrasi. Menu mengikuti peran pengguna.
 - Menu aktif: latar `primary-soft` dan garis 3px di kiri, dalam warna bagiannya.
 - Saat ciut: hanya ikon, dengan tooltip saat disorot atau difokus. Nama tetap dibaca pembaca layar.
+- Selain Dashboard, menu berupa kelompok yang bisa dibuka-tutup (Perangkat, Otomasi, Sistem, Pengaturan); kelompok halaman aktif terbuka sendiri dan pilihan diingat di browser. Di rel ikon semua tujuan tampil langsung.
 - Menu bergulir sendiri; Akun, Tema, dan Keluar tetap di bawah. Di layar setinggi 480px atau kurang seluruh sidebar bergulir.
 - Laci memakai `<dialog>`: fokus terkurung, Escape dan klik latar menutup, fokus kembali ke tombol pembuka.
 - Bilah atas: lokasi halaman, waktu data terakhir, muat ulang otomatis, muat ulang, menu pengguna. Di HP nama halaman pindah ke sini.

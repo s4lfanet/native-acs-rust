@@ -189,6 +189,7 @@ async fn main() -> ExitCode {
         tasks: Some(queue),
         connreq,
     });
+    salfanet_acs::tunnel::supervise(state.clone());
     if let Some(auto) = salfanet_acs::automation_api::context(&state) {
         // Akun CWMP yang pernah disimpan dari web mengalahkan env. Dipasang sebelum
         // API melayani permintaan.

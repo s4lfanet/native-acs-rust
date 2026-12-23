@@ -46,7 +46,7 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
   const crumbs: ReactNode[] = [group && group.items.length > 1 && <span>{group.name}</span>, detail ? <Link to={devicesPath()}>{title}</Link> : <span>{title}</span>, detail && <span>Detail perangkat</span>].filter(Boolean);
 
   // Warna halaman mengikuti bagian menu; di <html> agar dialog ikut.
-  const area = group?.name.toLowerCase() ?? 'administrasi';
+  const area = group?.area ?? 'administrasi';
   useEffect(() => {
     document.documentElement.dataset.area = area;
     return () => { delete document.documentElement.dataset.area; };

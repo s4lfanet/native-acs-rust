@@ -13,6 +13,7 @@ import Faults from './pages/Faults';
 import Users from './pages/Users';
 import Account from './pages/Account';
 import Updates from './pages/Updates';
+import Tunnel from './pages/Tunnel';
 import Provision from './pages/Provision';
 import Presets from './pages/Presets';
 import Bulk from './pages/Bulk';
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="/massal" element={admin ? <Bulk /> : <Denied />} />
             <Route path="/firmware" element={admin ? <FirmwarePage /> : <Denied />} />
             <Route path="/pengaturan" element={<Settings />} />
+            <Route path="/tunnel" element={admin ? <Tunnel /> : <Denied />} />
             <Route path="/sistem" element={<System />} />
             <Route path="/pengguna" element={admin ? <Users /> : <Denied />} />
             <Route path="/pembaruan" element={admin ? <Updates /> : <Denied />} />
