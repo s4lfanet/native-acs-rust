@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.0
 
 - Menu samping dikelompokkan dengan submenu yang bisa dibuka-tutup: Dashboard, Perangkat, Otomasi, Sistem, Pengaturan.
 - Halaman baru **Pengaturan > Cloudflare Tunnel** (admin): tempel token tunnel, ACS mengunduh dan menjalankan `cloudflared` sendiri, tanpa langkah di server. Ditolak selama masih ada akun dengan sandi bawaan.
