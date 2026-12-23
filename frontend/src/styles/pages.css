@@ -187,3 +187,5 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .stats>.stat:not(:has(.dot))>b{color:var(--primary)}
 /* HP: judul halaman sudah ada di bilah atas, ikonnya tidak diulang. */
 @media (max-width:767px){.pageicon{display:none}}
+.howto{list-style:decimal;padding-left:1.25em;display:flex;flex-direction:column;gap:var(--s2);margin-bottom:var(--s3)}
+.tunlog{font:12px/18px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}

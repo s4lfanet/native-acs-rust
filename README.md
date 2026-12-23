@@ -157,6 +157,16 @@ Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml
 
 `GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&presence=active|stale|offline&page=&per_page=`, `GET /api/v1/faults?device_key=&code=`, `POST /api/v1/devices/{key}/tasks/clear`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`, `POST /api/v1/auth/login|logout|password`, `GET /api/v1/auth/me`, `GET|POST /api/v1/users`, `PATCH|DELETE /api/v1/users/{id}`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
 
+### Cloudflare Tunnel (akses dari luar tanpa IP publik)
+
+Menu **Pengaturan > Cloudflare Tunnel** (admin, mode mandiri):
+
+1. Di Cloudflare Zero Trust buat tunnel jenis *Cloudflared*, salin tokennya.
+2. Tempel token di halaman itu lalu klik **Hubungkan**.
+3. Di tunnel tersebut tambahkan *public hostname* dengan service `http://localhost:7549` (port admin ACS).
+
+ACS mengunduh `cloudflared` resmi (dicek SHA-256) ke folder biner ACS, menjalankannya, dan menyalakannya lagi setelah restart. Token disimpan terenkripsi. Yang dibuka hanya web/API, bukan CWMP. Untuk memakai biner `cloudflared` sendiri, isi `ACS_CLOUDFLARED=/jalur/cloudflared`. Disarankan menambah Cloudflare Access di depan hostname tersebut.
+
 ## Menjalankan (mode terpadu dengan NMS)
 
 ```bash
@@ -253,7 +263,7 @@ sudo -u native-acs sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-
 | operator | melihat + aksi operasional (tugas, reboot, bersihkan antrean, connection request) |
 | viewer | hanya melihat |
 
-Kata sandi minimal 10 karakter (Argon2id). Sesi berakhir setelah 7 hari tidak dipakai. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (di belakang reverse proxy, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
+Kata sandi minimal 10 karakter (Argon2id). Sesi berakhir setelah 7 hari tidak dipakai. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (lewat Cloudflare Tunnel dipakai IP asli pengunjung; di belakang reverse proxy lain, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
 
 ## Otomasi (mode mandiri)
 

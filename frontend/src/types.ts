@@ -27,3 +27,8 @@ export type Overview = {
 export type User = { id: number; username: string; role: Me['role']; active: boolean; last_login_at: string | null };
 export type Update = { enabled: boolean; current: string; latest?: string; update_available?: boolean; message?: string; error?: string; progress?: { state: string; message: string } };
 export type StateItem = { domain: string; raw_path: string; raw_value: string; value: string | null; valid: boolean; note: string | null };
+
+export type Tunnel = {
+  enabled: boolean; token_set: boolean; installed: boolean; key_ready: boolean; port: number; connections: number;
+  state: 'off' | 'installing' | 'connecting' | 'connected' | 'error'; message: string; log: string[];
+};
