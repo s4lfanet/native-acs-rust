@@ -32,8 +32,8 @@ export const isAt = (to: string, path: string) => (to === '/' ? path === '/' : p
 /** Lambang: satu serat dari OLT bercabang ke tiga ONT. */
 export const Logo = () => (
   <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true">
-    <path d="M3 11H10M10 11C13 11 13 4 18 4M10 11H18M10 11C13 11 13 18 18 18" fill="none" stroke="#60a5fa" strokeWidth="1.8" />
-    <g fill="#60a5fa"><circle cx="3" cy="11" r="2.6" /><circle cx="18.5" cy="4" r="2" /><circle cx="18.5" cy="11" r="2" /><circle cx="18.5" cy="18" r="2" /></g>
+    <path d="M3 11H10M10 11C13 11 13 4 18 4M10 11H18M10 11C13 11 13 18 18 18" fill="none" stroke="var(--logo)" strokeWidth="1.8" />
+    <g fill="var(--logo)"><circle cx="3" cy="11" r="2.6" /><circle cx="18.5" cy="4" r="2" /><circle cx="18.5" cy="11" r="2" /><circle cx="18.5" cy="18" r="2" /></g>
   </svg>
 );
 
@@ -50,7 +50,7 @@ export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; c
         {toggle}
       </div>
       <nav className="side-nav" aria-label="Menu utama">
-        {navFor(me).map((g) => <section key={g.name} aria-label={g.name}><h2>{g.name}</h2><ul>{g.items.map(item)}</ul></section>)}
+        {navFor(me).map((g) => <section key={g.name} aria-label={g.name} data-area={g.name.toLowerCase()}><h2>{g.name}</h2><ul>{g.items.map(item)}</ul></section>)}
       </nav>
       <div className="side-foot">
         <ul>

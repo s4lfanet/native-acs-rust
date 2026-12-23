@@ -1,18 +1,24 @@
-/* Nordic Blue. Sumber nilai: DESIGN.md. Ubah keduanya bersamaan. */
+/* Serat: warna mengikuti bagian menu (data-area). Sumber nilai: DESIGN.md. Ubah keduanya bersamaan. */
 :root{
   color-scheme:light;
-  --primary:#2563eb;--primary-hover:#1d4ed8;--primary-active:#1e40af;--primary-soft:#eff6ff;--primary-border:#bfdbfe;--on-primary:#fff;
-  --sidebar-bg:#101c30;--sidebar-secondary:#15243b;--sidebar-hover:#1b2d49;--sidebar-active:#203b65;--sidebar-indicator:#60a5fa;
-  --sidebar-text:#cbd5e1;--sidebar-text-active:#fff;--sidebar-muted:#94a3b8;--sidebar-border:#263752;
-  --background:#f5f7fa;--surface:#fff;--surface-secondary:#f8fafc;--surface-hover:#f1f5f9;--surface-selected:#eff6ff;
-  --text-primary:#172033;--text-secondary:#475569;--text-muted:#5b6b82;
-  --border:#e2e8f0;--border-strong:#cbd5e1;--divider:#e9eef5;
-  --success:#047857;--success-soft:#ecfdf5;--warning:#b45309;--warning-soft:#fffbeb;--danger:#c92a40;--danger-soft:#fff1f2;--info:#1d4ed8;--info-soft:#eff6ff;
-  --chart-up:#10b981;--chart-late:#f59e0b;--chart-down:#f43f5e;--chart-track:#e9eef5;
+  --primary:#1f5fd6;--primary-hover:#1a50b8;--primary-active:#154196;--primary-soft:#ebf2fe;--primary-border:#bcd2f8;--on-primary:#fff;
+  --sidebar-bg:#fff;--sidebar-hover:#f1f3f6;--sidebar-text:#3c4656;--sidebar-text-active:#141a24;--sidebar-muted:#626d7e;--sidebar-border:#e3e7ed;
+  --inverse-bg:#161b24;--inverse-secondary:#212836;--inverse-text:#e6e9ef;--inverse-strong:#fff;--inverse-muted:#9aa5b6;--inverse-border:#313a4a;--inverse-accent:#6ea8fe;
+  --background:#f4f5f7;--surface:#fff;--surface-secondary:#f8f9fb;--surface-hover:#f1f3f6;--surface-selected:var(--primary-soft);
+  --text-primary:#141a24;--text-secondary:#465063;--text-muted:#5d687a;
+  --border:#e3e7ed;--border-strong:#cbd2dc;--divider:#eaedf2;
+  --success:#04704f;--success-soft:#e5f7ef;--warning:#9a4d08;--warning-soft:#fdf2df;--danger:#c0253b;--danger-soft:#fdecee;--info:#1a55bd;--info-soft:#ebf2fe;
+  --chart-up:#12a877;--chart-late:#e8960c;--chart-down:#e5425a;--chart-track:#eaedf2;
   --sans:"Inter Variable","IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
-  --r-control:6px;--r-button:8px;--r-panel:10px;--r-modal:12px;
+  --r-control:6px;--r-button:8px;--r-panel:12px;--r-modal:14px;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
-  --elevation:0 8px 24px rgb(16 28 48/.14);--backdrop:rgb(8 15 29/.55);
+  --elevation:0 8px 24px rgb(20 26 36/.14);--backdrop:rgb(14 18 26/.55);
   --fast:120ms;--normal:180ms;--slow:220ms;--ease:cubic-bezier(.2,.7,.3,1);
-  --header:64px;--sidebar:248px;--rail:72px;
+  --logo:#1f5fd6;--header:64px;--sidebar:248px;--rail:72px;
 }
+/* Warna tiap bagian menu. Berlaku di <html> (seluruh halaman) dan di kelompok sidebar. */
+[data-area=ringkasan]{--primary:#1f5fd6;--primary-hover:#1a50b8;--primary-active:#154196;--primary-soft:#ebf2fe;--primary-border:#bcd2f8;}
+[data-area=manajemen]{--primary:#0b7285;--primary-hover:#095f6f;--primary-active:#074c59;--primary-soft:#e3f5f8;--primary-border:#aadbe4;}
+[data-area=otomasi]{--primary:#9c2c77;--primary-hover:#832564;--primary-active:#6a1e51;--primary-soft:#fbebf5;--primary-border:#eebcdc;}
+[data-area=pemeliharaan]{--primary:#4c45c2;--primary-hover:#3f39a5;--primary-active:#332e86;--primary-soft:#eeedfc;--primary-border:#cbc8f4;}
+[data-area=administrasi]{--primary:#46566d;--primary-hover:#394759;--primary-active:#2d3846;--primary-soft:#edf0f4;--primary-border:#c8d0dc;}
