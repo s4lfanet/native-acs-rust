@@ -35,6 +35,10 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../profiles/zte-f677v2-tr098.json"),
     ),
     (
+        "zicg-tr098.json",
+        include_str!("../profiles/zicg-tr098.json"),
+    ),
+    (
         "cdtc-tr098.json",
         include_str!("../profiles/cdtc-tr098.json"),
     ),
@@ -125,6 +129,11 @@ pub enum Encoding {
     /// Satuan belum diketahui pasti: dBm atau dBm×10ⁿ, ditebak dari rentang wajar
     /// (perilaku integrasi GenieACS yang sudah berjalan). Hanya untuk profil `unverified`.
     AutoDbm,
+    /// Daya optik node GPON yang satuannya beda antar firmware: bilangan bulat
+    /// positif >= 10 = 0,1 µW; selain itu dBm.
+    AutoPon,
+    /// Suhu: mentah > 200 = 1/256 °C; selain itu °C.
+    AutoCelsius,
     // Suhu
     Celsius,
     CelsiusX10,
@@ -148,8 +157,8 @@ impl Encoding {
     fn kind(self) -> Kind {
         use Encoding::*;
         match self {
-            Dbm | DbmX10 | DbmX100 | DbmX1000 | Mw | Uw | UwX10 | AutoDbm => Kind::Power,
-            Celsius | CelsiusX10 | CelsiusX256 => Kind::Temperature,
+            Dbm | DbmX10 | DbmX100 | DbmX1000 | Mw | Uw | UwX10 | AutoDbm | AutoPon => Kind::Power,
+            Celsius | CelsiusX10 | CelsiusX256 | AutoCelsius => Kind::Temperature,
             String | Boolean => Kind::Text,
             Integer => Kind::Integer,
         }
@@ -212,6 +221,10 @@ pub struct ParamSpec {
     /// Kandidat path, dicoba berurutan. Segmen `*` = indeks instance apa pun.
     pub paths: Vec<String>,
     pub encoding: Encoding,
+    /// Kandidat cadangan dengan satuan BERBEDA (node lain di model yang sama).
+    /// Dicoba hanya bila `paths` di atas tidak memberi nilai yang valid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alt: Vec<ParamSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -340,7 +353,11 @@ fn validate_one(file: &str, p: &Profile) -> Result<(), ProfileError> {
             "profil tanpa match hanya untuk generic-*; profil vendor wajib punya match",
         ));
     }
-    for (domain, spec) in &p.params {
+    for (domain, spec) in p
+        .params
+        .iter()
+        .flat_map(|(d, s)| std::iter::once(s).chain(&s.alt).map(move |x| (d, x)))
+    {
         let Some(kind) = domain_kind(domain) else {
             return Err(err(file, format!("domain tidak dikenal: {domain}")));
         };
@@ -356,7 +373,11 @@ fn validate_one(file: &str, p: &Profile) -> Result<(), ProfileError> {
                 format!("encoding {:?} tidak cocok untuk {domain}", spec.encoding),
             ));
         }
-        if spec.encoding == Encoding::AutoDbm && p.status != Status::Unverified {
+        if matches!(
+            spec.encoding,
+            Encoding::AutoDbm | Encoding::AutoPon | Encoding::AutoCelsius
+        ) && p.status != Status::Unverified
+        {
             return Err(err(
                 file,
                 format!(
@@ -666,7 +687,7 @@ mod tests {
         };
         assert_eq!(pick("Nokia"), "nokia-tr098");
         assert_eq!(pick("ALCATEL-LUCENT"), "nokia-tr098");
-        for m in ["VSOL", "CDATA", "CIOT", "ZICG", "Raisecom", "BDCOM"] {
+        for m in ["VSOL", "CDATA", "CIOT", "Raisecom", "BDCOM"] {
             assert_eq!(pick(m), "ctcom-tr098", "{m}");
         }
         // Vendor yang sudah punya profil tidak tertimpa.
@@ -702,7 +723,7 @@ mod tests {
         assert_eq!(pick("ZTE", "F663NV3a"), "zte-epon-cmcc-tr098");
         assert_eq!(pick("ZTE", "F609"), "zte-epon-cmcc-tr098");
         assert_eq!(pick("ZTE", "F677V2"), "zte-f677v2-tr098");
-        assert_eq!(pick("ZICG", "F663NV3A XPON"), "ctcom-tr098");
+        assert_eq!(pick("ZICG", "F663NV3A XPON"), "zicg-tr098");
         assert_eq!(pick("CDTC", "FD512XW-R460"), "cdtc-tr098");
         assert_eq!(pick("FiberHome", "HG6145D2"), "fiberhome-tr098");
         assert_eq!(

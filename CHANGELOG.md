@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0
+
+- Profil khusus ONT ZICG (GPON): redaman dan suhu dibaca dari node ZTE, CT-COM, CMCC, atau generik; "Ambil parameter" mengambil seluruh pohon parameter.
+
 ## 0.26.0
 
 - Tampilan web diperbarui: sidebar putih, tiap bagian menu punya warna sendiri, ikon di kepala halaman, kartu status berwarna, dan mode gelap grafit.
