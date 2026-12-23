@@ -1,6 +1,6 @@
 {
   "key": "fiberhome-tr098",
-  "version": 2,
+  "version": 3,
   "vendor": "FiberHome",
   "status": "unverified",
   "data_model": "tr098",
@@ -10,7 +10,7 @@
       "fiberhome"
     ]
   },
-  "notes": "Node GPON 'X_FH_GponInterfaceConfig' memberi teks desimal dBm (mis. '-16.31') dan dicoba lebih dulu; node EPON 'X_FH_EponInterfaceConfig' memberi dBm bulat (xsd:int). Keduanya berenkoding dBm. Indeks WLAN 5 GHz FiberHome BELUM diketahui (semua instance HG6145D2 ber-Channel 2,4 GHz, HG6045F3 tanpa data Channel) sehingga sengaja tidak dipetakan.",
+  "notes": "Node GPON 'X_FH_GponInterfaceConfig' memberi teks desimal dBm (mis. '-16.31') dan dicoba lebih dulu; node EPON 'X_FH_EponInterfaceConfig' memberi dBm bulat (xsd:int). Keduanya berenkoding dBm. Indeks WLAN 5 GHz FiberHome BELUM diketahui (semua instance HG6145D2 ber-Channel 2,4 GHz, HG6045F3 tanpa data Channel) sehingga sengaja tidak dipetakan. Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "GenieACS produksi 192.168.54.254, survei 2026-12-16 (docs/acs/GENIEACS_PARAMETER_SURVEY.md): HG6145D2 20 (RP4437) dan HG6045F3 3 (RP3440).",
     "Satuan: RX = dBm pada 23/23 perangkat terhadap VirtualParameters operator; suhu 44–62 °C.",
@@ -23,21 +23,48 @@
         "InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower",
         "InternetGatewayDevice.WANDevice.1.X_FH_EponInterfaceConfig.RXPower"
       ],
-      "encoding": "dbm"
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.tx_power": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower",
         "InternetGatewayDevice.WANDevice.1.X_FH_EponInterfaceConfig.TXPower"
       ],
-      "encoding": "dbm"
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.temperature": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TransceiverTemperature",
         "InternetGatewayDevice.WANDevice.1.X_FH_EponInterfaceConfig.TransceiverTemperature"
       ],
-      "encoding": "celsius"
+      "encoding": "celsius",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     }
   }
 }

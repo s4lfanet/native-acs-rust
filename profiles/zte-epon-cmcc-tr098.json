@@ -1,6 +1,6 @@
 {
   "key": "zte-epon-cmcc-tr098",
-  "version": 1,
+  "version": 2,
   "vendor": "ZTE",
   "status": "unverified",
   "data_model": "tr098",
@@ -17,24 +17,75 @@
         "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.RXPower",
         "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower"
       ],
-      "encoding": "uw_x10"
+      "encoding": "uw_x10",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower"
+          ],
+          "encoding": "dbm"
+        },
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.tx_power": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TXPower",
         "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TXPower"
       ],
-      "encoding": "uw_x10"
+      "encoding": "uw_x10",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower"
+          ],
+          "encoding": "dbm"
+        },
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.temperature": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TransceiverTemperature",
         "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TransceiverTemperature"
       ],
-      "encoding": "celsius_x256"
+      "encoding": "celsius_x256",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "celsius"
+        },
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     }
   },
-  "notes": "ZTE EPON ONT (F663NV3A, F609) memakai node ekstensi CMCC 'X_CMCC_EponInterfaceConfig': RX/TX = bilangan bulat mentah dalam 0,1 µW (RX 280 = −15,53 dBm, TX 17218 = +2,36 dBm), suhu = 1/256 °C (mentah 12330 = 48,2 °C). Dipilih lewat ProductClass (lebih spesifik dari zte-tr098) karena node 'X_ZTE-COM_WANPONInterfaceConfig' tidak ada di model ini. Hanya WLAN 2,4 GHz (instance 1–4). 'F663NV3A XPON' (ZICG) bukan bagian profil ini.",
+  "notes": "ZTE EPON ONT (F663NV3A, F609) memakai node ekstensi CMCC 'X_CMCC_EponInterfaceConfig': RX/TX = bilangan bulat mentah dalam 0,1 µW (RX 280 = −15,53 dBm, TX 17218 = +2,36 dBm), suhu = 1/256 °C (mentah 12330 = 48,2 °C). Dipilih lewat ProductClass (lebih spesifik dari zte-tr098) karena node 'X_ZTE-COM_WANPONInterfaceConfig' tidak ada di model ini. Hanya WLAN 2,4 GHz (instance 1–4). 'F663NV3A XPON' (ZICG) bukan bagian profil ini. Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "GenieACS produksi 192.168.54.254, survei 2026-12-16 (docs/acs/GENIEACS_PARAMETER_SURVEY.md): F663NV3A 14 (termasuk penulisan F663NV3a; V1.0.0P1T6) dan F609 2 (V9.0.0P1T6).",
     "Satuan: 0,1 µW cocok dengan VirtualParameters operator pada RX 16/16 dan TX 15/15; 0 cocok sebagai dBm. Suhu mentah 12062–15213 (÷256 = 47–59 °C).",

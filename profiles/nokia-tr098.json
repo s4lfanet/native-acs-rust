@@ -1,6 +1,6 @@
 {
   "key": "nokia-tr098",
-  "version": 1,
+  "version": 2,
   "vendor": "Nokia",
   "status": "unverified",
   "data_model": "tr098",
@@ -9,7 +9,8 @@
     "manufacturer": [
       "nokia",
       "alcatel",
-      "alcl"
+      "alcl",
+      "alu"
     ]
   },
   "params": {
@@ -18,21 +19,57 @@
         "InternetGatewayDevice.WANDevice.1.X_ALU_OntOpticalParam.RXPower",
         "InternetGatewayDevice.WANDevice.1.X_ALU-COM_OntOpticalParam.RXPower"
       ],
-      "encoding": "auto_dbm"
+      "encoding": "auto_dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ALU_COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_ALU-COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_NOKIA_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.tx_power": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_ALU_OntOpticalParam.TXPower",
         "InternetGatewayDevice.WANDevice.1.X_ALU-COM_OntOpticalParam.TXPower"
       ],
-      "encoding": "auto_dbm"
+      "encoding": "auto_dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ALU_COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_ALU-COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_NOKIA_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.temperature": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_ALU_OntOpticalParam.Temperature",
         "InternetGatewayDevice.WANDevice.1.X_ALU-COM_OntOpticalParam.Temperature"
       ],
-      "encoding": "celsius"
+      "encoding": "celsius",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ALU_COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_ALU-COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_NOKIA_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     },
     "wifi.ssid_5": {
       "paths": [
@@ -53,7 +90,7 @@
       "encoding": "integer"
     }
   },
-  "notes": "ONT Nokia/Alcatel-Lucent (G-240W-F, G-2425G-A, G-140W-F). Objek optik ekstensi ALU; beberapa firmware memakai TR-181 (Device.*) sehingga perangkat itu otomatis jatuh ke generic-tr181. Satuan RX/TX belum dipastikan, jadi auto_dbm. Instance WLAN 5 GHz = 5 belum diuji di modem.",
+  "notes": "ONT Nokia/Alcatel-Lucent (G-240W-F, G-2425G-A, G-140W-F). Objek optik ekstensi ALU; beberapa firmware memakai TR-181 (Device.*) sehingga perangkat itu otomatis jatuh ke generic-tr181. Satuan RX/TX belum dipastikan, jadi auto_dbm. Instance WLAN 5 GHz = 5 belum diuji di modem. Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "Pola path umum komunitas TR-069/GenieACS untuk ONT Nokia/ALU (belum diuji di perangkat milik pemilik)"
   ]

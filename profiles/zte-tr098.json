@@ -1,6 +1,6 @@
 {
   "key": "zte-tr098",
-  "version": 2,
+  "version": 3,
   "vendor": "ZTE",
   "status": "unverified",
   "data_model": "tr098",
@@ -15,19 +15,52 @@
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower"
       ],
-      "encoding": "dbm"
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.tx_power": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower"
       ],
-      "encoding": "dbm"
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.temperature": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TransceiverTemperature"
       ],
-      "encoding": "celsius"
+      "encoding": "celsius",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     },
     "wifi.ssid_5": {
       "paths": [
@@ -48,7 +81,7 @@
       "encoding": "integer"
     }
   },
-  "notes": "Khusus ZTE GPON (F679D, F670L): RX/TX berupa teks desimal dBm (xsd:string, mis. '-18.93'), suhu teks desimal °C di '...TransceiverTemperature' (bukan '.Temperature'). ZTE EPON memakai profil terpisah (zte-epon-cmcc-tr098, zte-f677v2-tr098) karena node optik dan satuannya berbeda. Sebagian F670L punya dua path: '...WANPONInterfaceConfig.RXPower' (string dBm, dipakai) dan '...WANPONInterfaceConfig.OpticalTransceiver.RXPower' (bilangan mentah, TIDAK dipakai). WLAN 2,4 GHz = instance 1–4, 5 GHz = instance 5–8.",
+  "notes": "Khusus ZTE GPON (F679D, F670L): RX/TX berupa teks desimal dBm (xsd:string, mis. '-18.93'), suhu teks desimal °C di '...TransceiverTemperature' (bukan '.Temperature'). ZTE EPON memakai profil terpisah (zte-epon-cmcc-tr098, zte-f677v2-tr098) karena node optik dan satuannya berbeda. Sebagian F670L punya dua path: '...WANPONInterfaceConfig.RXPower' (string dBm, dipakai) dan '...WANPONInterfaceConfig.OpticalTransceiver.RXPower' (bilangan mentah, TIDAK dipakai). WLAN 2,4 GHz = instance 1–4, 5 GHz = instance 5–8. Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "GenieACS produksi 192.168.54.254, survei 2026-12-16 (docs/acs/GENIEACS_PARAMETER_SURVEY.md): ZTE GPON F679D 49 (V9.2.10P5N4A) dan F670L 32 (V9.0.11P2N38D).",
     "Satuan: RX = dBm pada 79/81 perangkat terhadap VirtualParameters operator (2 sisanya tidak cocok, penyebab belum diselidiki); suhu 42–66 °C.",

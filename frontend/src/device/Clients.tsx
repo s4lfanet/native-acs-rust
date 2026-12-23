@@ -4,7 +4,7 @@ import { api, useLoad } from '../api';
 import { Card, Empty } from '../ui';
 import { Copyable } from '../components/Copy';
 
-export type Client = { name: string; ip: string; mac: string; link: '' | 'wifi' | 'lan'; wifi: string; ssid: string; signal: string };
+export type Client = { name: string; ip: string; mac: string; link: '' | 'wifi' | 'lan'; wifi: string; ssid: string; signal: string; snr?: string; rate?: string; mode?: string };
 const SHOWN = 8;
 
 export const place = (c: Client) => (c.link === 'lan' ? 'Kabel LAN' : c.link === 'wifi' ? c.ssid || (c.wifi ? 'WiFi ' + c.wifi : 'WiFi') : '-');
@@ -37,7 +37,8 @@ export default function Clients({ deviceKey, tr181, canOperate, onQueued }: { de
               <tr key={c.mac + c.ip}>
                 <td data-label="Nama">{c.name || 'Tanpa nama'}</td><td data-label="Tersambung ke">{place(c)}</td>
                 <td data-label="Alamat IP" className="mono">{c.ip || '-'}</td><td data-label="MAC" className="mono">{c.mac ? <Copyable value={c.mac} what="MAC" /> : '-'}</td>
-                <td data-label="Sinyal">{c.signal ? c.signal + (/^-?\d+$/.test(c.signal) && Number(c.signal) < 0 ? ' dBm' : '') : '-'}</td>
+                <td data-label="Sinyal">{c.signal ? c.signal + (/^-?\d+$/.test(c.signal) && Number(c.signal) < 0 ? ' dBm' : '') : '-'}
+                  {(c.mode || c.rate || c.snr) && <div className="muted">{[c.mode, c.rate && 'laju ' + c.rate, c.snr && 'SNR ' + c.snr].filter(Boolean).join(', ')}</div>}</td>
               </tr>
             ))}</tbody>
           </table>

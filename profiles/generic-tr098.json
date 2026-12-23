@@ -1,6 +1,6 @@
 {
   "key": "generic-tr098",
-  "version": 1,
+  "version": 2,
   "vendor": "Generik TR-098",
   "status": "unverified",
   "data_model": "tr098",
@@ -54,6 +54,81 @@
         "InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries"
       ],
       "encoding": "integer"
+    },
+    "optical.rx_power": {
+      "paths": [
+        "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower"
+      ],
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_FH_EponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_ALU_COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_ALU-COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_NOKIA_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
+    },
+    "optical.tx_power": {
+      "paths": [
+        "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower"
+      ],
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_FH_EponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_ALU_COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_ALU-COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_NOKIA_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
+    },
+    "optical.temperature": {
+      "paths": [
+        "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TransceiverTemperature"
+      ],
+      "encoding": "celsius",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_FH_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_FH_EponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_ALU_COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_ALU-COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_NOKIA_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_CMCC_EponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     }
   },
   "refresh": [
@@ -62,7 +137,7 @@
     "InternetGatewayDevice.WANDevice.",
     "InternetGatewayDevice.LANDevice."
   ],
-  "notes": "Hanya path objek standar TR-098. TR-098 tidak mendefinisikan daya optik GPON (selalu ekstensi vendor), jadi profil generik tidak memetakan optik. Indeks WLAN 5 GHz berbeda per vendor sehingga hanya 2,4 GHz (instance 1) yang dipetakan.",
+  "notes": "Hanya path objek standar TR-098. TR-098 tidak mendefinisikan daya optik GPON (selalu ekstensi vendor); profil generik mencoba node vendor yang umum agar merek lain tetap terbaca. Indeks WLAN 5 GHz berbeda per vendor sehingga hanya 2,4 GHz (instance 1) yang dipetakan. Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "Broadband Forum TR-098 Amendment 2 (objek DeviceInfo, LANDevice.WLANConfiguration, WANDevice.WANConnectionDevice)"
   ]

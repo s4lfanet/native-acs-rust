@@ -1,6 +1,6 @@
 {
   "key": "huawei-tr098",
-  "version": 2,
+  "version": 3,
   "vendor": "Huawei",
   "status": "unverified",
   "data_model": "tr098",
@@ -15,19 +15,46 @@
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower"
       ],
-      "encoding": "dbm"
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.tx_power": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower"
       ],
-      "encoding": "dbm"
+      "encoding": "dbm",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.temperature": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature"
       ],
-      "encoding": "celsius"
+      "encoding": "celsius",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_HW_EponInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     },
     "wifi.ssid_5": {
       "paths": [
@@ -48,7 +75,7 @@
       "encoding": "integer"
     }
   },
-  "notes": "Daya optik dilaporkan sebagai dBm BULAT (xsd:int, dipotong ke arah nol), jadi sekitar 0,5 dB lebih optimistis dari RX OLT (median +0,53 dB, maks 1,04 dB pada 112 ONU HG8145V5). Nama node memang 'X_GponInterafceConfig' (salah eja dari vendor). Suhu = bilangan bulat °C di '...TransceiverTemperature' (bukan '.Temperature'). WLAN 2,4 GHz = instance 1, 5 GHz = instance 5 (dikonfirmasi dari Channel 157 pada HG8145V5/EG8041V5/EG8021V5).",
+  "notes": "Daya optik dilaporkan sebagai dBm BULAT (xsd:int, dipotong ke arah nol), jadi sekitar 0,5 dB lebih optimistis dari RX OLT (median +0,53 dB, maks 1,04 dB pada 112 ONU HG8145V5). Nama node memang 'X_GponInterafceConfig' (salah eja dari vendor). Suhu = bilangan bulat °C di '...TransceiverTemperature' (bukan '.Temperature'). WLAN 2,4 GHz = instance 1, 5 GHz = instance 5 (dikonfirmasi dari Channel 157 pada HG8145V5/EG8041V5/EG8021V5). Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "GenieACS produksi 192.168.54.254, survei 2026-12-16 (docs/acs/GENIEACS_PARAMETER_SURVEY.md): 539 modem Huawei TR-098 — HG8145V5 441 (V5R022C10S197), EG8041V5 61 (V5R021C00S192), HG8245H5 11 (V5R019C00S105), EG8021V5 10 (V5R023C00S312), HS8145C5 9 (V5R019C20S230), EG8141A5 3 (V5R019C20S168), HG8245H 2 (V3R017C10S105), HS8145C 1, HG8240T5 1.",
     "Satuan: nilai mentah = dBm pada RX 539/539 dan TX 523/523 perangkat terhadap VirtualParameters operator; suhu 37–62 °C.",

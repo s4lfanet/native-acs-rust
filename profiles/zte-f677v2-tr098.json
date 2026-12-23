@@ -1,6 +1,6 @@
 {
   "key": "zte-f677v2-tr098",
-  "version": 1,
+  "version": 2,
   "vendor": "ZTE",
   "status": "unverified",
   "data_model": "tr098",
@@ -15,22 +15,67 @@
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_CU_WANEPONInterfaceConfig.OpticalTransceiver.RXPower"
       ],
-      "encoding": "uw_x10"
+      "encoding": "uw_x10",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.RXPower"
+          ],
+          "encoding": "dbm"
+        },
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.RXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.RXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.tx_power": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_CU_WANEPONInterfaceConfig.OpticalTransceiver.TXPower"
       ],
-      "encoding": "uw_x10"
+      "encoding": "uw_x10",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TXPower"
+          ],
+          "encoding": "dbm"
+        },
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TXPower",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TXPower"
+          ],
+          "encoding": "auto_pon"
+        }
+      ]
     },
     "optical.temperature": {
       "paths": [
         "InternetGatewayDevice.WANDevice.1.X_CU_WANEPONInterfaceConfig.OpticalTransceiver.Temperature"
       ],
-      "encoding": "celsius_x256"
+      "encoding": "celsius_x256",
+      "alt": [
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_ZTE-COM_WANPONInterfaceConfig.TransceiverTemperature"
+          ],
+          "encoding": "celsius"
+        },
+        {
+          "paths": [
+            "InternetGatewayDevice.WANDevice.1.X_GponInterfaceConfig.TransceiverTemperature",
+            "InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig.TransceiverTemperature"
+          ],
+          "encoding": "auto_celsius"
+        }
+      ]
     }
   },
-  "notes": "ZTE F677V2 memakai ekstensi China Unicom: 'X_CU_WANEPONInterfaceConfig.OpticalTransceiver.{RXPower,TXPower,Temperature}'. RX/TX = bilangan bulat mentah 0,1 µW (RX 150 = −18,24 dBm, TX 17072 = +2,32 dBm), suhu 1/256 °C (13484 = 52,7 °C). Bukti dari SATU perangkat saja.",
+  "notes": "ZTE F677V2 memakai ekstensi China Unicom: 'X_CU_WANEPONInterfaceConfig.OpticalTransceiver.{RXPower,TXPower,Temperature}'. RX/TX = bilangan bulat mentah 0,1 µW (RX 150 = −18,24 dBm, TX 17072 = +2,32 dBm), suhu 1/256 °C (13484 = 52,7 °C). Bukti dari SATU perangkat saja. Kandidat cadangan (alt) untuk node optik lain BELUM dibuktikan dengan data modem; satuannya ditebak (auto_pon/auto_celsius) kecuali node ZTE.",
   "sources": [
     "GenieACS produksi 192.168.54.254, survei 2026-12-16 (docs/acs/GENIEACS_PARAMETER_SURVEY.md): F677V2 1 (V2.0.0P1T17).",
     "Satuan: 0,1 µW cocok dengan VirtualParameters operator (RX dan TX). Hanya 1 perangkat. Belum lewat Native ACS — status tetap unverified."

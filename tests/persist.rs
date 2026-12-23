@@ -160,7 +160,7 @@ async fn run_suite(pool: AnyPool, dialect: Dialect) {
     );
     assert_eq!(
         scalar_i64(&pool, "SELECT profile_version FROM acs_devices").await,
-        2
+        3
     );
     assert_eq!(
         scalar_str(&pool, "SELECT last_ip FROM acs_devices")
