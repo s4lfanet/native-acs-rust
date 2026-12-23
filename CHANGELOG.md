@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.0
+
+- Redaman dan suhu dicari di lebih banyak node vendor untuk semua merek (ZTE, Huawei, FiberHome, Nokia, CDTC, CIOT/CMCC/VSOL/CDATA, dan merek lain).
+- Daftar perangkat WiFi menampilkan nama, mode, laju, dan SNR bila modem melaporkannya.
+
 ## 0.27.0
 
 - Profil khusus ONT ZICG (GPON): redaman dan suhu dibaca dari node ZTE, CT-COM, CMCC, atau generik; "Ambil parameter" mengambil seluruh pohon parameter.

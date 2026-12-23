@@ -445,6 +445,11 @@ pub struct WifiClient {
     pub ip: String,
     /// Kekuatan sinyal persis seperti dilaporkan modem.
     pub signal: String,
+    /// Kosong bila modem tidak melaporkannya.
+    pub name: String,
+    pub snr: String,
+    pub rate: String,
+    pub mode: String,
 }
 
 /// Perangkat yang tersambung ke WiFi (baca saja), dari tabel AssociatedDevice.
@@ -490,6 +495,10 @@ pub fn wifi_clients(ps: &Params) -> Vec<WifiClient> {
                 mac,
                 ip: pick(&["ipaddress"]),
                 signal: pick(&["rssi", "signalstrength"]),
+                name: pick(&["devicename", "devicedescriptions", "clientname", "hostname"]),
+                snr: pick(&["snr"]),
+                rate: pick(&["datatransmitrate", "devicerate", "datarate"]),
+                mode: pick(&["clientmode", "devicemode", "devicestandard"]),
             })
         })
         .collect()
@@ -556,6 +565,9 @@ pub struct Client {
     pub wifi: String,
     pub ssid: String,
     pub signal: String,
+    pub snr: String,
+    pub rate: String,
+    pub mode: String,
 }
 
 /// Perangkat yang sedang tersambung: tabel WiFi digabung dengan daftar host lewat MAC, karena nama
@@ -574,7 +586,10 @@ pub fn clients(ps: &Params) -> Vec<Client> {
         .map(|c| {
             let h = hosts.iter().find(|h| key(&h.mac) == key(&c.mac));
             Client {
-                name: h.map(|h| h.name.clone()).unwrap_or_default(),
+                name: h
+                    .map(|h| h.name.clone())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| c.name.clone()),
                 ip: Some(c.ip.clone())
                     .filter(|v| !v.is_empty())
                     .or_else(|| h.map(|h| h.ip.clone()))
@@ -584,6 +599,9 @@ pub fn clients(ps: &Params) -> Vec<Client> {
                 wifi: c.wifi.clone(),
                 ssid: c.ssid.clone(),
                 signal: c.signal.clone(),
+                snr: c.snr.clone(),
+                rate: c.rate.clone(),
+                mode: c.mode.clone(),
             }
         })
         .collect();
@@ -617,6 +635,9 @@ pub fn clients(ps: &Params) -> Vec<Client> {
                 .unwrap_or_default(),
             wifi: number,
             signal: String::new(),
+            snr: String::new(),
+            rate: String::new(),
+            mode: String::new(),
         });
     }
     out
