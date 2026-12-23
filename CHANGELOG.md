@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.27.0
 
 - Profil khusus ONT ZICG (GPON): redaman dan suhu dibaca dari node ZTE, CT-COM, CMCC, atau generik; "Ambil parameter" mengambil seluruh pohon parameter.
 
