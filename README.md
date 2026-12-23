@@ -56,6 +56,37 @@ curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deplo
 
 **Dijalankan ulang:** aman. Konfigurasi dan data tidak ditimpa; biner, skrip, dan unit layanan diperbarui. `--cwmp-port` dan `--admin-bind` hanya berlaku saat konfigurasi pertama dibuat; setelah itu ubah di berkas konfigurasi lalu `systemctl restart native-acs`.
 
+### Login web admin
+
+Buka `http://IP-SERVER:7549/`.
+
+| | |
+|---|---|
+| Username | `admin` |
+| Password | `admin12345` |
+
+**Segera ganti** di menu **Akun saya**; peringatan tampil sampai diganti. Password baru minimal 10 karakter.
+
+- Akun bawaan hanya dibuat bila belum ada akun sama sekali. Menjalankan installer lagi atau update tidak mengubah akun dan password yang sudah ada.
+- Lima kali salah password berturut-turut mengunci login 15 menit.
+- Akun tambahan (admin, operator, viewer) dibuat dari web, lihat [Akun & peran](#akun--peran-web-admin).
+
+**Lupa password**, jalankan di server. Akun `admin` aktif lagi dengan password bawaan:
+
+```bash
+runuser -u native-acs -- sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --reset-admin'
+```
+
+Login web berbeda dengan dua kredensial lain yang dibuat installer:
+
+| Kredensial | Dipakai untuk |
+|---|---|
+| `admin` + password | masuk web admin |
+| `acs` + password CWMP | diisi di modem/OLT |
+| Token mesin | integrasi API, mis. Salfanet NMS |
+
+Password CWMP dan token mesin ditampilkan saat instalasi pertama dan tersimpan di `/etc/native-acs/native-acs.env` (`ACS_CWMP_PASSWORD`, `ACS_INTERNAL_TOKEN`).
+
 ## Update
 
 ### Dari web (disarankan)
@@ -113,7 +144,7 @@ Selain langkah di atas, menghapus konfigurasi, database, **cadangan**, firmware,
 
 ## Setelah terpasang
 
-- **Web admin:** `http://IP-SERVER:7549/`, masuk dengan `admin` / `admin12345`, lalu **segera ganti** di menu **Akun saya**.
+- **Web admin:** lihat [Login web admin](#login-web-admin).
 - **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan kata sandi dari installer.
 - **Cek layanan:** `systemctl status native-acs` dan `journalctl -u native-acs -n 50`.
 - **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS. CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali ada proxy TLS di depannya.
