@@ -2,33 +2,152 @@
 
 Repo ini adalah rumah baru Native ACS, yang akan menjadi **aplikasi tersendiri di server terpisah** dari Salfanet NMS.
 
-**Status migrasi:** kode, tes, profil, skema, dan dokumentasi sudah disalin dari `s4lfanet/nms-ztec320` (folder `acs/`). Salinan di NMS **masih dipakai dan tidak diubah** sampai versi mandiri siap; setelah itu baru dilepas dari NMS. Saat ini layanan masih memakai database bersama dengan NMS (lihat bagian *Menjalankan*). Dokumen di `docs/` ditulis saat ACS masih bagian NMS, jadi sebagian rujukan (mis. `backend/`, Alembic) masih mengacu ke NMS.
+Berjalan sebagai aplikasi mandiri di server sendiri. Salfanet NMS terhubung lewat API internal ([docs/NMS_INTEGRATION.md](docs/NMS_INTEGRATION.md)); ACS bawaan di NMS sudah dibuang.
 
-Layanan Rust terpisah untuk Salfanet NMS. Rancangan lengkap:
-`docs/acs/INTEGRATION_ARCHITECTURE.md`; status per fase:
-`docs/acs/IMPLEMENTATION_PROGRESS.md`.
+- [Installer](#installer): pasang di server baru
+- [Update](#update): naikkan atau turunkan versi
+- [Uninstaller](#uninstaller): copot dari server
+- [Setelah terpasang](#setelah-terpasang): login, URL ACS, keamanan
 
-**Status saat ini (Phase 10): protokol CWMP, penyimpanan Inform, antrean tugas.**
-Inform disimpan ke tabel `acs_*` di DB NMS; tugas dari `POST /api/v1/tasks`
-dikirim ke perangkat lewat Connection Request, atau pada Inform berikutnya bila modem tidak bisa dipanggil. Belum dipasang otomatis oleh installer, Docker, atau paket
-Windows (Phase 15), jadi tidak berpengaruh pada instalasi produksi.
-Rincian protokol: `docs/acs/CWMP_PROTOCOL_IMPLEMENTATION.md`.
+| Skrip | Sumber di repo | Lokasi setelah terpasang |
+|---|---|---|
+| Installer | `deploy/install.sh` | dijalankan langsung dari GitHub |
+| Update | `deploy/native-acs-update.sh` | `/opt/native-acs/bin/native-acs-update` |
+| Uninstaller | `deploy/uninstall.sh` | `/opt/native-acs/bin/native-acs-uninstall` |
 
-## Pasang, perbarui, copot (mode mandiri)
+Semua perintah di bawah dijalankan sebagai **root**.
 
-Server Linux x86_64 atau aarch64 (ARM64) dengan systemd, sebagai root:
+## Installer
+
+**Syarat:** Linux x86_64 atau aarch64 (ARM64) dengan systemd, `curl`, dan akses ke GitHub.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | bash
 ```
 
-Opsi: `--version X.Y.Z`, `--cwmp-port 7547`, `--admin-bind 0.0.0.0:7549`. Installer membuat user `native-acs`, database SQLite sendiri di `/var/lib/native-acs/acs.db` (skema dibuat otomatis), konfigurasi di `/etc/native-acs/native-acs.env` (token admin dan kredensial CWMP dibuat acak dan ditampilkan sekali), dan layanan `native-acs`. Aman dijalankan ulang: konfigurasi dan data tidak ditimpa.
+Bila bukan root, ganti `| bash` dengan `| sudo bash`.
 
-- **Web admin:** `http://IP-SERVER:7549/` — masuk dengan `admin` / `admin12345`, lalu ganti sandinya. Ada Beranda, Perangkat (cari, filter Aktif/Stale/Offline, detail, parameter), Tugas, Gangguan, dan Pembaruan.
-- **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan password dari installer.
-- **Perbarui:** dari web (menu *Pembaruan* → *Perbarui sekarang*) atau `sudo -u native-acs /opt/native-acs/bin/native-acs-update --apply`. Rilis diunduh dari GitHub Releases repo ini, SHA-256 diverifikasi, biner diganti atomik, lalu layanan restart sendiri. Sebelum mengganti biner, updater menguji biner baru dan mencadangkan database SQLite ke `/var/lib/native-acs/backups` (5 terbaru; PostgreSQL: gunakan `pg_dump`). Kembali ke versi sebelumnya: `native-acs-update --rollback` lalu `systemctl restart native-acs`.
-- **Copot:** `sudo /opt/native-acs/bin/native-acs-uninstall` (config dan data disimpan) atau tambahkan `--purge` untuk menghapus semuanya.
-- **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS; CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali Tian menaruh proxy TLS di depannya.
+**Opsi** (ditulis setelah `bash -s --`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | bash -s -- --cwmp-port 7547 --admin-bind 0.0.0.0:7549
+```
+
+| Opsi | Bawaan | Fungsi |
+|---|---|---|
+| `--version X.Y.Z` | rilis terbaru | Pasang versi tertentu |
+| `--cwmp-port PORT` | `7547` | Port yang dipakai modem |
+| `--admin-bind IP:PORT` | `0.0.0.0:7549` | Alamat web admin dan API |
+| `--repo owner/repo` | `s4lfanet/native-acs-rust` | Ambil rilis dari repo lain |
+
+**Yang dilakukan installer:**
+
+1. Mengunduh biner rilis, memeriksa SHA-256, dan menguji bahwa biner bisa jalan.
+2. Membuat user layanan `native-acs`.
+3. Membuat konfigurasi `/etc/native-acs/native-acs.env` berisi token mesin, kata sandi CWMP, dan kunci enkripsi acak.
+4. Memasang layanan systemd `native-acs`, menjalankannya, dan menunggu sampai siap.
+5. Menampilkan URL dan kredensial. **Catat saat itu juga.**
+
+| Isi | Lokasi |
+|---|---|
+| Biner dan skrip | `/opt/native-acs/bin/` |
+| Konfigurasi | `/etc/native-acs/native-acs.env` |
+| Database, cadangan, firmware | `/var/lib/native-acs/` |
+
+**Dijalankan ulang:** aman. Konfigurasi dan data tidak ditimpa; biner, skrip, dan unit layanan diperbarui. `--cwmp-port` dan `--admin-bind` hanya berlaku saat konfigurasi pertama dibuat; setelah itu ubah di berkas konfigurasi lalu `systemctl restart native-acs`.
+
+### Login web admin
+
+Buka `http://IP-SERVER:7549/`.
+
+| | |
+|---|---|
+| Username | `admin` |
+| Password | `admin12345` |
+
+**Segera ganti** di menu **Akun saya**; peringatan tampil sampai diganti. Password baru minimal 10 karakter.
+
+- Akun bawaan hanya dibuat bila belum ada akun sama sekali. Menjalankan installer lagi atau update tidak mengubah akun dan password yang sudah ada.
+- Lima kali salah password berturut-turut mengunci login 15 menit.
+- Akun tambahan (admin, operator, viewer) dibuat dari web, lihat [Akun & peran](#akun--peran-web-admin).
+
+**Lupa password**, jalankan di server. Akun `admin` aktif lagi dengan password bawaan:
+
+```bash
+runuser -u native-acs -- sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --reset-admin'
+```
+
+Login web berbeda dengan dua kredensial lain yang dibuat installer:
+
+| Kredensial | Dipakai untuk |
+|---|---|
+| `admin` + password | masuk web admin |
+| `acs` + password CWMP | diisi di modem/OLT |
+| Token mesin | integrasi API, mis. Salfanet NMS |
+
+Password CWMP dan token mesin ditampilkan saat instalasi pertama dan tersimpan di `/etc/native-acs/native-acs.env` (`ACS_CWMP_PASSWORD`, `ACS_INTERNAL_TOKEN`).
+
+## Update
+
+### Dari web (disarankan)
+
+Menu **Pembaruan** → **Perbarui sekarang**. Layanan restart sendiri setelah selesai.
+
+### Dari terminal
+
+```bash
+# cek apakah ada versi baru
+runuser -u native-acs -- /opt/native-acs/bin/native-acs-update --check
+
+# pasang versi terbaru, lalu jalankan ulang layanan
+runuser -u native-acs -- /opt/native-acs/bin/native-acs-update --apply
+systemctl restart native-acs
+```
+
+**Yang dilakukan updater:** mengunduh rilis terbaru, memeriksa SHA-256, menguji biner baru, mencadangkan database SQLite ke `/var/lib/native-acs/backups` (5 terbaru), lalu mengganti biner secara atomik. Bila salah satu langkah gagal, versi lama tetap dipakai. Untuk PostgreSQL, cadangkan sendiri dengan `pg_dump`.
+
+Updater hanya mengganti **biner**. Untuk memperbarui skrip update, uninstaller, atau unit layanan, jalankan ulang [installer](#installer).
+
+### Kembali ke versi sebelumnya
+
+```bash
+runuser -u native-acs -- /opt/native-acs/bin/native-acs-update --rollback
+systemctl restart native-acs
+```
+
+Rollback mengembalikan biner saja, database tidak diubah.
+
+## Uninstaller
+
+Ada dua pilihan. Skrip meminta konfirmasi sebelum berjalan.
+
+### Copot, data disimpan
+
+```bash
+/opt/native-acs/bin/native-acs-uninstall
+```
+
+Menghentikan layanan serta menghapus biner dan unit systemd. Konfigurasi (`/etc/native-acs`), data (`/var/lib/native-acs`), dan user `native-acs` tetap ada, sehingga pasang ulang akan memakainya lagi.
+
+### Hapus semuanya
+
+```bash
+/opt/native-acs/bin/native-acs-uninstall --purge
+```
+
+Selain langkah di atas, menghapus konfigurasi, database, **cadangan**, firmware, dan user layanan. **Tidak bisa dibatalkan.** Salin dulu `/var/lib/native-acs` dan `/etc/native-acs` bila masih diperlukan.
+
+| Opsi | Fungsi |
+|---|---|
+| `--purge` | Hapus juga konfigurasi, data, dan user layanan |
+| `--yes` atau `-y` | Tanpa pertanyaan konfirmasi |
+
+## Setelah terpasang
+
+- **Web admin:** lihat [Login web admin](#login-web-admin).
+- **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan kata sandi dari installer.
+- **Cek layanan:** `systemctl status native-acs` dan `journalctl -u native-acs -n 50`.
+- **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS. CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali ada proxy TLS di depannya.
 
 Variabel tambahan mode mandiri: `ACS_AUTO_SCHEMA=1` (buat file DB dan tabel bila belum ada; versi skema dicatat di `acs_schema_meta`) dan `ACS_UPDATE_SCRIPT` (jalur skrip pembaruan; tanpa ini tombol pembaruan di web nonaktif).
 

@@ -166,12 +166,19 @@ echo
 say "Native ACS v$VERSION terpasang"
 echo "  Web admin     : http://<IP-SERVER>:${ADMIN_BIND##*:}/"
 echo "  URL ACS modem : http://<IP-SERVER>:$CWMP_PORT/"
+# Akun web disimpan di database. Bawaan admin/admin12345 hanya dibuat bila belum ada akun sama sekali.
+if [ -f "$DATA_DIR/acs.db" ] && [ "$NEW_CONF" = 0 ]; then
+  echo "  Login web     : akun yang sudah ada tetap berlaku (bawaan admin / admin12345 bila belum pernah diganti)"
+else
+  echo "  Login web     : username admin, password admin12345"
+  echo "                  SEGERA ganti di menu Akun saya (minimal 10 karakter)"
+fi
+echo "  Lupa password : runuser -u $SVC_USER -- sh -c 'set -a; . $ENV_FILE; $PREFIX/bin/native-acs --reset-admin'"
 if [ "$NEW_CONF" = 1 ]; then
-  echo "  Login web     : admin / admin12345   (segera ganti di menu Akun saya)"
   echo "  Token mesin   : $ADMIN_TOKEN   (hanya untuk integrasi API/NMS)"
   echo "  CWMP user/pass: acs / $CWMP_PASS    (isi di modem/OLT sebagai kredensial ACS)"
   echo "  (catat sekarang; tersimpan juga di $ENV_FILE, hanya bisa dibaca root/layanan)"
 fi
-echo "  Perbarui      : dari web (menu Pembaruan) atau  $PREFIX/bin/native-acs-update --apply"
+echo "  Perbarui      : dari web (menu Pembaruan) atau  $PREFIX/bin/native-acs-update --apply  (lalu: systemctl restart native-acs)"
 echo "  Copot         : $PREFIX/bin/native-acs-uninstall   (tambah --purge untuk hapus data)"
 echo "  Penting       : batasi port ${ADMIN_BIND##*:} (admin) hanya untuk IP tepercaya (firewall/VPN/reverse proxy TLS)."
