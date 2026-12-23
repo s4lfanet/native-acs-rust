@@ -32,22 +32,22 @@ fn interval_expr(d: Dialect) -> String {
     )
 }
 
-/// Batas "Aktif": dua kali interval + 5 menit, antara 15 menit dan 2 hari.
+/// Batas "Aktif": dua kali interval + 1 menit, antara 3 menit dan 2 hari.
 fn online_window(d: Dialect) -> String {
     let i = interval_expr(d);
     format!(
-        "(CASE WHEN {i} <= 0 THEN {ONLINE_DEFAULT_SECS} WHEN {i} * 2 + 300 < 900 THEN 900 \
-         WHEN {i} * 2 + 300 > 172800 THEN 172800 ELSE {i} * 2 + 300 END)"
+        "(CASE WHEN {i} <= 0 THEN {ONLINE_DEFAULT_SECS} WHEN {i} * 2 + 60 < 180 THEN 180 \
+         WHEN {i} * 2 + 60 > 172800 THEN 172800 ELSE {i} * 2 + 60 END)"
     )
 }
 
-/// Batas "Terlambat": empat kali batas aktif, minimal 1 jam; paling lama 1 hari
+/// Batas "Terlambat": tiga kali batas aktif, minimal 10 menit; paling lama 1 hari
 /// atau batas aktif + satu interval bila itu lebih panjang.
 fn stale_window(d: Dialect) -> String {
     let (i, w) = (interval_expr(d), online_window(d));
     format!(
-        "(CASE WHEN {i} <= 0 THEN {STALE_DEFAULT_SECS} WHEN {w} * 4 < 3600 THEN 3600 \
-         WHEN {w} * 4 <= 86400 THEN {w} * 4 WHEN {w} + {i} > 86400 THEN {w} + {i} ELSE 86400 END)"
+        "(CASE WHEN {i} <= 0 THEN {STALE_DEFAULT_SECS} WHEN {w} * 3 < 600 THEN 600 \
+         WHEN {w} * 3 <= 86400 THEN {w} * 3 WHEN {w} + {i} > 86400 THEN {w} + {i} ELSE 86400 END)"
     )
 }
 

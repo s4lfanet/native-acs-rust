@@ -97,7 +97,7 @@ impl Dialect {
 pub const MAX_INFORM_PARAMS: usize = 500;
 pub const EVENT_RETENTION_DAYS: u32 = 30;
 /// Laporan berkala adalah hampir seluruh isi tabel event dan jarang dibaca ulang.
-pub const PERIODIC_RETENTION_DAYS: u32 = 7;
+pub const PERIODIC_RETENTION_DAYS: u32 = 1;
 
 /// Path yang nilainya rahasia: nilainya tidak disimpan maupun dicatat.
 pub fn is_secret_path(path: &str) -> bool {

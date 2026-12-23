@@ -606,6 +606,22 @@ pub fn builtins() -> Vec<Builtin> {
             def(cr(), &[]),
         ),
         b(
+            "acs_inform",
+            "Interval lapor (status realtime)",
+            "Hanya mengatur Inform berkala agar status Aktif/Offline cepat berubah. URL ACS dan akun tidak diubah. 300 = 5 menit; di bawah itu beban server naik.",
+            def(
+                vec![
+                    p(format!("{ms}PeriodicInformEnable"), "true", "boolean"),
+                    p(
+                        format!("{ms}PeriodicInformInterval"),
+                        "{inform_interval}",
+                        "unsignedInt",
+                    ),
+                ],
+                &[("inform_interval", "300", false)],
+            ),
+        ),
+        b(
             "acs_default",
             "Bawaan Huawei (default)",
             "Kosongkan X_HW_VenderClassID pada WAN IP Huawei.",
@@ -692,6 +708,25 @@ mod tests {
         assert_eq!(plan.ok, 1);
         assert_eq!(plan.changes.len(), 1);
         assert_eq!(plan.changes[0].value, "300");
+    }
+
+    #[test]
+    fn inform_preset_only_touches_the_interval() {
+        let def = builtins()
+            .into_iter()
+            .find(|b| b.key == "acs_inform")
+            .unwrap()
+            .def;
+        let ms = "InternetGatewayDevice.ManagementServer.";
+        let have = params(&[
+            (&format!("{ms}URL"), "http://lama"),
+            (&format!("{ms}PeriodicInformEnable"), "1"),
+            (&format!("{ms}PeriodicInformInterval"), "43200"),
+        ]);
+        let vars = [("inform_interval".to_string(), "300".to_string())].into();
+        let plan = plan(&def, &dev("Huawei"), &have, &vars);
+        let changed: Vec<_> = plan.changes.iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(changed, [format!("{ms}PeriodicInformInterval")]);
     }
 
     #[test]
