@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+- **Preset baru "Interval lapor (status realtime)"**: mengatur modem melapor tiap 5 menit (bisa diubah) tanpa menyentuh URL ACS atau akun. Bawaannya mati: buka Provisioning, tekan "Pulihkan bawaan", lalu aktifkan dan pilih Terapkan
+- Status lebih cepat berubah. Interval 5 menit: Terlambat setelah 11 menit, Offline setelah 33 menit. Interval 1 menit: 3 menit dan 10 menit
+- Modem terlambat dipanggil ulang tiap 10 menit (sebelumnya 30 menit)
+- Riwayat Inform berkala disimpan 1 hari (sebelumnya 7) agar database tidak membengkak saat interval dipendekkan
+
 ## 0.24.0
 
 - **Status mengikuti jadwal lapor tiap modem.** Aktif: lapor dalam dua kali interval + 5 menit (minimal 15 menit). Offline: diam empat kali batas itu (minimal 1 jam). Contoh interval 5 menit: Terlambat setelah 15 menit, Offline setelah 1 jam. Sebelumnya selalu 2 jam dan 24 jam. Modem tanpa data interval tetap memakai batas lama

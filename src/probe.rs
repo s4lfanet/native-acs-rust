@@ -11,9 +11,9 @@ use sqlx::{AnyPool, Row};
 use crate::connreq::ConnReq;
 use crate::persist::Dialect;
 
-const CYCLE: Duration = Duration::from_secs(60);
+const CYCLE: Duration = Duration::from_secs(30);
 const PER_CYCLE: usize = 20;
-const AGAIN: Duration = Duration::from_secs(1800);
+const AGAIN: Duration = Duration::from_secs(600);
 
 type Results = Mutex<HashMap<i64, (Instant, &'static str)>>;
 

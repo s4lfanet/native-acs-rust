@@ -407,6 +407,9 @@ async fn presence_by_interval(s: &Arc<AppState>, d: Dialect) {
         ("PI-H", "43200", 140_000, "offline"),
         ("PI-I", "3600", 7000, "active"),
         ("PI-J", "3600", 9000, "stale"),
+        ("PI-K", "60", 100, "active"),
+        ("PI-L", "60", 400, "stale"),
+        ("PI-M", "60", 900, "offline"),
     ];
     for (key, interval, age, _) in cases {
         let at = ago(age);
@@ -624,7 +627,7 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     a.seed_once().await.unwrap();
     let presets = a.presets().await.unwrap();
     let rules = a.rules().await.unwrap();
-    assert_eq!((presets.len(), rules.len()), (6, 6));
+    assert_eq!((presets.len(), rules.len()), (6, 7));
     assert!(presets.iter().all(|p| !p.enabled && p.mode == "dry_run"));
     assert!(rules.iter().all(|r| !r.enabled && r.mode == "dry_run"));
     assert!(a.delete("acs_presets", presets[1].id).await.unwrap());
