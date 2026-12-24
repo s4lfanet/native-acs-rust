@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+
+- Dokumentasi: README diringkas dengan bagian yang bisa dibuka-tutup, ditambah panduan lengkap REST API dan NBI. Isi `docs/NBI_API.md` yang sudah usang diganti.
+
 ## 0.29.3
 
 - Lewat Cloudflare Tunnel, console browser tidak lagi menampilkan "Executing inline script violates..." dari skrip sisipan Cloudflare.

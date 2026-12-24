@@ -1,23 +1,217 @@
-# Native ACS (salfanet-acs) — TR-069/CWMP ACS berbasis Rust
+# Native ACS (salfanet-acs)
 
-Repo ini adalah rumah baru Native ACS, yang akan menjadi **aplikasi tersendiri di server terpisah** dari Salfanet NMS.
+ACS TR-069/CWMP berbasis Rust untuk mengelola ONT/modem, lengkap dengan web admin, REST API, dan NBI kompatibel GenieACS.
 
-Berjalan sebagai aplikasi mandiri di server sendiri. Salfanet NMS terhubung lewat API internal ([docs/NMS_INTEGRATION.md](docs/NMS_INTEGRATION.md)); ACS bawaan di NMS sudah dibuang.
+**Poin penting**
 
-- [Installer](#installer): pasang di server baru
-- [Update](#update): naikkan atau turunkan versi
-- [Uninstaller](#uninstaller): copot dari server
-- [Setelah terpasang](#setelah-terpasang): login, URL ACS, keamanan
+| | |
+|---|---|
+| Web admin, API, NBI | `http://IP-SERVER:7549/` |
+| URL ACS di modem/OLT | `http://IP-SERVER:7547/` |
+| Login awal | `admin` / `admin12345` (**segera ganti**) |
+| Integrasi | REST API (`/api/v1`) atau NBI GenieACS (`/nbi`) |
 
-| Skrip | Sumber di repo | Lokasi setelah terpasang |
+**Pasang** (Linux x86_64/ARM64, jalankan sebagai root):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | bash
+```
+
+Klik judul di bawah untuk membuka penjelasannya.
+
+## Integrasi
+
+<details>
+<summary><b>REST API</b>: token, baca data modem, kirim perintah</summary>
+<br>
+
+#### Alamat dan autentikasi
+
+Alamat dasar `http://IP-SERVER:7549/api/v1` (atau domain Cloudflare Tunnel Anda, `https://acs.contoh.id/api/v1`). Kirim `Authorization: Bearer <token>` di setiap permintaan.
+
+| Token | Cara mendapatkan | Hak | Cocok untuk |
+|---|---|---|---|
+| Token mesin | `ACS_INTERNAL_TOKEN` di `/etc/native-acs/native-acs.env` | admin penuh | billing, NMS, skrip server |
+| Token akun | `POST /api/v1/auth/login` | sesuai peran akun | aplikasi yang dipakai orang |
+
+```bash
+ACS=http://IP-SERVER:7549
+TOKEN=$(grep ^ACS_INTERNAL_TOKEN= /etc/native-acs/native-acs.env | cut -d= -f2-)
+
+# token akun: balasan berisi "token", berlaku 7 hari
+curl -X POST $ACS/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"operator1","password":"..."}'
+```
+
+> Token mesin bisa melakukan **apa saja**, termasuk factory reset. Simpan hanya di server, jangan di aplikasi HP atau halaman web.
+
+#### Membaca data
+
+| Endpoint | Isi |
+|---|---|
+| `GET /status` | versi, database, CWMP, antrean |
+| `GET /overview` | jumlah modem online/offline, redaman, vendor |
+| `GET /devices` | daftar modem (filter di bawah) |
+| `GET /devices/{device_key}?prefix=` | detail dan parameter |
+| `GET /devices/{device_key}/state` | nilai siap pakai (IP WAN, optik, dll.) |
+| `GET /devices/{device_key}/events?limit=` | riwayat Inform |
+| `GET /parameters?paths=a,b&device_keys=k1,k2` | parameter tertentu untuk banyak modem |
+| `GET /faults?device_key=&code=` | galat dari modem |
+| `GET /profiles`, `GET /profiles/{key}` | profil vendor |
+
+Filter `GET /devices`: `q`, `online`, `presence` (`active|stale|offline`), `tag`, `rx` (`strong|good|weak|critical|none`), `vendor`, `model`, `version`, `page`, `per_page` (maks 200).
+
+`device_key` berbentuk `OUI-ProductClass-Serial`, misalnya `F46D04-F670L-ZTEG16C4C1DD`. Nilai parameter rahasia (password, PSK) tidak pernah dikembalikan.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$ACS/api/v1/devices?online=false&per_page=20"
+curl -H "Authorization: Bearer $TOKEN" "$ACS/api/v1/devices/$KEY/state"
+```
+
+#### Mengirim perintah (tugas)
+
+`POST /tasks` memasukkan perintah ke antrean. ACS meminta modem segera tersambung bila Connection Request bisa dipakai; bila tidak, menunggu Inform berikutnya.
+
+```bash
+KEY=F46D04-F670L-ZTEG16C4C1DD
+
+# baca ulang informasi modem
+curl -X POST $ACS/api/v1/tasks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "device_key": "'$KEY'",
+  "request": {"rpc": "GetParameterValues", "names": ["InternetGatewayDevice.DeviceInfo."]},
+  "idempotency_key": "tiket-123"
+}'
+
+# reboot
+curl -X POST $ACS/api/v1/tasks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "device_key": "'$KEY'",
+  "request": {"rpc": "Reboot", "command_key": "billing-1"}
+}'
+
+# ganti nama WiFi
+curl -X POST $ACS/api/v1/tasks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "device_key": "'$KEY'",
+  "request": {"rpc": "SetParameterValues", "parameter_key": "billing-2", "params": [
+    {"name": "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID", "value": "WiFi-Baru", "xsd_type": "string"}
+  ]}
+}'
+```
+
+Balasan `201` berisi `id` dan `status`. Mengirim ulang dengan `idempotency_key` yang sama tidak membuat tugas ganda (balasan `200`).
+
+| Status | Arti |
+|---|---|
+| `queued` / `running` | menunggu atau sedang dikerjakan |
+| `completed` | berhasil |
+| `failed` | modem menolak; lihat `fault_code` dan `fault_string` |
+| `unknown` | hasil tidak diketahui |
+| `expired` / `cancelled` | kedaluwarsa (bawaan 7 hari) atau dibatalkan |
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /tasks?device_key=&status=&limit=` | daftar tugas |
+| `GET /tasks/{id}` | detail dan hasil |
+| `POST /tasks/{id}/cancel` | batalkan tugas yang masih `queued` |
+| `POST /devices/{id}/connection-request` | minta modem tersambung sekarang. Di sini memakai `id` **angka**, bukan `device_key` |
+
+#### Endpoint lain
+
+`/devices/{device_key}/config`, `/devices/{device_key}/wans`, `/devices/{device_key}/port-forwards`, `/tags`, `/enrolment`, `/bulk`, `/firmware`, `/system/info`, `/system/update`, `/users`, `/sync/{tabel}`.
+
+Hak akses: **viewer** hanya membaca, **operator** boleh mengirim tugas, **admin** untuk akun, pengaturan, otomasi, aksi massal, firmware, WAN, factory reset, dan pembaruan. Integrasi Salfanet NMS: [docs/NMS_INTEGRATION.md](docs/NMS_INTEGRATION.md).
+
+</details>
+
+<details>
+<summary><b>NBI (kompatibel GenieACS)</b>: sambungkan billing atau aplikasi GenieACS</summary>
+<br>
+
+Untuk aplikasi yang sudah bisa bicara dengan GenieACS (billing, Salfanet Radius, dashboard). Cukup ganti alamatnya.
+
+#### Mengaktifkan
+
+1. Buka **Pengaturan → Umum**, bagian **NBI**, lalu aktifkan.
+2. **Salin kata sandinya saat itu juga** (hanya tampil sekali). Membuat ulang mencabut yang lama.
+3. Di aplikasi klien isi:
+
+| Isian | Nilai |
+|---|---|
+| URL | `http://IP-SERVER:7549/nbi` (port sama dengan web, bukan 7557) |
+| Autentikasi | HTTP Basic, nama pengguna bebas, kata sandi NBI. Atau `Authorization: Bearer <kata sandi>` |
+
+NBI nonaktif secara bawaan dan hanya ada di mode mandiri.
+
+#### Yang didukung
+
+| Permintaan | Keterangan |
+|---|---|
+| `GET /nbi/devices?query=&projection=&limit=&skip=` | dokumen berbentuk GenieACS; `limit` bawaan 1000, maks 5000 |
+| `POST /nbi/devices/{id}/tasks?connection_request` | `getParameterValues`, `refreshObject`, `setParameterValues`, `reboot`, `addObject`, `deleteObject` |
+| `POST` / `DELETE /nbi/devices/{id}/tags/{tag}` | tambah atau hapus tag |
+| `GET /nbi/tasks?query=`, `DELETE /nbi/tasks/{id}` | daftar dan batalkan tugas |
+| `GET /nbi/faults` | dari tugas yang gagal |
+| `GET /nbi/virtual_parameters` | daftar virtual parameter |
+
+`{id}` adalah `_id` perangkat (sama dengan `device_key`). Query mendukung `_id`, `_tags`, `_deviceId.*`, `_lastInform`, path parameter, `VirtualParameters.*`, operator `$eq $ne $in $nin $regex $gt $gte $lt $lte`, serta `$or` dan `$and`.
+
+#### Contoh
+
+```bash
+NBI=http://IP-SERVER:7549/nbi
+AUTH=radius:KATA_SANDI_NBI
+
+# daftar modem, hanya identitas dan waktu Inform
+curl -u $AUTH "$NBI/devices?projection=_id,_deviceId,_lastInform&limit=20"
+
+# cari berdasarkan nomor seri
+curl -u $AUTH -G $NBI/devices \
+  --data-urlencode 'query={"_deviceId._SerialNumber":{"$regex":"C1DD$","$options":"i"}}'
+
+# reboot, langsung minta modem tersambung
+curl -u $AUTH -H 'Content-Type: application/json' -d '{"name":"reboot"}' \
+  "$NBI/devices/$KEY/tasks?connection_request"
+
+# ganti nama WiFi
+curl -u $AUTH -H 'Content-Type: application/json' "$NBI/devices/$KEY/tasks?connection_request" \
+  -d '{"name":"setParameterValues","parameterValues":[["InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID","WiFi-Baru","xsd:string"]]}'
+
+# tandai modem
+curl -u $AUTH -X POST $NBI/devices/$KEY/tags/lantai-2
+```
+
+Perintah yang diterima dibalas `202`. Tugas dari NBI kedaluwarsa setelah 1 jam.
+
+#### Perbedaan dengan GenieACS
+
+- `setParameterValues` maksimal 20 parameter, **hanya** yang bisa diubah dari halaman konfigurasi modem (WiFi, WAN/PPPoE, admin web, LAN). Bila ditolak "tidak boleh diubah" padahal termasuk daftar itu, kirim `refreshObject` dulu agar parameternya terbaca.
+- Factory reset (`403`) dan download firmware (`501`) tidak bisa lewat NBI.
+- Hapus perangkat serta tulis preset, provision, file, dan virtual parameter ditolak (`501`). Atur di web ACS.
+
+</details>
+
+<details>
+<summary><b>Kode galat API/NBI</b>: arti 401, 403, 404, dan lainnya</summary>
+<br>
+
+| Kode | Arti | Yang dicek |
 |---|---|---|
-| Installer | `deploy/install.sh` | dijalankan langsung dari GitHub |
-| Update | `deploy/native-acs-update.sh` | `/opt/native-acs/bin/native-acs-update` |
-| Uninstaller | `deploy/uninstall.sh` | `/opt/native-acs/bin/native-acs-uninstall` |
+| `400` | isi permintaan salah | pesan di badan balasan |
+| `401` | token atau kata sandi salah | header `Authorization` |
+| `403` | peran tidak cukup, atau factory reset lewat NBI | pakai akun atau token yang sesuai |
+| `404` | perangkat tidak ada, atau NBI nonaktif | `device_key`, **Pengaturan → NBI** |
+| `409` | tugas sudah tidak bisa dibatalkan | status tugas |
+| `501` | fitur NBI tidak didukung | tabel perbedaan di atas |
+| `503` | database tidak siap | `GET /readyz`, `journalctl -u native-acs -n 50` |
 
-Semua perintah di bawah dijalankan sebagai **root**.
+Koneksi lewat `http://` tidak terenkripsi. Dari luar jaringan sendiri, gunakan HTTPS (Cloudflare Tunnel atau reverse proxy).
 
-## Installer
+</details>
+
+## Pemasangan dan perawatan
+
+<details>
+<summary><b>Installer</b>: opsi, yang dilakukan, lokasi berkas</summary>
+<br>
 
 **Syarat:** Linux x86_64 atau aarch64 (ARM64) dengan systemd, `curl`, dan akses ke GitHub.
 
@@ -56,7 +250,11 @@ curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deplo
 
 **Dijalankan ulang:** aman. Konfigurasi dan data tidak ditimpa; biner, skrip, dan unit layanan diperbarui. `--cwmp-port` dan `--admin-bind` hanya berlaku saat konfigurasi pertama dibuat; setelah itu ubah di berkas konfigurasi lalu `systemctl restart native-acs`.
 
-### Login web admin
+</details>
+
+<details>
+<summary><b>Login web admin</b>: password awal, lupa password</summary>
+<br>
 
 Buka `http://IP-SERVER:7549/`.
 
@@ -69,7 +267,7 @@ Buka `http://IP-SERVER:7549/`.
 
 - Akun bawaan hanya dibuat bila belum ada akun sama sekali. Menjalankan installer lagi atau update tidak mengubah akun dan password yang sudah ada.
 - Lima kali salah password berturut-turut mengunci login 15 menit.
-- Akun tambahan (admin, operator, viewer) dibuat dari web, lihat [Akun & peran](#akun--peran-web-admin).
+- Akun tambahan (admin, operator, viewer) dibuat dari web, lihat bagian **Akun & peran** di bawah.
 
 **Lupa password**, jalankan di server. Akun `admin` aktif lagi dengan password bawaan:
 
@@ -87,13 +285,32 @@ Login web berbeda dengan dua kredensial lain yang dibuat installer:
 
 Password CWMP dan token mesin ditampilkan saat instalasi pertama dan tersimpan di `/etc/native-acs/native-acs.env` (`ACS_CWMP_PASSWORD`, `ACS_INTERNAL_TOKEN`).
 
-## Update
+</details>
 
-### Dari web (disarankan)
+<details>
+<summary><b>Setelah terpasang</b>: URL ACS, cek layanan, keamanan</summary>
+<br>
+
+- **Web admin:** lihat bagian **Login web admin**.
+- **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan kata sandi dari installer.
+- **Cek layanan:** `systemctl status native-acs` dan `journalctl -u native-acs -n 50`.
+- **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS. CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali ada proxy TLS di depannya.
+
+Variabel tambahan mode mandiri: `ACS_AUTO_SCHEMA=1` (buat file DB dan tabel bila belum ada; versi skema dicatat di `acs_schema_meta`) dan `ACS_UPDATE_SCRIPT` (jalur skrip pembaruan; tanpa ini tombol pembaruan di web nonaktif).
+
+Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml`.
+
+</details>
+
+<details>
+<summary><b>Update dan rollback</b>: dari web atau terminal</summary>
+<br>
+
+#### Dari web (disarankan)
 
 Menu **Pembaruan** → **Perbarui sekarang**. Layanan restart sendiri setelah selesai.
 
-### Dari terminal
+#### Dari terminal
 
 ```bash
 # cek apakah ada versi baru
@@ -106,9 +323,9 @@ systemctl restart native-acs
 
 **Yang dilakukan updater:** mengunduh rilis terbaru, memeriksa SHA-256, menguji biner baru, mencadangkan database SQLite ke `/var/lib/native-acs/backups` (5 terbaru), lalu mengganti biner secara atomik. Bila salah satu langkah gagal, versi lama tetap dipakai. Untuk PostgreSQL, cadangkan sendiri dengan `pg_dump`.
 
-Updater hanya mengganti **biner**. Untuk memperbarui skrip update, uninstaller, atau unit layanan, jalankan ulang [installer](#installer).
+Updater hanya mengganti **biner**. Untuk memperbarui skrip update, uninstaller, atau unit layanan, jalankan ulang installer.
 
-### Kembali ke versi sebelumnya
+#### Kembali ke versi sebelumnya
 
 ```bash
 runuser -u native-acs -- /opt/native-acs/bin/native-acs-update --rollback
@@ -117,11 +334,15 @@ systemctl restart native-acs
 
 Rollback mengembalikan biner saja, database tidak diubah.
 
-## Uninstaller
+</details>
+
+<details>
+<summary><b>Uninstaller</b>: copot dengan atau tanpa data</summary>
+<br>
 
 Ada dua pilihan. Skrip meminta konfirmasi sebelum berjalan.
 
-### Copot, data disimpan
+#### Copot, data disimpan
 
 ```bash
 /opt/native-acs/bin/native-acs-uninstall
@@ -129,7 +350,7 @@ Ada dua pilihan. Skrip meminta konfirmasi sebelum berjalan.
 
 Menghentikan layanan serta menghapus biner dan unit systemd. Konfigurasi (`/etc/native-acs`), data (`/var/lib/native-acs`), dan user `native-acs` tetap ada, sehingga pasang ulang akan memakainya lagi.
 
-### Hapus semuanya
+#### Hapus semuanya
 
 ```bash
 /opt/native-acs/bin/native-acs-uninstall --purge
@@ -142,22 +363,11 @@ Selain langkah di atas, menghapus konfigurasi, database, **cadangan**, firmware,
 | `--purge` | Hapus juga konfigurasi, data, dan user layanan |
 | `--yes` atau `-y` | Tanpa pertanyaan konfirmasi |
 
-## Setelah terpasang
+</details>
 
-- **Web admin:** lihat [Login web admin](#login-web-admin).
-- **URL ACS untuk modem/OLT:** `http://IP-SERVER:7547/` dengan user `acs` dan kata sandi dari installer.
-- **Cek layanan:** `systemctl status native-acs` dan `journalctl -u native-acs -n 50`.
-- **Keamanan:** batasi port admin (7549) hanya untuk IP tepercaya atau taruh di belakang reverse proxy TLS. CWMP (7547) memakai HTTP + Basic auth tanpa TLS kecuali ada proxy TLS di depannya.
-
-Variabel tambahan mode mandiri: `ACS_AUTO_SCHEMA=1` (buat file DB dan tabel bila belum ada; versi skema dicatat di `acs_schema_meta`) dan `ACS_UPDATE_SCRIPT` (jalur skrip pembaruan; tanpa ini tombol pembaruan di web nonaktif).
-
-Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml`.
-
-### API data (Bearer `ACS_INTERNAL_TOKEN`)
-
-`GET /api/v1/overview`, `GET /api/v1/devices?q=&online=&presence=active|stale|offline&page=&per_page=`, `GET /api/v1/faults?device_key=&code=`, `POST /api/v1/devices/{key}/tasks/clear`, `GET /api/v1/devices/{device_key}?prefix=`, `GET /api/v1/devices/{device_key}/events`, `GET /api/v1/devices/{device_key}/state`, `GET /api/v1/parameters?paths=&device_keys=`, `GET|POST /api/v1/system/update`, `POST /api/v1/auth/login|logout|password`, `GET /api/v1/auth/me`, `GET|POST /api/v1/users`, `PATCH|DELETE /api/v1/users/{id}`. Kontrak lengkap untuk NMS: `docs/NMS_INTEGRATION.md`. Nilai parameter rahasia tidak pernah dikembalikan.
-
-### Cloudflare Tunnel (akses dari luar tanpa IP publik)
+<details>
+<summary><b>Cloudflare Tunnel</b>: akses dari luar tanpa IP publik</summary>
+<br>
 
 Menu **Pengaturan > Cloudflare Tunnel** (admin, mode mandiri):
 
@@ -167,22 +377,72 @@ Menu **Pengaturan > Cloudflare Tunnel** (admin, mode mandiri):
 
 ACS mengunduh `cloudflared` resmi (dicek SHA-256) ke folder biner ACS, menjalankannya, dan menyalakannya lagi setelah restart. Token disimpan terenkripsi. Yang dibuka hanya web/API, bukan CWMP. Untuk memakai biner `cloudflared` sendiri, isi `ACS_CLOUDFLARED=/jalur/cloudflared`. Disarankan menambah Cloudflare Access di depan hostname tersebut.
 
-## Menjalankan (mode terpadu dengan NMS)
+</details>
 
-```bash
-cargo build --release
-ACS_INTERNAL_TOKEN=$(openssl rand -hex 16) \
-DATABASE_URL=sqlite:////opt/salfanet-nms/backend/instance/nms.db \
-./target/release/salfanet-acs
+## Fitur
+
+<details>
+<summary><b>Akun dan peran</b>: admin, operator, viewer</summary>
+<br>
+
+Masuk pertama kali dengan nama pengguna `admin` dan kata sandi `admin12345`, lalu ganti di menu **Akun saya** (peringatan tampil sampai diganti). Akun bawaan hanya dibuat bila belum ada akun sama sekali. Karena sandinya umum, batasi port admin sejak awal.
+
+Lupa sandi: jalankan di server (ganti `PREFIX` bila pemasangan Anda lain), lalu masuk lagi dengan sandi bawaan:
+
+```
+sudo -u native-acs sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --reset-admin'
 ```
 
-`DATABASE_URL` memakai format yang sama dengan NMS (SQLAlchemy). SQLite dibuka
-`mode=rw` — layanan tidak pernah membuat file DB baru dan tidak menjalankan
-migrasi. Tabel `acs_*` dibuat NMS (`db.create_all()` saat start, atau Alembic);
-`/readyz` melapor `reason: schema` bila belum ada. Setelah mengubah model ACS di
-`backend/models.py`, perbarui DDL uji: `cd backend && python acs_schema.py`.
+`ACS_INTERNAL_TOKEN` tetap ada hanya untuk integrasi mesin (API/NMS), bukan untuk login web.
 
-## Konfigurasi
+| Peran | Boleh |
+| --- | --- |
+| admin | semua: akun, pembaruan, data sinkronisasi |
+| operator | melihat + aksi operasional (tugas, reboot, bersihkan antrean, connection request) |
+| viewer | hanya melihat |
+
+Kata sandi minimal 10 karakter (Argon2id). Sesi berakhir setelah 7 hari tidak dipakai. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (lewat Cloudflare Tunnel dipakai IP asli pengunjung; di belakang reverse proxy lain, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
+
+</details>
+
+<details>
+<summary><b>Otomasi</b>: provision dan preset</summary>
+<br>
+
+- **Provision** menentukan nilai yang harus dimiliki modem. Variabel: `{root}`, `{acs_url}` (halaman Pengaturan), `{acs_user}`/`{acs_pass}`, `{cr_user}`/`{cr_pass}` (konfigurasi server), `{wan_name}`, dan variabel buatan sendiri.
+- **Preset** menjalankan aksi saat modem mengirim event. Riwayat event lama tidak diputar ulang.
+- Aturan dan preset baru **nonaktif** dan mode `dry_run`. Tidak ada yang ditulis ke modem sebelum diaktifkan dengan mode `apply`.
+- Putaran berjalan tiap 60 detik. Ambil parameter otomatis bawaan tiap 6 jam (0 = mati).
+
+</details>
+
+<details>
+<summary><b>Firmware dan aksi massal</b>: unggah dan jalankan</summary>
+<br>
+
+1. Isi **Pengaturan → URL ACS untuk modem** (alamat server dan port CWMP, mis. `http://10.0.0.1:7547`).
+2. Unggah berkas di **Firmware**; isi model persis seperti product class modem.
+3. Jalankan dari **Aksi massal** atau kartu **Pemeliharaan** di halaman modem.
+
+Berkas disimpan di subfolder `firmware` pada folder database (ubah dengan `ACS_DATA_DIR`). "Selesai" berarti modem sudah melaporkan TransferComplete tanpa galat.
+
+</details>
+
+<details>
+<summary><b>Pindah dari GenieACS</b>: impor perangkat</summary>
+<br>
+
+1. Di server GenieACS: `curl http://127.0.0.1:7557/devices -o devices.json`
+2. Di Native ACS: **Pengaturan → Impor dari GenieACS**.
+3. Ubah URL ACS di modem ke server ini. Preset dan provision GenieACS dibuat ulang lewat **Provision** dan **Preset**.
+
+</details>
+
+## Teknis dan pengembangan
+
+<details>
+<summary><b>Konfigurasi</b>: seluruh variabel lingkungan</summary>
+<br>
 
 | Variabel | Bawaan | Keterangan |
 |---|---|---|
@@ -216,7 +476,11 @@ migrasi. Tabel `acs_*` dibuat NMS (`db.create_all()` saat start, atau Alembic);
 
 Konfigurasi tidak valid → keluar kode 2 dengan pesan yang jelas.
 
-## Endpoint
+</details>
+
+<details>
+<summary><b>Endpoint layanan</b>: health, metrics, enrolment, CWMP</summary>
+<br>
 
 | Path | Auth | Isi |
 |---|---|---|
@@ -234,9 +498,47 @@ Konfigurasi tidak valid → keluar kode 2 dengan pesan yang jelas.
 | `POST /api/v1/enrolment/dismiss` | Bearer | Hapus entri daftar tunggu |
 | `POST /` (port CWMP) | Basic opsional | Endpoint TR-069 untuk modem |
 
-Keamanan: lihat `docs/acs/SECURITY_AUDIT.md`.
+Keamanan: lihat `docs/SECURITY_AUDIT.md`.
 
-## Pemeriksaan (sama dengan CI)
+</details>
+
+<details>
+<summary><b>Mode terpadu dengan NMS</b>: jalankan memakai database NMS</summary>
+<br>
+
+```bash
+cargo build --release
+ACS_INTERNAL_TOKEN=$(openssl rand -hex 16) \
+DATABASE_URL=sqlite:////opt/salfanet-nms/backend/instance/nms.db \
+./target/release/salfanet-acs
+```
+
+`DATABASE_URL` memakai format yang sama dengan NMS (SQLAlchemy). SQLite dibuka
+`mode=rw` — layanan tidak pernah membuat file DB baru dan tidak menjalankan
+migrasi. Tabel `acs_*` dibuat NMS (`db.create_all()` saat start, atau Alembic);
+`/readyz` melapor `reason: schema` bila belum ada. Setelah mengubah model ACS di
+`backend/models.py`, perbarui DDL uji: `cd backend && python acs_schema.py`.
+
+</details>
+
+<details>
+<summary><b>Web admin (front end)</b>: React + Vite</summary>
+<br>
+
+Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
+
+```sh
+cd frontend && npm ci
+ACS_API=http://127.0.0.1:7549 npm run dev   # pengembangan, /api diteruskan ke back end
+npm run build                                # wajib sebelum commit: frontend/dist ditanam ke binary
+```
+Server produksi tidak memerlukan Node: `frontend/dist` sudah ikut di dalam binary.
+
+</details>
+
+<details>
+<summary><b>Pemeriksaan sebelum rilis</b>: sama dengan CI</summary>
+<br>
 
 ```bash
 cargo fmt --check
@@ -246,58 +548,6 @@ cargo build --release --locked
 cargo audit
 ```
 
-## Akun & peran (web admin)
-Masuk pertama kali dengan nama pengguna `admin` dan kata sandi `admin12345`, lalu ganti di menu **Akun saya** (peringatan tampil sampai diganti). Akun bawaan hanya dibuat bila belum ada akun sama sekali. Karena sandinya umum, batasi port admin sejak awal.
+Rilis: *Actions → Release → Run workflow*, isi versi sama dengan `Cargo.toml`.
 
-Lupa sandi: jalankan di server (ganti `PREFIX` bila pemasangan Anda lain), lalu masuk lagi dengan sandi bawaan:
-
-```
-sudo -u native-acs sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --reset-admin'
-```
-
-`ACS_INTERNAL_TOKEN` tetap ada hanya untuk integrasi mesin (API/NMS), bukan untuk login web.
-
-| Peran | Boleh |
-| --- | --- |
-| admin | semua: akun, pembaruan, data sinkronisasi |
-| operator | melihat + aksi operasional (tugas, reboot, bersihkan antrean, connection request) |
-| viewer | hanya melihat |
-
-Kata sandi minimal 10 karakter (Argon2id). Sesi berakhir setelah 7 hari tidak dipakai. Lima kali salah berturut-turut mengunci login 15 menit untuk kombinasi IP + nama pengguna (lewat Cloudflare Tunnel dipakai IP asli pengunjung; di belakang reverse proxy lain, IP yang terlihat adalah IP proxy). Mengubah peran, status, atau kata sandi mengakhiri semua sesi akun tersebut. Akun hanya ada di mode mandiri (`ACS_AUTO_SCHEMA=1`); pada mode terpadu dengan NMS hanya token admin yang dipakai. Pasang TLS (reverse proxy) sebelum membuka port admin ke jaringan yang tidak tepercaya.
-
-## Otomasi (mode mandiri)
-
-- **Provision** menentukan nilai yang harus dimiliki modem. Variabel: `{root}`, `{acs_url}` (halaman Pengaturan), `{acs_user}`/`{acs_pass}`, `{cr_user}`/`{cr_pass}` (konfigurasi server), `{wan_name}`, dan variabel buatan sendiri.
-- **Preset** menjalankan aksi saat modem mengirim event. Riwayat event lama tidak diputar ulang.
-- Aturan dan preset baru **nonaktif** dan mode `dry_run`. Tidak ada yang ditulis ke modem sebelum diaktifkan dengan mode `apply`.
-- Putaran berjalan tiap 60 detik. Ambil parameter otomatis bawaan tiap 6 jam (0 = mati).
-
-## NBI (kompatibel GenieACS)
-
-Aktifkan di **Pengaturan → NBI**, lalu isi di aplikasi klien: alamat `http://SERVER:PORT/nbi`, nama pengguna bebas, kata sandi yang ditampilkan.
-Didukung: `GET /devices` (query sebagian + projection), tugas (`getParameterValues`, `refreshObject`, `setParameterValues`, `reboot`, `addObject`, `deleteObject`), tag, `GET /tasks`, `DELETE /tasks/{id}`, `GET /faults`.
-Tidak didukung: factory reset, download firmware, hapus perangkat, preset/provision/file GenieACS.
-
-## Firmware dan aksi massal (admin)
-
-1. Isi **Pengaturan → URL ACS untuk modem** (alamat server dan port CWMP, mis. `http://10.0.0.1:7547`).
-2. Unggah berkas di **Firmware**; isi model persis seperti product class modem.
-3. Jalankan dari **Aksi massal** atau kartu **Pemeliharaan** di halaman modem.
-
-Berkas disimpan di subfolder `firmware` pada folder database (ubah dengan `ACS_DATA_DIR`). "Selesai" berarti modem sudah melaporkan TransferComplete tanpa galat.
-
-## Pindah dari GenieACS
-
-1. Di server GenieACS: `curl http://127.0.0.1:7557/devices -o devices.json`
-2. Di Native ACS: **Pengaturan → Impor dari GenieACS**.
-3. Ubah URL ACS di modem ke server ini. Preset dan provision GenieACS dibuat ulang lewat **Provision** dan **Preset**.
-
-## Web admin
-Front end terpisah dari back end: sumbernya di `frontend/` (React + TypeScript + Vite), aturan tampilan di [DESIGN.md](DESIGN.md).
-
-```sh
-cd frontend && npm ci
-ACS_API=http://127.0.0.1:7549 npm run dev   # pengembangan, /api diteruskan ke back end
-npm run build                                # wajib sebelum commit: frontend/dist ditanam ke binary
-```
-Server produksi tidak memerlukan Node: `frontend/dist` sudah ikut di dalam binary.
+</details>
