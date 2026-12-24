@@ -1348,6 +1348,40 @@ async fn removal_suite(s: Arc<AppState>, d: Dialect) {
     );
     assert_eq!(count(&s, d, "SELECT COUNT(*) FROM acs_devices").await, 0);
     assert_eq!(add("HAPUS-A").await, a);
+
+    // SQLite memakai ulang id event yang terhapus: preset tidak boleh melewatkan event sesudahnya.
+    let auto = context(&s).expect("mode mandiri");
+    auto.seed_once().await.unwrap();
+    let event = async |id: i64| {
+        exec(&s, d, &format!("INSERT INTO acs_device_events (device_id, code, command_key, at) VALUES ({id}, '0 BOOTSTRAP', '', {{now}})")).await;
+    };
+    for _ in 0..5 {
+        event(a).await;
+    }
+    exec(
+        &s,
+        d,
+        "UPDATE acs_presets SET enabled = 1, mode = 'dry_run', matched = 0",
+    )
+    .await;
+    auto.run_presets().await.unwrap();
+    let matched = "SELECT matched FROM acs_presets WHERE builtin_key = 'bootstrap'";
+    assert_eq!(count(&s, d, matched).await, 1);
+    assert_eq!(auto.remove_devices(&[a]).await.unwrap(), 1);
+    assert_eq!(add("HAPUS-A").await, a);
+    event(a).await;
+    auto.run_presets().await.unwrap();
+    assert_eq!(
+        count(&s, d, matched).await,
+        2,
+        "event setelah penghapusan terlewat"
+    );
+    auto.run_presets().await.unwrap();
+    assert_eq!(
+        count(&s, d, matched).await,
+        2,
+        "event tidak dihitung dua kali"
+    );
 }
 
 #[tokio::test]
