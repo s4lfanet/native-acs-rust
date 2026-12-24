@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.5
 
 - Provisioning **Akses web remote** dan **User & super admin modem** kini membaca sendiri parameter yang dibutuhkannya (`X_HW_Security`, `Firewall`, `X_FH_*`, akun web). Sebelumnya aturan bisa tertahan sampai "Segarkan parameter" ditekan di tiap modem.
 - Akses web remote Huawei: WAN kedua ikut dibuka (`WanAccess.2`) bila modem punya dua WAN ber-IP, sama seperti genieacs-multitab. Aturan bawaan yang belum diubah dilengkapi otomatis; status dan modenya tetap.
