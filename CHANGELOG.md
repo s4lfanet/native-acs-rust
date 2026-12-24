@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.2
 
 - Menu Pembaruan dan installer tidak lagi memakai API GitHub, sehingga tidak gagal "403" karena batas permintaan per IP.
 
