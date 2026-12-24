@@ -47,7 +47,7 @@ export const TOPICS: Topic[] = [
         { rows: [
           ['viewer', 'hanya melihat'],
           ['operator', 'melihat, segarkan parameter, ubah WiFi dan konfigurasi, reboot, tag, diagnostik, port forwarding, bersihkan antrean'],
-          ['admin', 'semuanya, termasuk WAN, factory reset, firmware, otomasi, operasi massal, pengguna, pengaturan, tunnel, dan pembaruan'],
+          ['admin', 'semuanya, termasuk hapus modem, WAN, factory reset, firmware, otomasi, operasi massal, pengguna, pengaturan, tunnel, dan pembaruan'],
         ] },
       ] },
       { title: 'Tombol di bagian atas setiap halaman', body: [
@@ -122,8 +122,18 @@ export const TOPICS: Topic[] = [
         ] },
         'Huruf besar diubah menjadi kecil. Maksimal 32 karakter per tag dan 20 tag per modem.',
       ] },
+      { title: 'Menghapus modem dari ACS (admin)', body: [
+        'Untuk modem yang sudah tidak dipakai, diganti, atau pindah ke ACS lain. Yang dihapus hanya datanya di server ini: parameter, riwayat, tag, dan tugas. Pengaturan modem dan internet pelanggan tidak berubah.',
+        { steps: [
+          'Satu modem: menu titik tiga di barisnya, **Hapus dari ACS**. Bisa juga dari halaman modem, tab **Pemeliharaan**.',
+          'Banyak modem: centang modemnya lalu tekan **Hapus**, atau saring dulu lalu tekan **Hapus … hasil saringan**. Ketik `HAPUS` untuk melanjutkan.',
+        ] },
+        'Bila URL ACS di modem masih mengarah ke server ini, modem **muncul lagi** saat melapor berikutnya, seperti modem baru. Tag lamanya tidak ikut kembali.',
+        'Agar tidak kembali, ganti URL ACS di modem lebih dulu, misalnya lewat **Operasi massal > Ganti URL ACS**, atau matikan TR-069 di modem.',
+        { warn: 'Data yang dihapus tidak bisa dikembalikan dari web. Periksa jumlah modem di dialog sebelum menyetujui.' },
+      ] },
       { title: 'Menu titik tiga di tiap baris', body: [
-        { list: ['**Buka detail**: halaman lengkap modem.', '**Buka web modem**: halaman web modem di tab baru. Nokia dibuka lewat https.', '**Atur tag**, **Salin serial**, **Salin alamat IP**, **Salin MAC**.'] },
+        { list: ['**Buka detail**: halaman lengkap modem.', '**Buka web modem**: halaman web modem di tab baru. Nokia dibuka lewat https.', '**Atur tag**, **Salin serial**, **Salin alamat IP**, **Salin MAC**.', '**Hapus dari ACS**: khusus admin.'] },
         'Web modem hanya terbuka bila komputer Anda bisa menjangkau IP itu dan akses web dari WAN sudah dibuka. Lihat panduan **Provisioning**, bagian remote web.',
       ] },
     ],
@@ -188,6 +198,7 @@ export const TOPICS: Topic[] = [
           ['Bersihkan antrean', 'membatalkan semua tugas yang belum dikirim'],
           ['Pasang firmware', 'admin, hanya muncul bila ada firmware untuk model ini'],
           ['Factory reset', 'admin, ketik `FACTORY RESET`'],
+          ['Hapus dari ACS', 'admin, menghapus data modem ini di server. Modemnya tidak diubah'],
         ] },
         { warn: 'Factory reset menghapus PPPoE, WiFi, dan sering juga alamat ACS. Modem bisa hilang dari ACS dan harus diatur ulang di lokasi.' },
       ] },

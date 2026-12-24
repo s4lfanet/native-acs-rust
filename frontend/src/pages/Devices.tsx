@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, Tag, X } from 'lucide-react';
+import { Search, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
 import { api, useLoad } from '../api';
-import { Card, DeviceTable, Loading, PageHead, Pager, Stale, Updated, useMe } from '../ui';
+import { Card, DeviceTable, Loading, PageHead, Pager, Stale, Updated, useAsk, useMe } from '../ui';
 import { FilterPanel, type Group, type TagCount } from '../devices/FilterPanel';
 import { TagDialog, type Target } from '../devices/TagDialog';
 import { describe, readFilters, type FilterKey, type Filters } from '../devices/filters';
+import { REMOVE_TEXT, REMOVE_WORD } from '../devices/remove';
 import type { Device, Overview } from '../types';
 
 const PER = 50;
@@ -18,7 +19,9 @@ const clean = (next: Record<string, string | undefined>) => Object.fromEntries(O
 
 export default function Devices() {
   const navigate = useNavigate();
-  const canEdit = useMe().role !== 'viewer';
+  const { role } = useMe();
+  const canEdit = role !== 'viewer', admin = role === 'admin';
+  const ask = useAsk();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get('page')) || 1, sort = params.get('sort') || '';
   const filters = readFilters(params);
@@ -28,6 +31,7 @@ export default function Devices() {
   const [picked, setPicked] = useState<Map<string, string[]>>(new Map());
   const [target, setTarget] = useState<Target | null>(null);
   const [message, setMessage] = useState('');
+  const [problem, setProblem] = useState('');
   const { data, error, at, reload } = useLoad(() => {
     const p = new URLSearchParams(clean({ ...filters, sort, per_page: String(PER), page: String(page) }));
     return Promise.all([
@@ -37,7 +41,7 @@ export default function Devices() {
   }, [page, key, sort], true);
   const search_ = params.toString();
   useEffect(() => { setText(filters.q ?? ''); }, [filters.q]);
-  useEffect(() => { setPicked(new Map()); setMessage(''); }, [key]);
+  useEffect(() => { setPicked(new Map()); setMessage(''); setProblem(''); }, [key]);
   useEffect(() => {
     const next = search_ ? '?' + search_ : '';
     if (next !== lastSearch) { lastSearch = next; lastScroll = 0; }
@@ -61,6 +65,15 @@ export default function Devices() {
   const tagAll = () => setTarget({ title: `Tag untuk ${total} modem hasil saringan`, count: total, filter: filters, tags: tags.map((t) => t.tag) });
   const tagOne = (r: Device) => setTarget({ title: `Tag ${r.serial_number}`, count: 1, devices: [r.device_key], tags: r.tags ?? [] });
   const done = (text_?: string) => { setTarget(null); if (text_) { setMessage(text_); setPicked(new Map()); reload(); } };
+
+  const remove = async (what: string, count: number, target: { devices: string[] } | { filter: Filters }) => {
+    const answer = await ask({ title: `Hapus ${what} dari ACS?`, text: REMOVE_TEXT, ok: 'Hapus', danger: true, word: count > 1 ? REMOVE_WORD : undefined });
+    if (!answer) return;
+    try {
+      const r = await api<{ removed: number }>('/devices/delete', { method: 'POST', body: { ...target, expect: count, confirm: REMOVE_WORD } });
+      setProblem(''); done(`${r.removed} modem dihapus dari ACS.`);
+    } catch (e) { setMessage(''); setProblem((e as Error).message); reload(); }
+  };
 
   return (
     <>
@@ -90,6 +103,7 @@ export default function Devices() {
         </div>
       )}
       {message && <p className="msg ok" role="status">{message}</p>}
+      {problem && <p className="msg bad" role="alert">{problem}</p>}
       {!data ? <Loading error={error} retry={reload} /> : (
         <>
           <Stale error={error} at={at} retry={reload} />
@@ -97,10 +111,12 @@ export default function Devices() {
             <div className="selection">
               <label className="check"><input type="checkbox" checked={devices.every((r) => picked.has(r.device_key))} onChange={(e) => pick(devices, e.target.checked)} />{picked.size ? `${picked.size} dipilih` : 'Pilih semua di halaman ini'}</label>
               {picked.size > 0 && <button type="button" className="btn small primary" onClick={tagPicked}><Tag size={14} aria-hidden="true" />Atur tag</button>}
+              {admin && picked.size > 0 && <button type="button" className="btn small danger" onClick={() => remove(`${picked.size} modem`, picked.size, { devices: [...picked.keys()] })}><Trash2 size={14} aria-hidden="true" />Hapus</button>}
               {!picked.size && (active.length > 0 || presence) && <button type="button" className="btn small" onClick={tagAll}><Tag size={14} aria-hidden="true" />Atur tag {total} hasil saringan</button>}
+              {admin && !picked.size && (active.length > 0 || presence) && <button type="button" className="btn small danger" onClick={() => remove(`${total} modem hasil saringan`, total, { filter: filters })}><Trash2 size={14} aria-hidden="true" />Hapus {total} hasil saringan</button>}
             </div>
           )}
-          <Card flush><DeviceTable devices={devices} onOpen={openDevice} onTag={canEdit ? tagOne : undefined} pick={canEdit ? { has: (k) => picked.has(k), toggle: (r, on) => pick([r], on) } : undefined} empty={active.length || presence ? 'Tidak ada modem yang cocok dengan saringan ini.' : 'Belum ada modem yang melapor.'} /></Card>
+          <Card flush><DeviceTable devices={devices} onOpen={openDevice} onTag={canEdit ? tagOne : undefined} onRemove={admin ? (r) => remove(r.serial_number, 1, { devices: [r.device_key] }) : undefined} pick={canEdit ? { has: (k) => picked.has(k), toggle: (r, on) => pick([r], on) } : undefined} empty={active.length || presence ? 'Tidak ada modem yang cocok dengan saringan ini.' : 'Belum ada modem yang melapor.'} /></Card>
           <Pager page={page} per={PER} total={total} go={(n) => setParams(clean({ ...filters, sort, page: n > 1 ? String(n) : '' }))} />
         </>
       )}

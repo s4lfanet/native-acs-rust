@@ -63,7 +63,7 @@ export function Stale({ error, at, retry }: { error: string; at: Date | null; re
 }
 export const clockTime = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export const DeviceMenu = ({ device: d, onOpen, onTag }: { device: Device; onOpen: (key: string) => void; onTag?: (d: Device) => void }) => {
+export const DeviceMenu = ({ device: d, onOpen, onTag, onRemove }: { device: Device; onOpen: (key: string) => void; onTag?: (d: Device) => void; onRemove?: (d: Device) => void }) => {
   const web = webUrl(d.summary?.['wan.ip'], d.manufacturer) ?? webUrl(d.last_ip, d.manufacturer);
   return <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
     <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
@@ -72,13 +72,14 @@ export const DeviceMenu = ({ device: d, onOpen, onTag }: { device: Device; onOpe
     <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
     {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
     {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
+    {onRemove && <button type="button" className="risky" onClick={() => onRemove(d)}>Hapus dari ACS</button>}
   </Menu>;
 };
 /** Klik di mana pun pada baris membuka detail, kecuali di tautan, tombol, atau menu. */
 export const rowClick = (open: () => void) => (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,label,.menu-list')) open(); };
 
 type Pick = { has: (key: string) => boolean; toggle: (d: Device, on: boolean) => void };
-export function DeviceTable({ devices, onOpen, onTag, pick, empty }: { devices: Device[]; onOpen: (key: string) => void; onTag?: (d: Device) => void; pick?: Pick; empty: string }) {
+export function DeviceTable({ devices, onOpen, onTag, onRemove, pick, empty }: { devices: Device[]; onOpen: (key: string) => void; onTag?: (d: Device) => void; onRemove?: (d: Device) => void; pick?: Pick; empty: string }) {
   if (!devices.length) return <Empty>{empty}</Empty>;
   return (
     <table className={'table devices sticky' + (pick ? ' pickable' : '')}>
@@ -115,7 +116,7 @@ export function DeviceTable({ devices, onOpen, onTag, pick, empty }: { devices: 
               <td className="c-seen"><Time value={d.last_inform_at} /></td>
               <td className="c-status"><PresenceBadge value={d.presence} />{presenceNote(d) && <small>{presenceNote(d)}</small>}{!!d.pending_tasks && <small>{d.pending_tasks} tugas antre</small>}</td>
               <td className="c-menu end">
-                <DeviceMenu device={d} onOpen={onOpen} onTag={onTag} />
+                <DeviceMenu device={d} onOpen={onOpen} onTag={onTag} onRemove={onRemove} />
               </td>
             </tr>
           );

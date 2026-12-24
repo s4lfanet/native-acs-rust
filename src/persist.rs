@@ -233,13 +233,15 @@ impl DbSink {
             _ => None,
         };
         let bootstrap = i.has_event("0 BOOTSTRAP");
-        let sql = d.sql(
-            "INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, model_name, \
+        let key = clip(&i.device.key(), 200);
+        let (old_id, floor) = crate::removal::remembered(&key);
+        let sql = d.sql(&format!(
+            "INSERT INTO acs_devices (id, device_key, oui, product_class, serial_number, manufacturer, model_name, \
              software_version, hardware_version, data_model, conn_req_url, last_ip, inform_count, \
              first_seen_at, last_inform_at, last_boot_at, last_bootstrap_at, \
              profile_key, profile_version, profile_status) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, {now}, {now}, \
-               CASE WHEN $12 = 1 THEN {now} ELSE NULL END, CASE WHEN $13 = 1 THEN {now} ELSE NULL END, \
+             VALUES ({new_id}, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, {{now}}, {{now}}, \
+               CASE WHEN $12 = 1 THEN {{now}} ELSE NULL END, CASE WHEN $13 = 1 THEN {{now}} ELSE NULL END, \
                $14, $15, $16) \
              ON CONFLICT (device_key) DO UPDATE SET \
                manufacturer = excluded.manufacturer, \
@@ -257,9 +259,10 @@ impl DbSink {
                profile_version = COALESCE(excluded.profile_version, acs_devices.profile_version), \
                profile_status = COALESCE(excluded.profile_status, acs_devices.profile_status) \
              RETURNING id",
-        );
+            new_id = crate::removal::id_sql(d, 1, 17, 18),
+        ));
         let row = sqlx::query(AssertSqlSafe(sql.clone()))
-            .bind(clip(&i.device.key(), 200))
+            .bind(key)
             .bind(clip(&i.device.oui, 16))
             .bind(clip(&i.device.product_class, 64))
             .bind(clip(&i.device.serial_number, 64))
@@ -278,6 +281,8 @@ impl DbSink {
             .bind(profile.map(|p| p.key.clone()))
             .bind(profile.map(|p| i64::from(p.version)))
             .bind(profile.map(|p| p.status.as_str()))
+            .bind(old_id)
+            .bind(floor)
             .fetch_one(&mut *tx)
             .await?;
         let id = row_id(&row)?;
@@ -376,15 +381,19 @@ pub async fn approve_device(
     if exists.is_some() {
         return Ok(None);
     }
-    let row = sqlx::query(AssertSqlSafe(d.sql(
-        "INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, inform_count, first_seen_at) \
-         VALUES ($1, $2, $3, $4, $5, 0, {now}) RETURNING id",
-    )))
+    let (old_id, floor) = crate::removal::remembered(&key);
+    let row = sqlx::query(AssertSqlSafe(d.sql(&format!(
+        "INSERT INTO acs_devices (id, device_key, oui, product_class, serial_number, manufacturer, inform_count, first_seen_at) \
+         VALUES ({}, $1, $2, $3, $4, $5, 0, {{now}}) RETURNING id",
+        crate::removal::id_sql(d, 1, 6, 7)
+    ))))
     .bind(&key)
     .bind(clip(&id.oui, 16))
     .bind(clip(&id.product_class, 64))
     .bind(clip(&id.serial_number, 64))
     .bind(clip(&id.manufacturer, 128))
+    .bind(old_id)
+    .bind(floor)
     .fetch_one(&mut *tx)
     .await?;
     let device_id = row_id(&row)?;

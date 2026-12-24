@@ -11,8 +11,8 @@ use crate::persist::Dialect;
 
 /// Versi skema yang dibuat biner ini (DDL dasar = versi 1; versi 2 = akun & sesi web;
 /// versi 3 = pengaturan, tag, aturan provision, preset;
-/// versi 4 = workflow; versi 5 = firmware & aksi massal).
-pub const SCHEMA_VERSION: i64 = 5;
+/// versi 4 = workflow; versi 5 = firmware & aksi massal; versi 6 = ingatan `id` modem yang dihapus).
+pub const SCHEMA_VERSION: i64 = 6;
 
 const SQLITE_DDL: &str = include_str!("../schema/sqlite.sql");
 const POSTGRES_DDL: &str = include_str!("../schema/postgres.sql");
@@ -58,6 +58,12 @@ const SQLITE_MIGRATIONS: Migrations = &[
             "CREATE TABLE acs_bulk_items (job_id INTEGER NOT NULL REFERENCES acs_bulk_jobs (id) ON DELETE CASCADE, device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, task_id INTEGER, command_key VARCHAR(32) NOT NULL, note VARCHAR(300), PRIMARY KEY (job_id, device_id))",
         ],
     ),
+    (
+        6,
+        &[
+            "CREATE TABLE acs_removed_devices (device_key VARCHAR(200) PRIMARY KEY, device_id INTEGER NOT NULL, removed_at DATETIME NOT NULL)",
+        ],
+    ),
 ];
 const POSTGRES_MIGRATIONS: Migrations = &[
     (
@@ -95,6 +101,12 @@ const POSTGRES_MIGRATIONS: Migrations = &[
             "CREATE TABLE acs_firmware (id SERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL, model VARCHAR(64) NOT NULL, version VARCHAR(64) NOT NULL, filename VARCHAR(128) NOT NULL, size BIGINT NOT NULL, sha256 VARCHAR(64) NOT NULL, token VARCHAR(80) NOT NULL UNIQUE, created_at TIMESTAMP NOT NULL, created_by VARCHAR(100))",
             "CREATE TABLE acs_bulk_jobs (id SERIAL PRIMARY KEY, action VARCHAR(16) NOT NULL, label VARCHAR(200) NOT NULL, total INTEGER NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP NOT NULL, created_by VARCHAR(100))",
             "CREATE TABLE acs_bulk_items (job_id INTEGER NOT NULL REFERENCES acs_bulk_jobs (id) ON DELETE CASCADE, device_id INTEGER NOT NULL REFERENCES acs_devices (id) ON DELETE CASCADE, task_id INTEGER, command_key VARCHAR(32) NOT NULL, note VARCHAR(300), PRIMARY KEY (job_id, device_id))",
+        ],
+    ),
+    (
+        6,
+        &[
+            "CREATE TABLE acs_removed_devices (device_key VARCHAR(200) PRIMARY KEY, device_id INTEGER NOT NULL, removed_at TIMESTAMP NOT NULL)",
         ],
     ),
 ];

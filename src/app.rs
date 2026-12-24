@@ -56,7 +56,10 @@ pub fn router(state: Shared) -> Router {
         .route("/overview", get(overview))
         .route("/devices", get(list_devices))
         .route("/device-facets", get(device_facets))
-        .route("/devices/{key}", get(get_device))
+        .route(
+            "/devices/{key}",
+            get(get_device).delete(crate::removal::remove_one),
+        )
         .route("/devices/{key}/events", get(device_events))
         .route("/devices/{key}/state", get(device_state))
         .route("/parameters", get(param_search))
@@ -78,6 +81,7 @@ pub fn router(state: Shared) -> Router {
         .merge(crate::wan::routes())
         .merge(crate::system::routes())
         .merge(crate::tunnel::routes())
+        .merge(crate::removal::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Login publik (tanpa token); dibatasi per IP + nama pengguna.
         .route("/auth/login", post(auth_login));
@@ -593,6 +597,10 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
         || path.starts_with("/tunnel")
     {
         return Role::Admin; // data mentah, akun, dan pembaruan hanya admin
+    }
+    let removes_device = *method == axum::http::Method::DELETE && path.starts_with("/devices/");
+    if removes_device || path == "/devices/delete" {
+        return Role::Admin;
     }
     let write = !matches!(
         *method,
