@@ -9,7 +9,8 @@ set -euo pipefail
 
 PREFIX="${NATIVE_ACS_PREFIX:-/opt/native-acs}"
 REPO="${NATIVE_ACS_REPO:-s4lfanet/native-acs-rust}"
-API="${NATIVE_ACS_API:-https://api.github.com/repos/$REPO}"
+# Halaman ini mengalihkan ke tag rilis terbaru. Bukan API, jadi tidak kena batas permintaan per IP (403).
+LATEST="${NATIVE_ACS_LATEST:-https://github.com/$REPO/releases/latest}"
 DL="${NATIVE_ACS_DL:-https://github.com/$REPO/releases/download}"
 case "$(uname -m)" in
   x86_64|amd64) ARCH=x86_64 ;;
@@ -27,9 +28,9 @@ die() { echo "native-acs-update: $*" >&2; exit 1; }
 current() { cat "$VERSION_FILE" 2>/dev/null || echo "0.0.0"; }
 
 latest() {
-  local json tag
-  json=$(curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$API/releases/latest") || die "gagal menghubungi GitHub"
-  tag=$(printf '%s' "$json" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+  local url tag
+  url=$(curl -fsS --max-time 20 -o /dev/null -w '%{redirect_url}' "$LATEST") || die "gagal menghubungi GitHub"
+  tag="${url##*/}"
   [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "tag rilis tidak dikenali: ${tag:0:40}"
   echo "${tag#v}"
 }

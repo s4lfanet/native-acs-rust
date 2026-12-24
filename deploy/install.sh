@@ -15,7 +15,7 @@ DATA_DIR="${NATIVE_ACS_DATA:-/var/lib/native-acs}"
 SVC_USER="native-acs"
 DL="${NATIVE_ACS_DL:-https://github.com/$REPO/releases/download}"
 RAW="${NATIVE_ACS_RAW:-https://raw.githubusercontent.com/$REPO/main}"
-API="${NATIVE_ACS_API:-https://api.github.com/repos/$REPO}"
+LATEST="${NATIVE_ACS_LATEST:-https://github.com/$REPO/releases/latest}"
 SKIP_SYSTEMD="${NATIVE_ACS_SKIP_SYSTEMD:-0}"   # untuk uji/kontainer
 
 while [ $# -gt 0 ]; do
@@ -48,8 +48,8 @@ for c in curl sha256sum awk sed; do command -v "$c" >/dev/null || die "perintah 
 
 if [ -z "$VERSION" ]; then
   say "Mencari rilis terbaru"
-  tag=$(curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$API/releases/latest" \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1) || true
+  url=$(curl -fsS --max-time 20 -o /dev/null -w '%{redirect_url}' "$LATEST") || die "gagal menghubungi GitHub"
+  tag="${url##*/}"
   [[ "${tag:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "belum ada rilis di GitHub ($REPO). Terbitkan rilis dulu (Actions → Release)."
   VERSION="${tag#v}"
 fi
