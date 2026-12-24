@@ -27,6 +27,10 @@
 .navitem.active::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--primary)}
 .navitem>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .side-foot .menu{display:block}
+.side-links{margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--sidebar-border)}
+.side-links a{display:flex;align-items:center;gap:var(--s2);min-height:32px;padding:0 var(--s3);font-size:12px;color:var(--sidebar-muted);text-decoration:none}
+.side-links a:hover{color:var(--sidebar-text-active);text-decoration:underline}
+.drawer .side-links a{min-height:44px}
 
 /* Hanya ikon. Nama tetap ada untuk pembaca layar dan tooltip. */
 [data-sidebar=closed] .sidebar :is(.brand span,.navitem>span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

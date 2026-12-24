@@ -2,6 +2,10 @@
 
 ## Belum dirilis
 
+- Tautan grup Telegram Salfanet dan dukungan Saweria di bagian bawah menu samping dan di README, sama seperti Salfanet NMS.
+
+## Belum dirilis
+
 - Dokumentasi: README diringkas dengan bagian yang bisa dibuka-tutup, ditambah panduan lengkap REST API dan NBI. Isi `docs/NBI_API.md` yang sudah usang diganti.
 
 ## 0.29.3
