@@ -22,6 +22,7 @@ input[type=file]{padding:5px var(--s2)}
 .ghost{display:inline-flex;padding:0;align-items:center;justify-content:center;min-width:28px;min-height:28px;border:0;border-radius:var(--r-control);background:none;cursor:pointer;color:var(--text-muted)}
 .ghost:hover{background:var(--surface-hover);color:var(--text-primary)}
 .link{border:0;background:none;padding:0;cursor:pointer;color:var(--primary);text-decoration:none;text-align:left}
+.devmeta .link{display:inline-block;white-space:nowrap}
 .link:hover{text-decoration:underline;text-underline-offset:3px}
 .actions{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
 .actions.end{justify-content:flex-end}

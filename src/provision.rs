@@ -6,7 +6,7 @@
 //!   atau modem factory reset;
 //! - gagal berulang (nilai tak berubah) berhenti setelah `MAX_ATTEMPTS`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,7 +14,14 @@ use sha2::{Digest, Sha256};
 pub const MAX_ATTEMPTS: i64 = 3;
 pub const XSD: &[&str] = &["string", "boolean", "unsignedInt", "int"];
 pub const SYSTEM_VARS: &[&str] = &[
-    "root", "acs_url", "acs_user", "acs_pass", "cr_user", "cr_pass", "wan_name",
+    "root",
+    "acs_url",
+    "acs_user",
+    "acs_pass",
+    "cr_user",
+    "cr_pass",
+    "wan_name",
+    "wan_name_2",
 ];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -34,6 +41,9 @@ pub struct Item {
     pub products: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub skip_products: String,
+    /// Item dilewati tanpa catatan bila variabel ini kosong (mis. modem hanya punya satu WAN).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub needs: String,
 }
 fn string_type() -> String {
     "string".into()
@@ -176,10 +186,10 @@ fn expand<'a>(path: &'a str, params: &'a BTreeMap<String, (String, bool)>) -> Ve
         .collect()
 }
 
-/// WAN pertama yang punya IP (format Huawei `AclServices.WanAccess`: wan1.<i>.ip1 / ppp1).
-fn wan_name(params: &BTreeMap<String, (String, bool)>) -> Option<String> {
+/// WAN yang punya IP, berurutan (format Huawei `AclServices.WanAccess`: wan1.<i>.ip1 / ppp1).
+fn wan_names(params: &BTreeMap<String, (String, bool)>) -> Vec<String> {
     let prefix = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.";
-    params
+    let mut found: Vec<(u32, String)> = params
         .iter()
         .filter_map(|(path, (val, _))| {
             let rest = path.strip_prefix(prefix)?;
@@ -192,8 +202,26 @@ fn wan_name(params: &BTreeMap<String, (String, bool)>) -> Option<String> {
             let n: u32 = index.parse().ok()?;
             (!val.is_empty() && val != "0.0.0.0").then(|| (n, format!("wan1.{n}.{kind}")))
         })
-        .min()
-        .map(|x| x.1)
+        .collect();
+    found.sort();
+    found.into_iter().map(|x| x.1).collect()
+}
+
+/// Cabang (dua segmen pertama) yang dipakai aturan untuk modem ini tetapi tidak ikut dibaca
+/// berkala (`covered`). Tanpa dibaca, aturan tidak tahu parameternya ada.
+pub fn branches(def: &RuleDef, d: &Device, covered: &[String]) -> BTreeSet<String> {
+    let root = root_of(&d.data_model);
+    def.params
+        .iter()
+        .filter(|i| matches_lists(&i.manufacturers, &i.products, &i.skip_products, d))
+        .filter_map(|i| {
+            let path = i.path.replace("{root}", root);
+            let rest = path.strip_prefix(root)?.strip_prefix('.')?;
+            let (first, _) = rest.split_once('.')?;
+            (!first.contains(['{', '*'])).then(|| format!("{root}.{first}."))
+        })
+        .filter(|b| !covered.iter().any(|c| b.starts_with(c.as_str())))
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -222,12 +250,18 @@ pub fn plan(
 ) -> Plan {
     let mut ctx = vars.clone();
     ctx.insert("root".into(), root_of(&d.data_model).into());
-    if let Some(w) = wan_name(params) {
-        ctx.insert("wan_name".into(), w);
+    for (name, wan) in ["wan_name", "wan_name_2"]
+        .into_iter()
+        .zip(wan_names(params))
+    {
+        ctx.insert(name.into(), wan);
     }
     let mut out = Plan::default();
     for item in &def.params {
         if !matches_lists(&item.manufacturers, &item.products, &item.skip_products, d) {
+            continue;
+        }
+        if !item.needs.is_empty() && ctx.get(&item.needs).is_none_or(String::is_empty) {
             continue;
         }
         let path = match resolve(&item.path, &ctx) {
@@ -554,6 +588,17 @@ fn remote_web_params() -> Vec<Item> {
         zte_only(s(format!("{sc}Ingress"), "WAN_ALL")),
         zte_only(s(format!("{sc}ServiceType"), "HTTP")),
     ];
+    // Huawei: WAN kedua (mis. TR069 dan PPPoE terpisah), hanya bila modem punya dua WAN ber-IP.
+    for (leaf, value) in [
+        ("Enable", "1"),
+        ("Protocol", "HTTP"),
+        ("WanName", "{wan_name_2}"),
+    ] {
+        out.push(Item {
+            needs: "wan_name_2".into(),
+            ..skip(s(format!("{hw}AclServices.WanAccess.2.{leaf}"), value))
+        });
+    }
     for t in ["WANIPConnection", "WANPPPConnection"] {
         let base = format!("{IGD}WANDevice.1.WANConnectionDevice.*.{t}.*.X_ALU-COM_WanAccessCfg.");
         for leaf in ["HttpDisabled", "HttpsDisabled"] {
@@ -756,6 +801,56 @@ mod tests {
         ));
         h.attempts = MAX_ATTEMPTS;
         assert!(matches!(evaluate(&plan, "h", Some(&h)), Outcome::Failed(_)));
+    }
+
+    #[test]
+    fn second_huawei_wan_needs_two_addresses() {
+        let def = builtins().pop().unwrap().def;
+        let acl = "InternetGatewayDevice.X_HW_Security.AclServices.WanAccess.";
+        let wan = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.";
+        let mut have = params(&[
+            (
+                &format!("{wan}1.WANIPConnection.1.ExternalIPAddress"),
+                "10.0.0.2",
+            ),
+            (
+                &format!("{wan}2.WANPPPConnection.1.ExternalIPAddress"),
+                "0.0.0.0",
+            ),
+            (&format!("{acl}1.WanName"), ""),
+            (&format!("{acl}2.WanName"), ""),
+            (&format!("{acl}2.Enable"), "0"),
+        ]);
+        let names = |have: &BTreeMap<String, (String, bool)>| -> Vec<(String, String)> {
+            plan(&def, &dev("Huawei"), have, &BTreeMap::new())
+                .changes
+                .into_iter()
+                .map(|c| (c.path.replace(acl, ""), c.value))
+                .collect()
+        };
+        let one = [("1.WanName".to_string(), "wan1.1.ip1".to_string())];
+        assert_eq!(names(&have), one);
+        have.insert(
+            format!("{wan}2.WANPPPConnection.1.ExternalIPAddress"),
+            ("100.64.0.9".into(), false),
+        );
+        let two = names(&have);
+        assert_eq!(two.len(), 3, "{two:?}");
+        assert!(two.contains(&("2.WanName".into(), "wan1.2.ppp1".into())));
+    }
+
+    #[test]
+    fn branches_outside_the_periodic_read() {
+        let covered = ["InternetGatewayDevice.WANDevice.".to_string()];
+        let rule = |key: &str| builtins().into_iter().find(|b| b.key == key).unwrap().def;
+        let web = branches(&rule("acs_remote_web"), &dev("ZTE"), &covered);
+        assert!(web.contains("InternetGatewayDevice.Firewall."));
+        assert!(web.contains("InternetGatewayDevice.X_HW_Security."));
+        assert!(!web.contains("InternetGatewayDevice.WANDevice."));
+        let huawei = branches(&rule("acs_remote_web"), &dev("Huawei"), &covered);
+        assert!(!huawei.contains("InternetGatewayDevice.Firewall."));
+        let all = ["InternetGatewayDevice.".to_string()];
+        assert!(branches(&rule("acs_admin"), &dev("ZTE"), &all).is_empty());
     }
 
     #[test]

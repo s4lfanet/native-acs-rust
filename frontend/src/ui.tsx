@@ -1,4 +1,4 @@
-import { rxTone, uptime } from './reading';
+import { rxTone, uptime, webUrl } from './reading';
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MoreHorizontal, type LucideIcon } from 'lucide-react';
@@ -63,15 +63,17 @@ export function Stale({ error, at, retry }: { error: string; at: Date | null; re
 }
 export const clockTime = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export const DeviceMenu = ({ device: d, onOpen, onTag }: { device: Device; onOpen: (key: string) => void; onTag?: (d: Device) => void }) => (
-  <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
+export const DeviceMenu = ({ device: d, onOpen, onTag }: { device: Device; onOpen: (key: string) => void; onTag?: (d: Device) => void }) => {
+  const web = webUrl(d.summary?.['wan.ip'], d.manufacturer) ?? webUrl(d.last_ip, d.manufacturer);
+  return <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
     <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
+    {web && <a href={web} target="_blank" rel="noopener noreferrer">Buka web modem</a>}
     {onTag && <button type="button" onClick={() => onTag(d)}>Atur tag</button>}
     <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
     {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
     {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
-  </Menu>
-);
+  </Menu>;
+};
 /** Klik di mana pun pada baris membuka detail, kecuali di tautan, tombol, atau menu. */
 export const rowClick = (open: () => void) => (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,label,.menu-list')) open(); };
 

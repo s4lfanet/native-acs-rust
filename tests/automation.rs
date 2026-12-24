@@ -1142,6 +1142,84 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
     );
 }
 
+/// Aturan remote web: cabang yang tidak ikut dibaca berkala dicari dulu, lalu dibaca ulang tiap hari.
+async fn remote_web_suite(s: Arc<AppState>, d: Dialect) {
+    schema::ensure(&s.pool, d).await.unwrap();
+    exec(&s, d, &format!("INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, model_name, data_model, profile_key, inform_count, first_seen_at, last_inform_at) VALUES ('{DEV}', 'AABBCC', 'F670L', 'ZTEG0001', 'ZTE', 'F670L', 'tr098', 'zte-tr098', 3, {{now}}, {{now}})")).await;
+    let dev = count(&s, d, "SELECT id FROM acs_devices").await;
+    let a = context(&s).expect("mode mandiri");
+    a.seed_once().await.unwrap();
+
+    // Pemasangan lama (seed 2): aturan bawaan yang belum diubah dilengkapi, statusnya tetap.
+    let find = |rules: Vec<salfanet_acs::automation::Rule>| {
+        rules
+            .into_iter()
+            .find(|r| r.builtin_key.as_deref() == Some("acs_remote_web"))
+            .unwrap()
+    };
+    let mut rule = find(a.rules().await.unwrap());
+    let full = rule.def.params.len();
+    rule.def.params.retain(|i| i.needs.is_empty());
+    assert_eq!(rule.def.params.len(), full - 3);
+    rule.enabled = true;
+    a.save_rule(&rule, "uji").await.unwrap();
+    a.set_setting("seed_version", "2").await.unwrap();
+    a.seed_once().await.unwrap();
+    let rule = find(a.rules().await.unwrap());
+    assert_eq!((rule.def.params.len(), rule.enabled), (full, true));
+
+    exec(&s, d, &format!("INSERT INTO acs_tasks (device_key, rpc, payload, payload_encrypted, status, priority, attempts, max_attempts, created_at, finished_at) VALUES ('{DEV}', 'GetParameterValues', '{{}}', FALSE, 'completed', 0, 1, 3, {{now}}, {{now}})")).await;
+    let reads = "SELECT COUNT(*) FROM acs_tasks WHERE created_by = 'acs-prov'";
+    let done = "UPDATE acs_tasks SET status = 'completed', finished_at = {now}";
+    a.run_rules().await.unwrap();
+    a.run_rules().await.unwrap();
+    assert_eq!(count(&s, d, reads).await, 1, "satu baca penuh");
+    assert!(
+        text(
+            &s,
+            d,
+            "SELECT payload FROM acs_tasks WHERE created_by = 'acs-prov'"
+        )
+        .await
+        .contains("\"InternetGatewayDevice.\"")
+    );
+    exec(&s, d, done).await;
+    a.run_rules().await.unwrap();
+    assert_eq!(
+        count(&s, d, reads).await,
+        1,
+        "tidak diulang pada minggu yang sama"
+    );
+
+    // Modem ternyata punya cabang Firewall: hanya cabang itu yang dibaca ulang, dan aturan melihat isinya.
+    exec(&s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({dev}, 'InternetGatewayDevice.Firewall.Config', 'High', 'xsd:string', TRUE, FALSE, {{now}})")).await;
+    a.run_rules().await.unwrap();
+    assert_eq!(count(&s, d, reads).await, 2);
+    assert!(
+        text(
+            &s,
+            d,
+            "SELECT payload FROM acs_tasks WHERE idempotency_key LIKE 'provread%'"
+        )
+        .await
+        .contains("[\"InternetGatewayDevice.Firewall.\"]")
+    );
+    exec(&s, d, done).await;
+    a.run_rules().await.unwrap();
+    assert_eq!(count(&s, d, reads).await, 2);
+    assert_eq!(
+        text(&s, d, "SELECT status FROM acs_prov_state").await,
+        "dry_run"
+    );
+}
+
+#[tokio::test]
+async fn remote_web_sqlite() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite:///{}/acs.db", dir.path().display());
+    remote_web_suite(state(url, Dialect::Sqlite).await, Dialect::Sqlite).await;
+}
+
 #[tokio::test]
 async fn automation_sqlite() {
     let dir = tempfile::tempdir().unwrap();
@@ -1157,5 +1235,7 @@ async fn automation_postgres_when_configured() {
     let s = state(url, Dialect::Postgres).await;
     drop_all(&s).await;
     suite(s.clone(), Dialect::Postgres).await;
+    drop_all(&s).await;
+    remote_web_suite(s.clone(), Dialect::Postgres).await;
     drop_all(&s).await; // tes lain memakai database yang sama dan menghapus tabelnya sendiri
 }

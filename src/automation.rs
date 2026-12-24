@@ -763,6 +763,78 @@ impl Automation {
         )
     }
 
+    /// Baca cabang yang dipakai aturan aktif tetapi tidak ikut dibaca berkala (`X_HW_Security`,
+    /// `Firewall`, `X_FH_ACL`, akun web, ...). Meminta cabang yang tidak dimiliki modem membuat
+    /// seluruh permintaan ditolak, jadi yang belum dikenal dicari lewat satu baca penuh (tiap
+    /// minggu, atau setelah factory reset); yang sudah dikenal dibaca ulang tiap hari.
+    /// `true` bila ada tugas baca baru.
+    async fn read_branches(
+        &self,
+        t: &Target,
+        rules: &[&Rule],
+        params: &BTreeMap<String, (String, bool)>,
+    ) -> Res<bool> {
+        let covered = self.refresh_names(&t.profile_key, &t.dev.data_model);
+        let wanted: BTreeSet<String> = rules
+            .iter()
+            .flat_map(|r| provision::branches(&r.def, &t.dev, &covered))
+            .collect();
+        if wanted.is_empty() {
+            return Ok(false);
+        }
+        let known: Vec<String> = wanted
+            .iter()
+            .filter(|b| {
+                params
+                    .range((*b).clone()..)
+                    .next()
+                    .is_some_and(|(p, _)| p.starts_with(b.as_str()))
+            })
+            .cloned()
+            .collect();
+        let day = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() / 86400)
+            .unwrap_or(0);
+        // Dibulatkan ke jam: ada modem yang mengirim BOOTSTRAP di tiap sesi.
+        let boot: String = t
+            .last_bootstrap
+            .chars()
+            .filter(char::is_ascii_digit)
+            .take(10)
+            .collect();
+        let mut plans = Vec::new();
+        if known.len() < wanted.len() {
+            let root = format!("{}.", provision::root_of(&t.dev.data_model));
+            // Tersebar antar-modem: minggu tiap modem mulai di hari yang berbeda.
+            let week = (day + t.id.unsigned_abs() % 7) / 7;
+            plans.push((format!("provfull{}-{week}-{boot}", t.id), vec![root]));
+        }
+        if !known.is_empty() {
+            plans.push((format!("provread{}-{day}-{boot}", t.id), known));
+        }
+        for (idem, names) in plans {
+            let exists = !self
+                .rows(
+                    "SELECT id FROM acs_tasks WHERE idempotency_key = $1 LIMIT 1",
+                    &[&idem],
+                )
+                .await?
+                .is_empty();
+            if !exists {
+                self.create_task(
+                    &t.key,
+                    AcsRequest::GetParameterValues { names },
+                    BY_PROV,
+                    idem,
+                )
+                .await?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Satu putaran penerapan aturan yang aktif. Mengembalikan jumlah tugas tulis yang diantrekan.
     pub async fn run_rules(&self) -> Res<usize> {
         let rules: Vec<Rule> = self
@@ -797,11 +869,35 @@ impl Automation {
             .map(|d| d.as_secs() / 3600)
             .unwrap_or(0);
         let mut queued = 0;
+        let mut reads = 0;
         for t in devices.iter().take(CHECK_LIMIT) {
             if self.busy(&t.key, BY_PROV).await? {
                 continue; // tunggu tugas sebelumnya (tulis + baca ulang) selesai
             }
             let params = self.params_of(t.id).await?;
+            if reads < REFRESH_LIMIT {
+                let active: Vec<&Rule> = prepared
+                    .iter()
+                    .map(|(r, _, _)| r)
+                    .filter(|r| r.def.filter.matches(&t.dev))
+                    .collect();
+                if self.read_branches(t, &active, &params).await? {
+                    reads += 1;
+                    // Catat giliran agar modem lain tidak menunggu bacaan ini.
+                    for (rule, _, hash) in &prepared {
+                        if !rule.def.filter.matches(&t.dev) {
+                            continue;
+                        }
+                        let h = self.history(t.id, rule.id, &t.last_bootstrap).await?;
+                        let (old, tries) =
+                            h.map_or((hash.clone(), 0), |h| (h.rule_hash, h.attempts));
+                        let note = Some("membaca parameter aturan dari modem");
+                        self.save_state(t.id, rule.id, &old, "blocked", tries, note, false)
+                            .await?;
+                    }
+                    continue;
+                }
+            }
             for (rule, vars, hash) in &prepared {
                 if !rule.def.filter.matches(&t.dev) {
                     continue;
@@ -1285,13 +1381,40 @@ impl Automation {
     /// Pasang bawaan SEKALI (yang dihapus operator tidak dipasang ulang otomatis).
     pub async fn seed_once(&self) -> Res<()> {
         match self.setting("seed_version").await?.as_deref() {
-            Some("2") => return Ok(()),
-            Some("1") => self.upgrade_remoteweb().await?,
+            Some("3") => return Ok(()),
+            Some("2") => self.upgrade_remote_web_rule().await?,
+            Some("1") => {
+                self.upgrade_remoteweb().await?;
+                self.upgrade_remote_web_rule().await?;
+            }
             _ => {
                 self.seed_presets("system").await?;
             }
         }
-        self.set_setting("seed_version", "2").await
+        self.set_setting("seed_version", "3").await
+    }
+
+    /// Lengkapi aturan "Akses web remote" bawaan dengan WAN kedua Huawei, hanya bila parameternya
+    /// belum pernah diubah operator. Status dan mode aturan tetap.
+    async fn upgrade_remote_web_rule(&self) -> Res<()> {
+        const KEY: &str = "acs_remote_web";
+        let Some(b) = provision::builtins().into_iter().find(|b| b.key == KEY) else {
+            return Ok(());
+        };
+        let before: Vec<_> = b
+            .def
+            .params
+            .iter()
+            .filter(|i| i.needs.is_empty())
+            .cloned()
+            .collect();
+        for mut rule in self.rules().await? {
+            if rule.builtin_key.as_deref() == Some(KEY) && rule.def.params == before {
+                rule.def.params = b.def.params.clone();
+                self.save_rule(&rule, "system").await?;
+            }
+        }
+        Ok(())
     }
 
     /// 0.9.0 memasang preset `remoteweb` tanpa workflow. Lengkapi hanya bila belum disentuh operator.

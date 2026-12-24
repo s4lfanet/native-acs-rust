@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plug, Power, RotateCw, Trash2 } from 'lucide-react';
 import { api, exact, useLoad } from '../api';
 import { Card, Empty, Field, Loading, PresenceBadge, presenceNote, Stale, Time, useAsk, useMe } from '../ui';
+import { webUrl } from '../reading';
 import type { Device as DeviceT, Fault, Param, StateItem, Task } from '../types';
 import { Copyable } from '../components/Copy';
 import { Tabs } from '../components/Tabs';
@@ -107,6 +108,7 @@ export default function Device() {
     ...(canOperate ? [['pemeliharaan', 'Pemeliharaan'] as [string, string]] : [])];
   const tab = tabs.find(([k]) => k === search.get('tab'))?.[0] ?? 'ringkasan';
   const panel = (name: string, children: ReactNode) => <div className="tabpanel" role="tabpanel" aria-labelledby={'dev-' + name} hidden={tab !== name}>{children}</div>;
+  const webIp = webUrl(d.last_ip, d.manufacturer);
   const facts = [['Product class', d.product_class], ['OUI', d.oui], ['Hardware', d.hardware_version], ...network(d.parameters),
     ['Data model', d.data_model], ['Boot terakhir', exact(d.last_boot_at)], ['Pertama terlihat', exact(d.first_seen_at)], ['Jumlah Inform', d.inform_count]] as const;
 
@@ -125,7 +127,7 @@ export default function Device() {
         <dl className="devmeta">
           <div><dt>Model</dt><dd>{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || 'tidak dilaporkan'}</dd></div>
           <div><dt>Firmware</dt><dd className="mono">{d.software_version || '-'}</dd></div>
-          <div><dt>Alamat IP</dt><dd className="mono">{d.last_ip ? <Copyable value={d.last_ip} what="alamat IP" /> : '-'}</dd></div>
+          <div><dt>Alamat IP</dt><dd className="mono">{d.last_ip ? <Copyable value={d.last_ip} what="alamat IP" /> : '-'}{webIp && <> <a className="link" href={webIp} target="_blank" rel="noopener noreferrer">Buka web</a></>}</dd></div>
           <div><dt>MAC</dt><dd className="mono">{d.mac_address ? <Copyable value={d.mac_address} what="MAC" /> : '-'}</dd></div>
           <div><dt>Inform terakhir</dt><dd><Time value={d.last_inform_at} /></dd></div>
         </dl>
@@ -136,7 +138,7 @@ export default function Device() {
       <Delivery deviceKey={d.device_key} tasks={tasks} wake={wake} />
       <Tabs tabs={tabs} current={tab} label="Bagian perangkat" idBase="dev" onChange={(k) => setSearch(k === 'ringkasan' ? {} : { tab: k }, { replace: true })} />
       {panel('ringkasan', <>
-        <Summary state={state} />
+        <Summary state={state} manufacturer={d.manufacturer} />
         <Clients key={'cl' + d.device_key} deviceKey={d.device_key} tr181={d.data_model === 'tr181'} canOperate={canOperate} onQueued={refresh} />
         <Card title="Informasi perangkat"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v || '-'}</dd></div>)}</dl></Card>
       </>)}
