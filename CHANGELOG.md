@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.3
 
 - Lewat Cloudflare Tunnel, console browser tidak lagi menampilkan "Executing inline script violates..." dari skrip sisipan Cloudflare.
 
