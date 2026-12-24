@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.1
 
 - Cloudflare Tunnel: unduhan `cloudflared` tidak lagi gagal saat API GitHub menolak (403); SHA-256 tetap diperiksa. Petunjuk di halaman disesuaikan dengan menu Cloudflare sekarang.
 
