@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.8
 
 - Perbaikan: setelah menghapus modem, preset tidak lagi melewatkan event berikutnya (SQLite memakai ulang `id` event yang terhapus).
 
