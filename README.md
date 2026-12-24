@@ -2,6 +2,15 @@
 
 ACS TR-069/CWMP berbasis Rust untuk mengelola ONT/modem, lengkap dengan web admin, REST API, dan NBI kompatibel GenieACS.
 
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Rust](https://img.shields.io/badge/rust-stable-orange?logo=rust)
+[![Telegram](https://img.shields.io/badge/Telegram-Grup%20Salfanet-26A5E4?logo=telegram&logoColor=white)](https://t.me/+WLSqwbXk59UxM2I1)
+[![Saweria](https://img.shields.io/badge/Saweria-Dukung%20Project-faae2b)](https://saweria.co/salfanetradius)
+
+💬 **Komunitas:** diskusi, update rilis, lapor bug dan usul fitur di [grup Telegram Salfanet](https://t.me/+WLSqwbXk59UxM2I1) (Native ACS, Salfanet NMS, dan Salfanet Radius).
+
+❤️ **Dukung project:** [Saweria](https://saweria.co/salfanetradius)
+
 **Poin penting**
 
 | | |

@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  ArrowUpCircle, Boxes, ChevronDown, Cloud, Cog, SlidersHorizontal, Wrench, FileCog, HardDriveDownload, LayoutDashboard, ListTodo, LogOut, Router, Server, Settings, TriangleAlert, UserCog, Users, Zap, type LucideIcon,
+  ArrowUpCircle, Boxes, ChevronDown, Cloud, Cog, SlidersHorizontal, Wrench, FileCog, HardDriveDownload, Heart, Send, LayoutDashboard, ListTodo, LogOut, Router, Server, Settings, TriangleAlert, UserCog, Users, Zap, type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { storage } from '../api';
@@ -94,6 +94,12 @@ export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; c
           <li><ThemeMenu buttonClass="navitem" size={19} text tip={compact} /></li>
           <li><button type="button" className="navitem" data-tip={tip('Keluar')} onClick={logout}><LogOut size={19} strokeWidth={1.75} aria-hidden="true" /><span>Keluar</span></button></li>
         </ul>
+        {!compact && (
+          <div className="side-links">
+            <a href="https://t.me/+WLSqwbXk59UxM2I1" target="_blank" rel="noopener noreferrer"><Send size={14} aria-hidden="true" />Grup Telegram Salfanet</a>
+            <a href="https://saweria.co/salfanetradius" target="_blank" rel="noopener noreferrer"><Heart size={14} aria-hidden="true" />Dukung project (Saweria)</a>
+          </div>
+        )}
       </div>
     </>
   );
