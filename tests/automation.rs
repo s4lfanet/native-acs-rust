@@ -20,6 +20,7 @@ const TOKEN: &str = "test-token-0123456789abcdef";
 const DEV: &str = "AABBCC-F670L-ZTEG0001";
 const SSID: &str = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID";
 const TABLES: &[&str] = &[
+    "acs_removed_devices",
     "acs_bulk_items",
     "acs_bulk_jobs",
     "acs_firmware",
@@ -1220,6 +1221,142 @@ async fn remote_web_sqlite() {
     remote_web_suite(state(url, Dialect::Sqlite).await, Dialect::Sqlite).await;
 }
 
+/// Hapus modem: datanya bersih, `id` tidak pindah ke modem lain, dan modem yang sama mendapat `id` lamanya.
+async fn removal_suite(s: Arc<AppState>, d: Dialect) {
+    use salfanet_acs::cwmp::model::DeviceId;
+    use salfanet_acs::persist::approve_device;
+    schema::ensure(&s.pool, d).await.unwrap();
+    let modem = |sn: &str| DeviceId {
+        manufacturer: "ZTE".into(),
+        oui: "RM0001".into(),
+        product_class: "F670L".into(),
+        serial_number: sn.into(),
+    };
+    let add = async |sn: &str| {
+        approve_device(&s.pool, d, &modem(sn), None)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let a = add("HAPUS-A").await;
+    let b = add("HAPUS-B").await;
+    let key_b = modem("HAPUS-B").key();
+    for id in [a, b] {
+        exec(&s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({id}, '{SSID}', 'x', 'xsd:string', TRUE, FALSE, {{now}})")).await;
+        exec(
+            &s,
+            d,
+            &format!("INSERT INTO acs_device_tags (device_id, tag) VALUES ({id}, 'uji')"),
+        )
+        .await;
+    }
+    for key in [modem("HAPUS-A").key(), key_b.clone()] {
+        let body = json!({ "device_key": key, "request": { "rpc": "GetRPCMethods" } });
+        assert_eq!(
+            api(&s, "POST", "/tasks", TOKEN, body).await.0,
+            StatusCode::CREATED
+        );
+    }
+
+    let secret = ["sandi", "petugas", "uji"].join("-");
+    // Hanya admin.
+    let uri = format!("/devices/{key_b}");
+    assert_eq!(
+        api(
+            &s,
+            "POST",
+            "/users",
+            TOKEN,
+            json!({ "username": "petugas", "password": secret, "role": "operator" })
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let login = json!({ "username": "petugas", "password": secret });
+    let (_, session) = api(&s, "POST", "/auth/login", "", login).await;
+    let op = session["token"].as_str().unwrap();
+    let many = json!({ "devices": [key_b], "expect": 1, "confirm": "HAPUS" });
+    assert_eq!(
+        api(&s, "DELETE", &uri, op, Value::Null).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api(&s, "POST", "/devices/delete", op, many).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    let (st, r) = api(&s, "DELETE", &uri, TOKEN, Value::Null).await;
+    assert_eq!(
+        (st, r["removed"].as_i64()),
+        (StatusCode::OK, Some(1)),
+        "{r}"
+    );
+    assert_eq!(
+        api(&s, "GET", &uri, TOKEN, Value::Null).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api(&s, "DELETE", &uri, TOKEN, Value::Null).await.0,
+        StatusCode::NOT_FOUND
+    );
+    for t in [
+        "acs_parameters",
+        "acs_device_tags",
+        "acs_tasks",
+        "acs_devices",
+    ] {
+        assert_eq!(
+            count(&s, d, &format!("SELECT COUNT(*) FROM {t}")).await,
+            1,
+            "{t}"
+        );
+    }
+    assert_eq!(
+        count(
+            &s,
+            d,
+            &format!("SELECT COUNT(*) FROM acs_device_events WHERE device_id = {b}")
+        )
+        .await,
+        0
+    );
+
+    // Modem lain tidak boleh memakai id bekas; modem yang sama kembali ke id lamanya.
+    let c = add("HAPUS-C").await;
+    assert_ne!(c, b);
+    assert_eq!(add("HAPUS-B").await, b);
+    let e = add("HAPUS-D").await;
+    assert!(e != a && e != b && e != c);
+
+    // Banyak sekaligus: jumlah dan kata konfirmasi harus cocok.
+    let body = |expect: i64, word: &str| json!({ "filter": { "vendor": "ZTE" }, "expect": expect, "confirm": word });
+    let del = "/devices/delete";
+    assert_eq!(
+        api(&s, "POST", del, TOKEN, body(3, "HAPUS")).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        api(&s, "POST", del, TOKEN, body(4, "")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (st, r) = api(&s, "POST", del, TOKEN, body(4, "HAPUS")).await;
+    assert_eq!(
+        (st, r["removed"].as_i64()),
+        (StatusCode::OK, Some(4)),
+        "{r}"
+    );
+    assert_eq!(count(&s, d, "SELECT COUNT(*) FROM acs_devices").await, 0);
+    assert_eq!(add("HAPUS-A").await, a);
+}
+
+#[tokio::test]
+async fn removal_sqlite() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite:///{}/acs.db", dir.path().display());
+    removal_suite(state(url, Dialect::Sqlite).await, Dialect::Sqlite).await;
+}
+
 #[tokio::test]
 async fn automation_sqlite() {
     let dir = tempfile::tempdir().unwrap();
@@ -1237,5 +1374,7 @@ async fn automation_postgres_when_configured() {
     suite(s.clone(), Dialect::Postgres).await;
     drop_all(&s).await;
     remote_web_suite(s.clone(), Dialect::Postgres).await;
+    drop_all(&s).await;
+    removal_suite(s.clone(), Dialect::Postgres).await;
     drop_all(&s).await; // tes lain memakai database yang sama dan menghapus tabelnya sendiri
 }

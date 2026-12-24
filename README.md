@@ -121,6 +121,7 @@ Balasan `201` berisi `id` dan `status`. Mengirim ulang dengan `idempotency_key` 
 | `GET /tasks?device_key=&status=&limit=` | daftar tugas |
 | `GET /tasks/{id}` | detail dan hasil |
 | `POST /tasks/{id}/cancel` | batalkan tugas yang masih `queued` |
+| `DELETE /devices/{device_key}` | hapus data modem dari ACS (admin). Modem terdaftar lagi bila URL ACS-nya tidak diganti |
 | `POST /devices/{id}/connection-request` | minta modem tersambung sekarang. Di sini memakai `id` **angka**, bukan `device_key` |
 
 #### Endpoint lain

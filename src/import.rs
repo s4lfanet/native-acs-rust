@@ -125,10 +125,12 @@ async fn store(a: &Automation, dev: &Device) -> Res<(i64, bool)> {
         Dialect::Postgres => "CAST($10 AS TIMESTAMP)",
     };
     let sql = format!(
-        "INSERT INTO acs_devices (device_key, oui, product_class, serial_number, manufacturer, model_name, software_version, \
+        "INSERT INTO acs_devices (id, device_key, oui, product_class, serial_number, manufacturer, model_name, software_version, \
          hardware_version, data_model, last_inform_at, inform_count, first_seen_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, {time}, 0, {{now}}) RETURNING id"
+         VALUES ({new_id}, $1, $2, $3, $4, $5, $6, $7, $8, $9, {time}, 0, {{now}}) RETURNING id",
+        new_id = crate::removal::id_sql(a.d, 1, 11, 12)
     );
+    let (old_id, floor) = crate::removal::remembered(&key);
     let cut = |s: Option<&str>| s.map(|s| s.chars().take(128).collect::<String>());
     let data_model = dev.params.first().map(|p| {
         if p.name.starts_with("Device.") {
@@ -149,6 +151,8 @@ async fn store(a: &Automation, dev: &Device) -> Res<(i64, bool)> {
         .bind(cut(leaf(&dev.params, "DeviceInfo.HardwareVersion")))
         .bind(data_model.map(str::to_string))
         .bind(dev.last_inform.clone())
+        .bind(old_id)
+        .bind(floor)
         .fetch_one(&mut *tx)
         .await
         .map_err(err)?;

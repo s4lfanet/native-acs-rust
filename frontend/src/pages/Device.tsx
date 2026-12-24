@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plug, Power, RotateCw, Trash2 } from 'lucide-react';
 import { api, exact, useLoad } from '../api';
 import { Card, Empty, Field, Loading, PresenceBadge, presenceNote, Stale, Time, useAsk, useMe } from '../ui';
 import { webUrl } from '../reading';
+import { REMOVE_TEXT } from '../devices/remove';
 import type { Device as DeviceT, Fault, Param, StateItem, Task } from '../types';
 import { Copyable } from '../components/Copy';
 import { Tabs } from '../components/Tabs';
@@ -45,6 +46,7 @@ export default function Device() {
   ]), [key]);
   const [search, setSearch] = useSearchParams();
   const ask = useAsk();
+  const navigate = useNavigate();
   const role = useMe().role;
   const canOperate = role !== 'viewer';
   const [note, setNote] = useState<Note>(null);
@@ -87,6 +89,10 @@ export default function Device() {
   const reboot = async () => {
     if (await ask({ title: 'Reboot modem?', text: `Layanan pelanggan ${d.serial_number} terputus sebentar.`, ok: 'Reboot', danger: true }))
       send({ rpc: 'Reboot', command_key: 'web-' + Date.now() }, 'Reboot dijadwalkan');
+  };
+  const remove = async () => {
+    if (!await ask({ title: `Hapus ${d.serial_number} dari ACS?`, text: REMOVE_TEXT, ok: 'Hapus', danger: true })) return;
+    try { await api('/devices/' + enc, { method: 'DELETE' }); navigate(devicesPath(), { replace: true }); } catch (e) { setNote({ text: (e as Error).message, tone: 'bad' }); }
   };
   const change = async (e: FormEvent) => {
     e.preventDefault();
@@ -180,6 +186,12 @@ export default function Device() {
             <button type="button" className="btn" onClick={clear}><Trash2 size={16} aria-hidden="true" />Bersihkan antrean</button>
           </div>
         </Card>
+        {role === 'admin' && (
+          <Card title="Hapus dari ACS">
+            <p className="muted">{REMOVE_TEXT} Agar tidak kembali, ganti atau kosongkan URL ACS di modem lebih dulu.</p>
+            <div className="actions save"><button type="button" className="btn danger" onClick={remove}><Trash2 size={16} aria-hidden="true" />Hapus modem ini</button></div>
+          </Card>
+        )}
       </>)}
     </>
   );

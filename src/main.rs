@@ -77,6 +77,10 @@ async fn main() -> ExitCode {
             tracing::error!(error = %e, "gagal menyiapkan skema database (ACS_AUTO_SCHEMA=1)");
             return ExitCode::from(1);
         }
+        if let Err(e) = salfanet_acs::removal::load(&pool).await {
+            tracing::error!(error = %e, "daftar modem yang dihapus tidak terbaca");
+            return ExitCode::from(1);
+        }
         // `--reset-admin`: pulihkan akun admin bawaan lalu keluar (lupa kata sandi).
         if args.iter().any(|a| a == "--reset-admin") {
             return match salfanet_acs::auth::reset_default_admin(&pool, d).await {

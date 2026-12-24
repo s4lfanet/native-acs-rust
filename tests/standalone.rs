@@ -959,6 +959,7 @@ async fn schema_v1_database_is_migrated_to_accounts() {
         "acs_bulk_jobs",
         "acs_firmware",
         "acs_workflows",
+        "acs_removed_devices",
         "acs_presets",
         "acs_prov_state",
         "acs_prov_rules",

@@ -26,6 +26,7 @@ pub mod portmap;
 pub mod probe;
 pub mod profiles;
 pub mod provision;
+pub mod removal;
 pub mod schema;
 pub mod sync;
 pub mod system;
