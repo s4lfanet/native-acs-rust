@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.7
 
 - **Hapus modem dari ACS** (admin): satu modem, beberapa yang dicentang, atau semua hasil saringan. Yang dihapus hanya data di server; modem yang URL ACS-nya masih mengarah ke sini terdaftar lagi saat melapor. `id` modem diingat supaya tautan ONU di Salfanet NMS tidak tertukar.
 - API: `DELETE /api/v1/devices/{device_key}` dan `POST /api/v1/devices/delete`.
