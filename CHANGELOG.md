@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1
+
+- Cloudflare Tunnel: unduhan `cloudflared` tidak lagi gagal saat API GitHub menolak (403); SHA-256 tetap diperiksa. Petunjuk di halaman disesuaikan dengan menu Cloudflare sekarang.
+
 ## 0.29.0
 
 - Menu samping dikelompokkan dengan submenu yang bisa dibuka-tutup: Dashboard, Perangkat, Otomasi, Sistem, Pengaturan.

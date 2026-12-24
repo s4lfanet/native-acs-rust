@@ -25,6 +25,7 @@ use crate::persist::Dialect;
 const K_TOKEN: &str = "tunnel_token_enc";
 const K_ENABLED: &str = "tunnel_enabled";
 const LOG_LINES: usize = 40;
+const RELEASE_PAGE: &str = "https://github.com/cloudflare/cloudflared/releases/latest";
 const RELEASE_API: &str = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest";
 
 static CHANGED: LazyLock<Notify> = LazyLock::new(Notify::new);
@@ -108,13 +109,8 @@ async fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
     Ok(out.stdout)
 }
 
-/// Unduh rilis resmi dan cocokkan SHA-256-nya sebelum dijalankan.
-async fn install(target: &Path) -> Result<(), String> {
-    let asset = match std::env::consts::ARCH {
-        "x86_64" => "cloudflared-linux-amd64",
-        "aarch64" => "cloudflared-linux-arm64",
-        a => return Err(format!("arsitektur {a} belum didukung")),
-    };
+/// Alamat dan SHA-256 rilis terbaru dari API GitHub.
+async fn from_api(asset: &str) -> Result<(String, String), String> {
     let release: Value = serde_json::from_slice(&curl(&[RELEASE_API]).await?)
         .map_err(|_| "jawaban GitHub tidak terbaca".to_string())?;
     let found = release["assets"]
@@ -127,10 +123,40 @@ async fn install(target: &Path) -> Result<(), String> {
     let want = found["digest"]
         .as_str()
         .and_then(|d| d.strip_prefix("sha256:"))
-        .ok_or("GitHub tidak memberi SHA-256; unduhan dibatalkan")?;
+        .ok_or("GitHub tidak memberi SHA-256")?;
+    Ok((url.to_string(), want.to_string()))
+}
+
+/// Baris "nama-berkas: <64 heksadesimal>" di catatan rilis.
+fn checksum_in(page: &str, asset: &str) -> Option<String> {
+    let rest = page.split(&format!("{asset}: ")).nth(1)?;
+    let hex: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+    (hex.len() == 64).then(|| hex.to_ascii_lowercase())
+}
+
+/// Unduh rilis resmi dan cocokkan SHA-256-nya sebelum dijalankan.
+async fn install(target: &Path) -> Result<(), String> {
+    let asset = match std::env::consts::ARCH {
+        "x86_64" => "cloudflared-linux-amd64",
+        "aarch64" => "cloudflared-linux-arm64",
+        a => return Err(format!("arsitektur {a} belum didukung")),
+    };
+    // API GitHub membatasi permintaan per IP (403 pada IP bersama). Bila ditolak, ambil
+    // SHA-256 dari halaman rilis dan unduh lewat tautan rilis biasa.
+    let (url, want) = match from_api(asset).await {
+        Ok(found) => found,
+        Err(api) => {
+            let page = curl(&[RELEASE_PAGE])
+                .await
+                .map_err(|e| format!("{api}; halaman rilis: {e}"))?;
+            let want = checksum_in(&String::from_utf8_lossy(&page), asset)
+                .ok_or_else(|| format!("{api}; SHA-256 tidak ada di halaman rilis"))?;
+            (format!("{RELEASE_PAGE}/download/{asset}"), want)
+        }
+    };
     let tmp = target.with_extension("download");
     let tmp_str = tmp.to_str().ok_or("jalur tidak valid")?;
-    curl(&["-o", tmp_str, url]).await?;
+    curl(&["-o", tmp_str, &url]).await?;
     let bytes = tokio::fs::read(&tmp).await.map_err(|e| e.to_string())?;
     let got: String = Sha256::digest(&bytes)
         .iter()
@@ -334,6 +360,15 @@ mod tests {
         );
         assert_eq!(extract_token("bukan-token"), None);
         assert_eq!(extract_token("eyJ; rm -rf /"), None);
+    }
+
+    #[test]
+    fn checksum_matches_exact_asset() {
+        let (a, b) = ("a".repeat(64), "b".repeat(64));
+        let page =
+            format!("cloudflared-linux-amd64.deb: {a}<br>\ncloudflared-linux-amd64: {b}<br>");
+        assert_eq!(checksum_in(&page, "cloudflared-linux-amd64"), Some(b));
+        assert_eq!(checksum_in(&page, "cloudflared-linux-arm64"), None);
     }
 
     #[test]
