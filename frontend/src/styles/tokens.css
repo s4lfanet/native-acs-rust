@@ -17,7 +17,7 @@
   --logo:#1f5fd6;--header:64px;--sidebar:248px;--rail:72px;
 }
 /* Warna tiap bagian menu. Berlaku di <html> (seluruh halaman) dan di kelompok sidebar. */
-[data-area=ringkasan]{--primary:#1f5fd6;--primary-hover:#1a50b8;--primary-active:#154196;--primary-soft:#ebf2fe;--primary-border:#bcd2f8;}
+[data-area=ringkasan],[data-area=bantuan]{--primary:#1f5fd6;--primary-hover:#1a50b8;--primary-active:#154196;--primary-soft:#ebf2fe;--primary-border:#bcd2f8;}
 [data-area=manajemen]{--primary:#0b7285;--primary-hover:#095f6f;--primary-active:#074c59;--primary-soft:#e3f5f8;--primary-border:#aadbe4;}
 [data-area=otomasi]{--primary:#9c2c77;--primary-hover:#832564;--primary-active:#6a1e51;--primary-soft:#fbebf5;--primary-border:#eebcdc;}
 [data-area=pemeliharaan]{--primary:#4c45c2;--primary-hover:#3f39a5;--primary-active:#332e86;--primary-soft:#eeedfc;--primary-border:#cbc8f4;}

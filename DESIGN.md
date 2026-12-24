@@ -181,6 +181,7 @@ Pilihan buka atau ciut disimpan dan mengalahkan bawaan di atas 1024px.
 - Menu aktif: latar `primary-soft` dan garis 3px di kiri, dalam warna bagiannya.
 - Saat ciut: hanya ikon, dengan tooltip saat disorot atau difokus. Nama tetap dibaca pembaca layar.
 - Selain Dashboard, menu berupa kelompok yang bisa dibuka-tutup (Perangkat, Otomasi, Sistem, Pengaturan); kelompok halaman aktif terbuka sendiri dan pilihan diingat di browser. Di rel ikon semua tujuan tampil langsung.
+- Isi panduan ada di `frontend/src/guide/content.ts`. Bila label tombol, kolom, atau batas nilai berubah, ubah juga di sana. Halaman baru wajib punya topik dengan `route`-nya.
 - Menu bergulir sendiri; Akun, Tema, dan Keluar tetap di bawah. Di layar setinggi 480px atau kurang seluruh sidebar bergulir.
 - Laci memakai `<dialog>`: fokus terkurung, Escape dan klik latar menutup, fokus kembali ke tombol pembuka.
 - Bilah atas: lokasi halaman, waktu data terakhir, muat ulang otomatis, muat ulang, menu pengguna. Di HP nama halaman pindah ke sini.

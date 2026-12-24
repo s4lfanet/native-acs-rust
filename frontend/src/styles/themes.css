@@ -10,7 +10,7 @@
   --chart-up:#3fd29c;--chart-late:#f5b944;--chart-down:#ff7a8a;--chart-track:#222a35;
   --logo:#6ea8fe;--elevation:0 8px 24px rgb(0 0 0/.45);--backdrop:rgb(3 5 9/.7);
 }
-:root[data-theme=dark][data-area=ringkasan],:root[data-theme=dark] [data-area=ringkasan]{--primary:#6ea8fe;--primary-hover:#93bfff;--primary-active:#b6d3ff;--primary-soft:#16263f;--primary-border:#2c4a78;}
+:root[data-theme=dark][data-area=ringkasan],:root[data-theme=dark] [data-area=ringkasan],:root[data-theme=dark][data-area=bantuan],:root[data-theme=dark] [data-area=bantuan]{--primary:#6ea8fe;--primary-hover:#93bfff;--primary-active:#b6d3ff;--primary-soft:#16263f;--primary-border:#2c4a78;}
 :root[data-theme=dark][data-area=manajemen],:root[data-theme=dark] [data-area=manajemen]{--primary:#4cc3d9;--primary-hover:#76d4e5;--primary-active:#a0e2ef;--primary-soft:#0f2c33;--primary-border:#1f5661;}
 :root[data-theme=dark][data-area=otomasi],:root[data-theme=dark] [data-area=otomasi]{--primary:#ec8cc9;--primary-hover:#f2abd9;--primary-active:#f7c9e7;--primary-soft:#361a2d;--primary-border:#6b3057;}
 :root[data-theme=dark][data-area=pemeliharaan],:root[data-theme=dark] [data-area=pemeliharaan]{--primary:#a39dff;--primary-hover:#bbb6ff;--primary-active:#d2cfff;--primary-soft:#211f42;--primary-border:#413c7d;}

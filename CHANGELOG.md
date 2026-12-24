@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.6
+
+- **Pusat panduan** di menu samping: 19 topik berisi cara memakai setiap halaman, arti status dan kode, pemecahan masalah, serta istilah, lengkap dengan pencarian.
+- Tombol tanda tanya di kanan atas setiap halaman membuka panduan halaman itu di panel samping.
+
 ## 0.29.5
 
 - Provisioning **Akses web remote** dan **User & super admin modem** kini membaca sendiri parameter yang dibutuhkannya (`X_HW_Security`, `Firewall`, `X_FH_*`, akun web). Sebelumnya aturan bisa tertahan sampai "Segarkan parameter" ditekan di tiap modem.
