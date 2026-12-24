@@ -26,6 +26,9 @@ pub const CONFIRM: &str = "HAPUS";
 /// Modem per transaksi: satu modem bisa punya ribuan parameter, dan SQLite hanya punya satu penulis.
 const CHUNK: usize = 20;
 
+/// `id` event terbesar yang masih ada.
+pub const LAST_EVENT: &str = "(SELECT COALESCE(MAX(e.id), 0) FROM acs_device_events e)";
+
 static REMEMBERED: LazyLock<RwLock<HashMap<String, i64>>> = LazyLock::new(Default::default);
 
 /// `id` lama milik modem ini, dan `id` terbesar yang pernah dihapus.
@@ -106,6 +109,14 @@ impl Automation {
                 .await
                 .map_err(err)?
                 .rows_affected();
+            // Event ikut terhapus, dan SQLite memakai ulang `id` terbesarnya. Tanpa memundurkan penanda,
+            // preset menganggap event berikutnya sudah diproses.
+            sqlx::query(self.sql(&format!(
+                "UPDATE acs_presets SET last_event_id = {LAST_EVENT} WHERE last_event_id > {LAST_EVENT}"
+            )))
+            .execute(&mut *tx)
+            .await
+            .map_err(err)?;
             tx.commit().await.map_err(err)?;
             removed += n as usize;
             load(&self.pool).await.map_err(err)?;

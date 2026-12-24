@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+
+- Perbaikan: setelah menghapus modem, preset tidak lagi melewatkan event berikutnya (SQLite memakai ulang `id` event yang terhapus).
+
 ## 0.29.7
 
 - **Hapus modem dari ACS** (admin): satu modem, beberapa yang dicentang, atau semua hasil saringan. Yang dihapus hanya data di server; modem yang URL ACS-nya masih mengarah ke sini terdaftar lagi saat melapor. `id` modem diingat supaya tautan ONU di Salfanet NMS tidak tertukar.

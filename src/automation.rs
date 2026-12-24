@@ -1249,9 +1249,11 @@ impl Automation {
                     executed += i64::from(changed);
                 }
             }
-            sqlx::query(self.sql(
-                "UPDATE acs_presets SET last_event_id = $1, matched = matched + $2, executed = executed + $3, last_run_at = {now} WHERE id = $4",
-            ))
+            // Bila modem dihapus di tengah putaran ini, penanda tidak boleh melewati event yang tersisa.
+            let end = crate::removal::LAST_EVENT;
+            sqlx::query(self.sql(&format!(
+                "UPDATE acs_presets SET last_event_id = CASE WHEN $1 > {end} THEN {end} ELSE $1 END, matched = matched + $2, executed = executed + $3, last_run_at = {{now}} WHERE id = $4",
+            )))
             .bind(last)
             .bind(matched)
             .bind(executed)
