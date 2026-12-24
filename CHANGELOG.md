@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.6
 
 - **Pusat panduan** di menu samping: 19 topik berisi cara memakai setiap halaman, arti status dan kode, pemecahan masalah, serta istilah, lengkap dengan pencarian.
 - Tombol tanda tanya di kanan atas setiap halaman membuka panduan halaman itu di panel samping.
