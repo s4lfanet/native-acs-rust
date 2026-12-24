@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RefreshCw, Timer, TimerOff, UserCog, X } from 'lucide-react';
+import { ChevronRight, CircleHelp, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RefreshCw, Timer, TimerOff, UserCog, X } from 'lucide-react';
 import { AUTO_KEY, api, refreshAll, storage, useActivity } from '../api';
 import type { Me, Status } from '../types';
 import { devicesPath } from '../pages/Devices';
@@ -9,6 +9,8 @@ import { Menu } from './Menu';
 import { SidebarBody, isAt, navFor } from './Sidebar';
 import { Tooltip } from './Tooltip';
 import { Toast } from './Copy';
+import { GuideDrawer } from '../guide/Guide';
+import { topicFor } from '../guide/content';
 
 const SIDE_KEY = 'acs_sidebar';
 const wide = matchMedia('(min-width:1200px)');
@@ -32,6 +34,7 @@ function useSidebar() {
 export default function Shell({ me, leave, children }: { me: Me; leave: (m?: string) => void; children: ReactNode }) {
   const [auto, setAuto] = useState(storage.get('localStorage', AUTO_KEY) !== 'off');
   const [version, setVersion] = useState('');
+  const [help, setHelp] = useState(false);
   const side = useSidebar();
   const { at, busy } = useActivity();
   const drawer = useRef<HTMLDialogElement>(null);
@@ -53,6 +56,7 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
   }, [area]);
   useEffect(() => {
     drawer.current?.close();
+    setHelp(false);
     scrollTo(0, 0);
     document.title = (detail ? 'Detail perangkat' : title) + ' · Native ACS';
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,6 +96,7 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
           <div className="toptools">
             {at && <span className="updated not-phone">Diperbarui {clockTime(at)}</span>}
             <button type="button" className="toptool not-phone" aria-pressed={auto} data-tip={autoLabel} aria-label="Muat ulang otomatis" onClick={toggleAuto}>{auto ? <Timer size={18} aria-hidden="true" /> : <TimerOff size={18} aria-hidden="true" />}</button>
+            {!pathname.startsWith('/panduan') && <button type="button" className="toptool" aria-label="Panduan halaman ini" data-tip="Panduan halaman ini" onClick={() => setHelp(true)}><CircleHelp size={18} aria-hidden="true" /></button>}
             <button type="button" className="toptool" aria-label="Muat ulang" data-tip="Muat ulang" disabled={busy} onClick={refreshAll}><RefreshCw size={18} aria-hidden="true" /></button>
             <Menu buttonClass="toptool" ariaLabel={'Menu pengguna ' + name} label={<span className="userchip" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}>
               <p><strong>{name}</strong><br /><small className="muted">{me.role}{version && ', versi ' + version}</small></p>
@@ -103,6 +108,7 @@ export default function Shell({ me, leave, children }: { me: Me; leave: (m?: str
         </header>
         <main ref={main} tabIndex={-1}><PageIcon.Provider value={entry?.icon ?? UserCog}><div className="page">{children}</div></PageIcon.Provider></main>
       </div>
+      {help && <GuideDrawer topic={topicFor(pathname)} close={() => setHelp(false)} />}
       <Tooltip />
       <Toast />
     </div>

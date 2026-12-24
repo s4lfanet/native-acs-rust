@@ -20,6 +20,7 @@ import Bulk from './pages/Bulk';
 import FirmwarePage from './pages/Firmware';
 import Settings from './pages/Settings';
 import System from './pages/System';
+import GuideCenter from './pages/GuideCenter';
 
 const RETRY_MS = 3000;
 
@@ -85,6 +86,7 @@ export default function App() {
             <Route path="/pengguna" element={admin ? <Users /> : <Denied />} />
             <Route path="/pembaruan" element={admin ? <Updates /> : <Denied />} />
             {!me.machine_token && <Route path="/akun" element={<Account onChanged={() => leave('Kata sandi diganti, silakan masuk lagi')} />} />}
+            <Route path="/panduan/:topic?" element={<GuideCenter />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Shell>

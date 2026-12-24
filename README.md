@@ -26,7 +26,7 @@ ACS TR-069/CWMP berbasis Rust untuk mengelola ONT/modem, lengkap dengan web admi
 curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | bash
 ```
 
-Klik judul di bawah untuk membuka penjelasannya.
+Klik judul di bawah untuk membuka penjelasannya. Cara memakai tiap halaman ada di dalam aplikasi: menu **Pusat panduan**, atau tombol tanda tanya di kanan atas.
 
 ## Integrasi
 
@@ -330,7 +330,7 @@ runuser -u native-acs -- /opt/native-acs/bin/native-acs-update --apply
 systemctl restart native-acs
 ```
 
-**Yang dilakukan updater:** mengunduh rilis terbaru, memeriksa SHA-256, menguji biner baru, mencadangkan database SQLite ke `/var/lib/native-acs/backups` (5 terbaru), lalu mengganti biner secara atomik. Bila salah satu langkah gagal, versi lama tetap dipakai. Untuk PostgreSQL, cadangkan sendiri dengan `pg_dump`.
+**Yang dilakukan updater:** mengunduh rilis terbaru, memeriksa SHA-256, menguji biner baru, mencadangkan database SQLite ke `/var/lib/native-acs/backups` (3 terbaru), lalu mengganti biner secara atomik. Bila salah satu langkah gagal, versi lama tetap dipakai. Untuk PostgreSQL, cadangkan sendiri dengan `pg_dump`.
 
 Updater hanya mengganti **biner**. Untuk memperbarui skrip update, uninstaller, atau unit layanan, jalankan ulang installer.
 

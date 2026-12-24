@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  ArrowUpCircle, Boxes, ChevronDown, Cloud, Cog, SlidersHorizontal, Wrench, FileCog, HardDriveDownload, Heart, Send, LayoutDashboard, ListTodo, LogOut, Router, Server, Settings, TriangleAlert, UserCog, Users, Zap, type LucideIcon,
+  ArrowUpCircle, BookOpen, Boxes, ChevronDown, Cloud, Cog, SlidersHorizontal, Wrench, FileCog, HardDriveDownload, Heart, Send, LayoutDashboard, ListTodo, LogOut, Router, Server, Settings, TriangleAlert, UserCog, Users, Zap, type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { storage } from '../api';
@@ -29,6 +29,7 @@ export function navFor(me: Me): NavGroup[] {
     { area: 'administrasi', name: 'Pengaturan', icon: Cog, items: [
       { to: '/pengaturan', label: 'Umum', icon: Settings }, ...only(admin, { to: '/pengguna', label: 'Pengguna', icon: Users }), ...only(admin, { to: '/tunnel', label: 'Cloudflare Tunnel', icon: Cloud }),
     ] },
+    { area: 'bantuan', name: 'Bantuan', items: [{ to: '/panduan', label: 'Pusat panduan', icon: BookOpen }] },
   ];
 }
 export const isAt = (to: string, path: string) => (to === '/' ? path === '/' : path === to || path.startsWith(to + '/'));
