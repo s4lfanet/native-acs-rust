@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.3
+
+- Lewat Cloudflare Tunnel, console browser tidak lagi menampilkan "Executing inline script violates..." dari skrip sisipan Cloudflare.
+
 ## 0.29.2
 
 - Menu Pembaruan dan installer tidak lagi memakai API GitHub, sehingga tidak gagal "403" karena batas permintaan per IP.

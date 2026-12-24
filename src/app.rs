@@ -130,10 +130,17 @@ fn static_file(content_type: &'static str, body: &'static [u8]) -> Response {
 }
 
 async fn ui_index() -> Response {
-    static_file(
+    let mut res = static_file(
         "text/html; charset=utf-8",
         include_bytes!("../frontend/dist/index.html"),
-    )
+    );
+    // `no-transform`: proxy seperti Cloudflare tidak menyisipkan skrip inline ke halaman, yang
+    // selalu ditolak CSP kita dan muncul sebagai galat di console.
+    res.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store, no-transform"),
+    );
+    res
 }
 
 async fn ui_asset(Path(name): Path<String>) -> Response {
