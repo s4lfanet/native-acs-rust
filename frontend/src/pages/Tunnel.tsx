@@ -60,9 +60,9 @@ export default function Tunnel() {
       </Card>
       <Card title="Cara menyiapkan" className="narrow">
         <ol className="howto">
-          <li>Di dashboard Cloudflare, buka Zero Trust, lalu Networks, lalu Tunnels. Buat tunnel jenis Cloudflared.</li>
-          <li>Salin tokennya (boleh seluruh baris perintah yang ditampilkan) ke kolom di atas. Perintahnya tidak perlu dijalankan di server.</li>
-          <li>Pada tunnel itu, tambahkan public hostname dengan service <span className="mono">http://localhost:{t.port}</span>.</li>
+          <li>Di dashboard Cloudflare, buka Networking, lalu Tunnels. Buat tunnel sampai muncul perintah pemasangan, dan biarkan halaman itu terbuka.</li>
+          <li>Salin tokennya (boleh seluruh baris perintah yang ditampilkan) ke kolom di atas. Perintahnya tidak perlu dijalankan di server. Klik Hubungkan dan tunggu Terhubung; tombol Continue di Cloudflare baru aktif setelah itu.</li>
+          <li>Pada tunnel itu, tambahkan route Published application dengan Service URL <span className="mono">http://localhost:{t.port}</span>.</li>
         </ol>
         <p className="muted">Yang dibuka hanya web dan API. Port CWMP untuk modem tidak ikut lewat tunnel ini.{!t.installed && ' Saat pertama dihubungkan, ACS mengunduh cloudflared dari GitHub Cloudflare dan memeriksa SHA-256-nya.'}</p>
       </Card>
