@@ -418,6 +418,15 @@ Kata sandi minimal 10 karakter (Argon2id). Sesi berakhir setelah 7 hari tidak di
 <summary><b>Otomasi</b>: provision dan preset</summary>
 <br>
 
+| Yang diatur | Tempat mengisi |
+|---|---|
+| URL ACS (TR069) | **Pengaturan → Umum**, kolom **URL ACS untuk modem** |
+| Pasang URL ACS ke modem | **Otomasi → Provisioning**, aturan **ACS & Connection Request** |
+| Akun admin dan super admin web modem | aturan **User & super admin modem**, bagian **Nilai variabel** |
+| Buka web modem dari WAN | aturan **Akses web remote (WAN)** |
+
+Untuk setiap aturan: **Atur** → Status **Aktif**, mode **Uji coba** → **Pratinjau** → bila sudah benar, mode **Terapkan ke modem**.
+
 - **Provision** menentukan nilai yang harus dimiliki modem. Variabel: `{root}`, `{acs_url}` (halaman Pengaturan), `{acs_user}`/`{acs_pass}`, `{cr_user}`/`{cr_pass}` (konfigurasi server), `{wan_name}`, dan variabel buatan sendiri.
 - **Preset** menjalankan aksi saat modem mengirim event. Riwayat event lama tidak diputar ulang.
 - Aturan dan preset baru **nonaktif** dan mode `dry_run`. Tidak ada yang ditulis ke modem sebelum diaktifkan dengan mode `apply`.
