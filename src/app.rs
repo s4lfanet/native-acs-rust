@@ -917,28 +917,6 @@ pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn constant_time_compare() {
-        assert!(constant_time_eq(b"abc", b"abc"));
-        assert!(!constant_time_eq(b"abc", b"abd"));
-        assert!(!constant_time_eq(b"abc", b"abcd"));
-    }
-
-    #[test]
-    fn bearer_parsing() {
-        let mut h = HeaderMap::new();
-        assert!(!token_ok(&h, "t"));
-        h.insert(header::AUTHORIZATION, "Basic t".parse().unwrap());
-        assert!(!token_ok(&h, "t"));
-        h.insert(header::AUTHORIZATION, "Bearer t".parse().unwrap());
-        assert!(token_ok(&h, "t"));
-    }
-}
-
 fn task_error(e: TaskError) -> Response {
     let code = match &e {
         TaskError::Invalid(_) => StatusCode::BAD_REQUEST,
@@ -1328,4 +1306,26 @@ async fn connection_request(
     }
     tracing::info!(device_id = id, status = out.status, http = ?out.http_status, "connection request");
     Json(out).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constant_time_compare() {
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"abcd"));
+    }
+
+    #[test]
+    fn bearer_parsing() {
+        let mut h = HeaderMap::new();
+        assert!(!token_ok(&h, "t"));
+        h.insert(header::AUTHORIZATION, "Basic t".parse().unwrap());
+        assert!(!token_ok(&h, "t"));
+        h.insert(header::AUTHORIZATION, "Bearer t".parse().unwrap());
+        assert!(token_ok(&h, "t"));
+    }
 }
