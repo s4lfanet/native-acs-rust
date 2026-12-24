@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.2
+
+- Menu Pembaruan dan installer tidak lagi memakai API GitHub, sehingga tidak gagal "403" karena batas permintaan per IP.
+
 ## 0.29.1
 
 - Cloudflare Tunnel: unduhan `cloudflared` tidak lagi gagal saat API GitHub menolak (403); SHA-256 tetap diperiksa. Petunjuk di halaman disesuaikan dengan menu Cloudflare sekarang.
