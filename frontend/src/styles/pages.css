@@ -232,3 +232,4 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .picker li.muted{padding:var(--s3)}
 .picker span{min-width:0;overflow-wrap:anywhere}
 .picker small{display:block;font-size:12px;color:var(--text-muted)}
+.logo-preview{max-width:96px;max-height:96px;margin-top:var(--s3);object-fit:contain}

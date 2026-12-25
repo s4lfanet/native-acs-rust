@@ -1,0 +1,59 @@
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { api } from '../api';
+import { setBranding, useBranding, type Branding as Saved } from '../branding';
+import { Card, Field } from '../ui';
+
+const SIDE = 256;
+
+/** Perkecil di browser supaya berkas sebesar apa pun tetap ringan disimpan. */
+async function shrink(file: File) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, SIDE / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
+
+export default function Branding() {
+  const saved = useBranding();
+  // `null` = belum diubah pengguna.
+  const [company, setCompany] = useState<string | null>(null);
+  const [logo, setLogo] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; tone: string } | null>(null);
+  const shown = logo ?? saved.logo;
+  const dirty = (company !== null && company.trim() !== saved.company) || (logo !== null && logo !== saved.logo);
+  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.target, file = input.files?.[0];
+    if (!file) return;
+    try { setLogo(await shrink(file)); setNote(null); } catch { setNote({ text: 'Berkas itu bukan gambar PNG, JPG, atau WebP', tone: 'bad' }); }
+    input.value = '';
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      setBranding(await api<Saved>('/settings/branding', { method: 'PUT', body: { company: company ?? undefined, logo: logo ?? undefined } }));
+      setCompany(null); setLogo(null);
+      setNote({ text: 'Identitas disimpan', tone: 'ok' });
+    } catch (err) { setNote({ text: (err as Error).message, tone: 'bad' }); }
+  };
+  return (
+    <Card title="Identitas perusahaan">
+      <form onSubmit={submit}>
+        <div className="fields">
+          <Field label="Nama perusahaan"><input maxLength={40} placeholder="Native ACS" value={company ?? saved.company} onChange={(e) => { setCompany(e.target.value); setNote(null); }} /></Field>
+          <Field label="Logo (PNG, JPG, atau WebP)"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={pick} /></Field>
+        </div>
+        {shown && <p><img className="logo-preview" src={shown} alt="Pratinjau logo" /></p>}
+        <div className="actions">
+          {shown && <button type="button" className="btn" onClick={() => { setLogo(''); setNote(null); }}>Hapus logo</button>}
+          <button type="submit" className="btn primary" disabled={!dirty}>Simpan</button>
+        </div>
+        {dirty && <p className="msg warn" role="status">Ada perubahan yang belum disimpan.</p>}
+        {!dirty && note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
+        {dirty && note?.tone === 'bad' && <p className="msg bad" role="alert">{note.text}</p>}
+      </form>
+    </Card>
+  );
+}

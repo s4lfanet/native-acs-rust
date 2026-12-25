@@ -443,6 +443,14 @@ export const TOPICS: Topic[] = [
   {
     id: 'pengaturan', title: 'Pengaturan umum', route: '/pengaturan', summary: 'URL ACS, akun modem, NBI, parameter virtual, dan impor.',
     sections: [
+      { title: 'Nama dan logo perusahaan (admin)', body: [
+        { steps: [
+          'Di **Identitas perusahaan**, isi **Nama perusahaan** (maksimal 40 karakter).',
+          'Pilih berkas **Logo** berupa PNG, JPG, atau WebP. Gambar diperkecil otomatis.',
+          'Tekan **Simpan**. Nama dan logo langsung tampil di menu samping.',
+        ] },
+        'Kosongkan nama atau tekan **Hapus logo** untuk kembali ke tampilan bawaan.',
+      ] },
       { title: 'URL ACS dan ambil parameter otomatis', body: [
         '**URL ACS untuk modem** adalah alamat server ini dari sisi modem, dengan port `7547`. Dipakai aturan provisioning sebagai `{acs_url}` dan sebagai alamat unduh firmware. Mengisinya saja belum mengubah modem.',
         '**Ambil parameter otomatis** membaca ulang modem yang aktif tiap sekian jam (bawaan 6, `0` = mati). Makin sering, makin berat beban server dan modem.',

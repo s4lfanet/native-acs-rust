@@ -190,6 +190,30 @@ async fn bulk_and_firmware(
         !rows.is_empty() && rows.iter().all(|r| r["pon"] == "EPON"),
         "{list}"
     );
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    let brand = json!({ "company": " PT Contoh ", "logo": png });
+    let (st, _) = api(s, "PUT", "/settings/branding", op, brand.clone()).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, saved) = api(s, "PUT", "/settings/branding", TOKEN, brand).await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+    for bad in [
+        json!({ "logo": "data:image/svg+xml;base64,PHN2Zz4=" }),
+        json!({ "logo": "data:image/jpeg;base64,iVBORw0KGgo=" }),
+        json!({ "company": "x".repeat(41) }),
+    ] {
+        let (st, _) = api(s, "PUT", "/settings/branding", TOKEN, bad).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+    let (_, seen) = api(s, "GET", "/branding", op, Value::Null).await;
+    assert_eq!(
+        (&seen["company"], &seen["logo"]),
+        (&json!("PT Contoh"), &json!(png))
+    );
+    let (_, cleared) = api(s, "PUT", "/settings/branding", TOKEN, json!({ "logo": "" })).await;
+    assert_eq!(
+        (&cleared["company"], &cleared["logo"]),
+        (&json!("PT Contoh"), &json!(""))
+    );
     // "Hanya yang aktif" dan tag harus jalan di kedua database.
     for filter in [
         json!({ "online_only": true }),

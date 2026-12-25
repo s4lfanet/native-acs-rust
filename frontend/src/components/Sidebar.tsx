@@ -5,6 +5,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { storage } from '../api';
 import type { Me } from '../types';
+import { useBranding } from '../branding';
 import { ThemeMenu } from './ThemeMenu';
 
 export type NavEntry = { to: string; label: string; icon: LucideIcon };
@@ -59,6 +60,8 @@ function useOpenGroups(active: string | undefined) {
 /** Isi sidebar, dipakai bersama oleh sidebar desktop dan laci di HP. `compact` = hanya ikon. */
 export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; compact: boolean; logout: () => void; toggle: ReactNode; onPick?: () => void }) {
   const tip = (label: string) => (compact ? label : undefined);
+  const { company, logo } = useBranding();
+  const name = company || 'Native ACS';
   const { pathname } = useLocation();
   const groups = navFor(me);
   const active = groups.find((g) => g.items.some((i) => isAt(i.to, pathname)))?.area;
@@ -69,7 +72,7 @@ export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; c
   return (
     <>
       <div className="side-head">
-        <NavLink to="/" className="brand" onClick={onPick} data-tip={tip('Native ACS')}><Logo /><span>Native ACS</span></NavLink>
+        <NavLink to="/" className="brand" onClick={onPick} data-tip={tip(name)}>{logo ? <img src={logo} alt="" /> : <Logo />}<span title={name}>{name}</span></NavLink>
         {toggle}
       </div>
       <nav className="side-nav" aria-label="Menu utama">

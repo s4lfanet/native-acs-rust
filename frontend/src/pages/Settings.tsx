@@ -5,6 +5,7 @@ import Nbi from '../settings/Nbi';
 import Virtual from '../settings/Virtual';
 import Import from '../settings/Import';
 import Cwmp from '../settings/Cwmp';
+import Branding from '../settings/Branding';
 
 type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; cwmp_enabled: boolean; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean };
 
@@ -30,7 +31,7 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const sections: [string, string][] = [['acs', 'ACS'], ...(admin && data.cwmp_enabled ? [['cwmp', 'Akun modem']] as [string, string][] : []), ...(admin ? [['nbi', 'NBI'], ['virtual', 'Parameter virtual'], ['impor', 'Impor GenieACS']] as [string, string][] : []), ['server', 'Server']];
+  const sections: [string, string][] = [...(admin ? [['identitas', 'Identitas']] as [string, string][] : []), ['acs', 'ACS'], ...(admin && data.cwmp_enabled ? [['cwmp', 'Akun modem']] as [string, string][] : []), ...(admin ? [['nbi', 'NBI'], ['virtual', 'Parameter virtual'], ['impor', 'Impor GenieACS']] as [string, string][] : []), ['server', 'Server']];
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
@@ -46,6 +47,7 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
         {sections.map(([id, label]) => <button type="button" key={id} onClick={() => document.getElementById('set-' + id)?.scrollIntoView({ behavior: 'smooth' })}>{label}</button>)}
       </nav>
       <div className="stack">
+        {admin && <section id="set-identitas"><Branding /></section>}
         <section id="set-acs">
           <Card title="ACS">
             <form className="formrow" onSubmit={submit}>
