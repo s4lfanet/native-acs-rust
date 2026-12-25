@@ -126,10 +126,15 @@ export function DeviceTable({ devices, onOpen, onTag, onRemove, pick, empty }: {
   );
 }
 
-export function Pager({ page, total, per, go }: { page: number; total: number; per: number; go: (page: number) => void }) {
+export function Pager({ page, total, per, go, sizes, resize }: { page: number; total: number; per: number; go: (page: number) => void; sizes?: number[]; resize?: (per: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / per));
   return (
     <div className="pager">
+      {sizes && resize && (
+        <label className="per-page">Tampilkan
+          <select value={per} onChange={(e) => resize(Number(e.target.value))}>{sizes.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        </label>
+      )}
       <span>{total ? `${(page - 1) * per + 1}–${Math.min(page * per, total)} dari ${total}` : '0 data'}</span>
       <button type="button" className="btn icon" aria-label="Sebelumnya" disabled={page <= 1} onClick={() => go(page - 1)}><ChevronLeft size={16} /></button>
       <button type="button" className="btn icon" aria-label="Berikutnya" disabled={page >= pages} onClick={() => go(page + 1)}><ChevronRight size={16} /></button>

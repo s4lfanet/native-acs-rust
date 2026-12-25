@@ -115,6 +115,9 @@ legend{padding:0;font-size:12px;color:var(--text-muted);margin-bottom:var(--s2);
 .search:focus-within{outline:2px solid var(--primary)}
 .search input:focus-visible{outline:0}
 .pager{display:flex;justify-content:flex-end;align-items:center;gap:var(--s2);color:var(--text-muted);flex-wrap:wrap}
+.per-page{display:flex;align-items:center;gap:var(--s2);margin-right:auto}
+.per-page select{width:auto}
+@media (max-width:480px){.per-page{flex-basis:100%}}
 
 dialog.modal{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;padding:var(--s6);background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--r-modal);box-shadow:var(--elevation)}
 dialog.modal::backdrop{background:var(--backdrop)}

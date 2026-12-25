@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, Tag, Trash2, X } from 'lucide-react';
-import { api, useLoad } from '../api';
+import { api, storage, useLoad } from '../api';
 import { Card, DeviceTable, Loading, PageHead, Pager, Stale, Updated, useAsk, useMe } from '../ui';
 import { FilterPanel, type Group, type TagCount } from '../devices/FilterPanel';
 import { TagDialog, type Target } from '../devices/TagDialog';
@@ -9,7 +9,8 @@ import { describe, readFilters, type FilterKey, type Filters } from '../devices/
 import { REMOVE_TEXT, REMOVE_WORD } from '../devices/remove';
 import type { Device, Overview } from '../types';
 
-const PER = 50;
+const SIZES = [50, 100, 200, 500, 1000];
+const SIZE_KEY = 'acs_per_page';
 /* Saringan dan posisi gulir daerah daftar, untuk dipulihkan saat kembali dari detail. */
 let lastSearch = '';
 let lastScroll = 0;
@@ -24,6 +25,7 @@ export default function Devices() {
   const ask = useAsk();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get('page')) || 1, sort = params.get('sort') || '';
+  const [per, setPer] = useState(() => { const n = Number(storage.get('localStorage', SIZE_KEY)); return SIZES.includes(n) ? n : SIZES[0]; });
   const filters = readFilters(params);
   const key = new URLSearchParams(filters).toString();
   const [text, setText] = useState(filters.q ?? '');
@@ -33,12 +35,12 @@ export default function Devices() {
   const [message, setMessage] = useState('');
   const [problem, setProblem] = useState('');
   const { data, error, at, reload } = useLoad(() => {
-    const p = new URLSearchParams(clean({ ...filters, sort, per_page: String(PER), page: String(page) }));
+    const p = new URLSearchParams(clean({ ...filters, sort, per_page: String(per), page: String(page) }));
     return Promise.all([
       api<{ devices: Device[]; total: number }>('/devices?' + p), api<Overview>('/overview'),
       api<{ tags: TagCount[] }>('/tags').catch(() => ({ tags: [] })), api<{ groups: Group[] }>('/device-facets'),
     ]);
-  }, [page, key, sort], true);
+  }, [page, key, sort, per], true);
   const search_ = params.toString();
   useEffect(() => { setText(filters.q ?? ''); }, [filters.q]);
   useEffect(() => { setPicked(new Map()); setMessage(''); setProblem(''); }, [key]);
@@ -49,6 +51,11 @@ export default function Devices() {
   const loaded = !!data;
   useEffect(() => { if (loaded && lastScroll) { scrollTo(0, lastScroll); lastScroll = 0; } }, [loaded]);
 
+  const resize = (n: number) => {
+    storage.set('localStorage', SIZE_KEY, String(n));
+    setPer(n);
+    setParams(clean({ ...filters, sort }));
+  };
   const change = (next: Filters) => setParams(clean({ ...filters, ...next, sort }));
   const search = (e: FormEvent) => { e.preventDefault(); change({ q: text.trim() }); };
   const openDevice = (id: string) => { lastScroll = scrollY; navigate('/perangkat/' + encodeURIComponent(id)); };
@@ -117,7 +124,7 @@ export default function Devices() {
             </div>
           )}
           <Card flush><DeviceTable devices={devices} onOpen={openDevice} onTag={canEdit ? tagOne : undefined} onRemove={admin ? (r) => remove(r.serial_number, 1, { devices: [r.device_key] }) : undefined} pick={canEdit ? { has: (k) => picked.has(k), toggle: (r, on) => pick([r], on) } : undefined} empty={active.length || presence ? 'Tidak ada modem yang cocok dengan saringan ini.' : 'Belum ada modem yang melapor.'} /></Card>
-          <Pager page={page} per={PER} total={total} go={(n) => setParams(clean({ ...filters, sort, page: n > 1 ? String(n) : '' }))} />
+          <Pager page={page} per={per} total={total} sizes={SIZES} resize={resize} go={(n) => setParams(clean({ ...filters, sort, page: n > 1 ? String(n) : '' }))} />
         </>
       )}
       {target && <TagDialog target={target} suggestions={tags.map((t) => t.tag)} close={done} />}

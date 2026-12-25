@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.14
+
+- **Daftar perangkat**: jumlah modem per halaman bisa dipilih 50, 100, 200, 500, atau 1000; pilihan diingat di peramban.
+
 ## 0.29.13
 
 - Bagian bawah menu samping diringkas: Akun saya, tema, dan Keluar jadi satu baris; Telegram dan Saweria sejajar.
