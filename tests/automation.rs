@@ -177,6 +177,34 @@ async fn bulk_and_firmware(
     let body = |expect: Option<usize>| json!({ "action": "firmware", "firmware_id": fw["id"], "filter": { "all": true }, "expect": expect });
     let (st, p) = api(s, "POST", "/bulk", TOKEN, body(None)).await;
     assert_eq!((st, p["count"].as_u64()), (StatusCode::OK, Some(1)), "{p}");
+    exec(
+        s,
+        d,
+        "INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) SELECT id, 'InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower', '1', 'xsd:string', FALSE, FALSE, {now} FROM acs_devices",
+    )
+    .await;
+    let (st, list) = api(s, "GET", "/bulk/devices", TOKEN, Value::Null).await;
+    assert_eq!(st, StatusCode::OK, "{list}");
+    let rows = list["devices"].as_array().unwrap();
+    assert!(
+        !rows.is_empty() && rows.iter().all(|r| r["pon"] == "EPON"),
+        "{list}"
+    );
+    // "Hanya yang aktif" dan tag harus jalan di kedua database.
+    for filter in [
+        json!({ "online_only": true }),
+        json!({ "tag": "tidak-ada", "online_only": true }),
+    ] {
+        let (st, p) = api(
+            s,
+            "POST",
+            "/bulk",
+            TOKEN,
+            json!({ "action": "refresh", "filter": filter }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{p}");
+    }
     let none = json!({ "action": "reboot", "filter": {} });
     assert_eq!(
         api(s, "POST", "/bulk", TOKEN, none).await.0,
