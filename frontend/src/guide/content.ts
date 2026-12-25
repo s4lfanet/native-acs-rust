@@ -19,7 +19,7 @@ export const TOPICS: Topic[] = [
       { title: 'Urutan pemasangan yang disarankan', body: [
         { steps: [
           'Masuk dengan akun `admin`, lalu buka **Akun saya** dan ganti kata sandi bawaan.',
-          'Buka **Pengaturan > Umum**. Isi **URL ACS untuk modem**, misalnya `http://192.168.54.137:7547`, lalu **Simpan**.',
+          'Buka **Sistem > Pengaturan umum**. Isi **URL ACS untuk modem**, misalnya `http://192.168.54.137:7547`, lalu **Simpan**.',
           'Di halaman yang sama, bagian **Akun modem (CWMP)**, lihat Username ACS. Isi Password ACS baru bila yang lama tidak dicatat.',
           'Hubungkan satu modem untuk uji coba (lihat bagian berikutnya).',
           'Setelah modem muncul di **Perangkat**, buka modemnya dan tekan **Segarkan parameter**.',
@@ -82,7 +82,7 @@ export const TOPICS: Topic[] = [
       ] },
       { title: 'Kartu "Modem yang ditolak masuk"', body: [
         'Muncul bila ada modem yang mengirim akun ACS yang salah. Tertulis alamat IP, nama pengguna yang dicoba, dan berapa kali.',
-        { steps: ['Buka modem itu dari alamat IP yang tertulis.', 'Samakan ACS Username dan Password dengan **Pengaturan > Umum > Akun modem (CWMP)**.', 'Tunggu Inform berikutnya.'] },
+        { steps: ['Buka modem itu dari alamat IP yang tertulis.', 'Samakan ACS Username dan Password dengan **Sistem > Pengaturan umum > Akun modem (CWMP)**.', 'Tunggu Inform berikutnya.'] },
         'Satu alamat IP yang salah berulang kali diblokir sementara, bawaannya 10 menit.',
       ] },
       { title: 'Kartu lainnya', body: [
@@ -285,7 +285,7 @@ export const TOPICS: Topic[] = [
       ] },
       { title: 'Mengisi URL ACS (TR-069) otomatis', body: [
         { steps: [
-          'Isi **URL ACS untuk modem** di **Pengaturan > Umum**.',
+          'Isi **URL ACS untuk modem** di **Sistem > Pengaturan umum**.',
           'Buka aturan **ACS & Connection Request**. Atur `inform_interval`, bawaannya 300 detik.',
           'Aktifkan dengan langkah aman di atas.',
         ] },
@@ -442,6 +442,38 @@ export const TOPICS: Topic[] = [
     ],
   },
   {
+    id: 'bot-telegram', title: 'Bot Telegram', route: '/bot-telegram', admin: true, summary: 'Cek modem dan terima peringatan lewat Telegram.',
+    sections: [
+      { title: 'Memasang bot', body: [
+        { steps: [
+          'Buat bot **baru** di **@BotFather** dan salin tokennya. Token yang sudah dipakai program lain (misalnya bot GenieACS) akan bentrok.',
+          'Di **Bot & AI > Bot Telegram**, isi token, centang **Bot aktif**, lalu **Simpan**.',
+          'Kirim `/id` ke bot, masukkan angkanya ke **Chat ID yang diizinkan**, lalu **Simpan**.',
+          'Tekan **Kirim pesan uji**.',
+        ] },
+        'Server harus bisa membuka `api.telegram.org`. Token disimpan terenkripsi dan tidak ditampilkan lagi.',
+      ] },
+      { title: 'Perintah', body: [
+        { rows: [
+          ['/cek <pppoe/SN/IP>', 'detail satu modem; pesan tanpa garis miring dianggap /cek'], ['/cari <kata>', 'daftar modem yang cocok'], ['/status', 'jumlah modem aktif dan offline'],
+          ['/offline', 'modem offline'], ['/redaman [batas]', 'RX di bawah batas, bawaan -25 dBm'], ['/fault', 'fault terbaru'], ['/tanya <pertanyaan>', 'asisten AI'],
+          ['/refresh <kata>', 'ambil data terbaru dari modem'], ['/reboot <kata>', 'restart modem, dengan tombol konfirmasi'],
+        ] },
+        { warn: '`/refresh` dan `/reboot` hanya berjalan bila **Izinkan aksi** dicentang. Siapa pun di Chat ID yang diizinkan (termasuk anggota grup) bisa memakainya.' },
+      ] },
+    ],
+  },
+  {
+    id: 'asisten-ai', title: 'Asisten AI', route: '/asisten-ai', admin: true, summary: 'Tanya kondisi modem dengan bahasa biasa.',
+    sections: [
+      { title: 'Mengaktifkan', body: [
+        { steps: ['Di **Bot & AI > Asisten AI**, pilih **Penyedia** dan isi **API key** serta **Model**.', 'Centang **Asisten AI aktif**, lalu **Simpan**.', 'Coba di kotak **Coba tanya**, atau kirim `/tanya` ke bot Telegram.'] },
+        'Asisten hanya membaca data. Biaya pemakaian ditagih oleh penyedia AI; **Batas pertanyaan per hari** menahannya.',
+        { warn: 'Nama PPPoE, IP, SSID, dan redaman modem yang dibaca asisten dikirim ke penyedia AI. Sandi dan kunci tidak ikut dikirim.' },
+      ] },
+    ],
+  },
+  {
     id: 'pengaturan', title: 'Pengaturan umum', route: '/pengaturan', summary: 'URL ACS, akun modem, NBI, parameter virtual, dan impor.',
     sections: [
       { title: 'Nama dan logo perusahaan (admin)', body: [
@@ -483,7 +515,7 @@ export const TOPICS: Topic[] = [
           'Arahkan URL ACS modem ke server ini.',
         ] },
         { code: 'curl http://127.0.0.1:7557/devices -o devices.json' },
-        'Perangkat yang sudah ada tidak ditimpa. Preset dan provision GenieACS tidak ikut, buat ulang di halaman Otomasi.',
+        'Perangkat yang sudah ada tidak ditimpa. Preset dan provision GenieACS tidak ikut, buat ulang di menu Konfigurasi.',
       ] },
     ],
   },

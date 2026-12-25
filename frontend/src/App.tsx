@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AiPage, TelegramPage } from './pages/Bot';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { EXPIRED, api, getToken, setToken } from './api';
 import { AskProvider, Denied, MeContext } from './ui';
@@ -82,6 +83,8 @@ export default function App() {
             <Route path="/firmware" element={admin ? <FirmwarePage /> : <Denied />} />
             <Route path="/pengaturan" element={<Settings />} />
             <Route path="/tunnel" element={admin ? <Tunnel /> : <Denied />} />
+            <Route path="/bot-telegram" element={admin ? <TelegramPage /> : <Denied />} />
+            <Route path="/asisten-ai" element={admin ? <AiPage /> : <Denied />} />
             <Route path="/sistem" element={<System />} />
             <Route path="/pengguna" element={admin ? <Users /> : <Denied />} />
             <Route path="/pembaruan" element={admin ? <Updates /> : <Denied />} />

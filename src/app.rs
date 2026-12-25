@@ -77,6 +77,7 @@ pub fn router(state: Shared) -> Router {
         )
         .merge(crate::automation_api::routes())
         .merge(crate::bulk::routes())
+        .merge(crate::bot::routes())
         .merge(crate::branding::routes())
         .merge(crate::portmap::routes())
         .merge(crate::wan::routes())
@@ -596,6 +597,8 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
         || path.starts_with("/sync")
         || path.starts_with("/system/update")
         || path.starts_with("/tunnel")
+        || path == "/bot"
+        || path.starts_with("/bot/")
     {
         return Role::Admin; // data mentah, akun, dan pembaruan hanya admin
     }

@@ -1,7 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import {
-  ArrowUpCircle, BookOpen, Boxes, ChevronDown, Cloud, Cog, SlidersHorizontal, Wrench, FileCog, HardDriveDownload, Heart, Send, LayoutDashboard, ListTodo, LogOut, Router, Server, Settings, TriangleAlert, UserCog, Users, Zap, type LucideIcon,
-} from 'lucide-react';
+import { ArrowUpCircle, BookOpen, Boxes, ChevronDown, Cloud, SlidersHorizontal, Wrench, FileCog, HardDriveDownload, Heart, Send, LayoutDashboard, ListTodo, LogOut, Router, Server, Settings, TriangleAlert, UserCog, Users, Zap, type LucideIcon, Bot, Sparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { storage } from '../api';
 import type { Me } from '../types';
@@ -19,16 +17,17 @@ export function navFor(me: Me): NavGroup[] {
   return [
     { area: 'ringkasan', name: 'Ringkasan', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }] },
     { area: 'manajemen', name: 'Perangkat', icon: Router, items: [
-      { to: '/perangkat', label: 'Daftar perangkat', icon: Router }, { to: '/gangguan', label: 'Gangguan', icon: TriangleAlert }, { to: '/tugas', label: 'Tugas', icon: ListTodo },
+      { to: '/perangkat', label: 'Daftar perangkat', icon: Router }, { to: '/gangguan', label: 'Gangguan', icon: TriangleAlert }, { to: '/tugas', label: 'Tugas', icon: ListTodo }, ...only(admin, { to: '/massal', label: 'Operasi massal', icon: Boxes }),
     ] },
-    { area: 'otomasi', name: 'Otomasi', icon: SlidersHorizontal, items: [
-      { to: '/provision', label: 'Provisioning', icon: FileCog }, { to: '/preset', label: 'Preset', icon: Zap }, ...only(admin, { to: '/massal', label: 'Operasi massal', icon: Boxes }),
+    { area: 'otomasi', name: 'Konfigurasi', icon: SlidersHorizontal, items: [
+      { to: '/provision', label: 'Provisioning', icon: FileCog }, { to: '/preset', label: 'Preset', icon: Zap }, ...only(admin, { to: '/firmware', label: 'Firmware', icon: HardDriveDownload }),
     ] },
+    ...(admin ? [{ area: 'integrasi', name: 'Bot & AI', icon: Bot, items: [
+      { to: '/bot-telegram', label: 'Bot Telegram', icon: Send }, { to: '/asisten-ai', label: 'Asisten AI', icon: Sparkles },
+    ] }] : []),
     { area: 'pemeliharaan', name: 'Sistem', icon: Wrench, items: [
-      { to: '/sistem', label: 'Informasi sistem', icon: Server }, ...only(admin, { to: '/firmware', label: 'Firmware', icon: HardDriveDownload }), ...only(admin, { to: '/pembaruan', label: 'Pembaruan', icon: ArrowUpCircle }),
-    ] },
-    { area: 'administrasi', name: 'Pengaturan', icon: Cog, items: [
-      { to: '/pengaturan', label: 'Umum', icon: Settings }, ...only(admin, { to: '/pengguna', label: 'Pengguna', icon: Users }), ...only(admin, { to: '/tunnel', label: 'Cloudflare Tunnel', icon: Cloud }),
+      { to: '/pengaturan', label: 'Pengaturan umum', icon: Settings }, ...only(admin, { to: '/pengguna', label: 'Pengguna', icon: Users }), ...only(admin, { to: '/tunnel', label: 'Cloudflare Tunnel', icon: Cloud }),
+      { to: '/sistem', label: 'Informasi sistem', icon: Server }, ...only(admin, { to: '/pembaruan', label: 'Pembaruan', icon: ArrowUpCircle }),
     ] },
     { area: 'bantuan', name: 'Bantuan', items: [{ to: '/panduan', label: 'Pusat panduan', icon: BookOpen }] },
   ];

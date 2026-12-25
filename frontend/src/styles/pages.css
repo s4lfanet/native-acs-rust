@@ -233,3 +233,6 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .picker span{min-width:0;overflow-wrap:anywhere}
 .picker small{display:block;font-size:12px;color:var(--text-muted)}
 .logo-preview{max-width:220px;max-height:112px;margin-top:var(--s3);object-fit:contain}
+.bot form{display:flex;flex-direction:column;gap:var(--s3)}
+.bot ol{list-style:decimal;padding-left:20px}
+.bot .actions{justify-content:flex-end}
