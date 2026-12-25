@@ -7,15 +7,34 @@ const SIDE = 640;
 /** Batas panjang data URL; di bawah batas 256 KB di server. */
 const MAX_URL = 340_000;
 
-/** Perkecil di browser supaya berkas sebesar apa pun tetap ringan disimpan. */
+/** Buang pinggiran kosong (transparan atau warna polos) supaya logonya sendiri yang tampil besar. */
+function trim(img: ImageBitmap) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const w = (canvas.width = Math.max(1, Math.round(img.width * scale)));
+  const h = (canvas.height = Math.max(1, Math.round(img.height * scale)));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  // Warna latar diambil dari piksel kiri atas.
+  const blank = (i: number) => (px[3] < 16 ? px[i + 3] < 16 : [0, 1, 2, 3].every((c) => Math.abs(px[i + c] - px[c]) <= 12));
+  let left = w, top = h, right = -1, bottom = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (blank((y * w + x) * 4)) continue;
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = y;
+  }
+  return right < 0 ? { canvas, x: 0, y: 0, w, h } : { canvas, x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
+}
+
+/** Potong dan perkecil di browser supaya berkas sebesar apa pun tetap ringan disimpan. */
 async function shrink(file: File) {
-  const img = await createImageBitmap(file);
+  const cut = trim(await createImageBitmap(file));
   for (let side = SIDE; ; side = Math.round(side * 0.75)) {
-    const scale = Math.min(1, side / Math.max(img.width, img.height));
+    const scale = Math.min(1, side / Math.max(cut.w, cut.h));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.width = Math.max(1, Math.round(cut.w * scale));
+    canvas.height = Math.max(1, Math.round(cut.h * scale));
+    canvas.getContext('2d')!.drawImage(cut.canvas, cut.x, cut.y, cut.w, cut.h, 0, 0, canvas.width, canvas.height);
     const url = canvas.toDataURL('image/png');
     if (url.length <= MAX_URL || side <= 128) return url;
   }
