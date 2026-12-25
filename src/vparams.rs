@@ -359,7 +359,7 @@ fn pon_name(value: &str) -> Option<&'static str> {
 }
 
 /// Jenis PON dari bukti di parameter; `None` bila modem belum melaporkan apa pun yang relevan.
-fn pon_mode(params: &Map) -> Option<String> {
+pub(crate) fn pon_mode(params: &Map) -> Option<String> {
     const WAN: &str = "InternetGatewayDevice.WANDevice.*.";
     let access = first(
         params,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.9
+
+- **Operasi massal**: modem dipilih langsung dari daftar semua perangkat, dengan saringan Merek, Model, Jenis PON (GPON/EPON/XPON), Tag, dan pencarian. Tiap pilihan menampilkan jumlah modemnya; ada tombol Pilih semua.
+- Batas operasi massal naik dari 500 menjadi 2000 modem.
+
 ## 0.29.8
 
 - Perbaikan: setelah menghapus modem, preset tidak lagi melewatkan event berikutnya (SQLite memakai ulang `id` event yang terhapus).

@@ -371,12 +371,13 @@ export const TOPICS: Topic[] = [
       { title: 'Menjalankan operasi', body: [
         { steps: [
           'Pilih **Jenis aksi** dan isi kolomnya.',
-          'Isi target: tag, model, atau produsen. Biarkan **Hanya yang aktif** tercentang.',
+          'Di **Target**, saring daftar modem menurut **Merek**, **Model**, **Jenis PON** (GPON, EPON, XPON), **Tag**, atau kata cari. Angka di tiap pilihan adalah jumlah modemnya.',
+          'Centang modemnya, atau tekan **Pilih semua** untuk mengambil semua yang tampil.',
           'Tekan **Pratinjau target**. Periksa jumlah modem dan peringatannya.',
           'Tekan **Jalankan**, lalu setujui.',
         ] },
-        'Maksimal 500 modem per operasi. Modem dipanggil bertahap; yang tidak terjangkau mengerjakannya saat melapor, paling lama 24 jam.',
-        { warn: 'Uji pada satu modem dulu: beri tag `uji`, lalu pakai tag itu sebagai target.' },
+        'Jenis PON **Belum diketahui** berarti modem belum melaporkan parameter yang menunjukkan jenisnya. Maksimal 2000 modem per operasi. Modem dipanggil bertahap; yang tidak terjangkau mengerjakannya saat melapor, paling lama 24 jam.',
+        { warn: 'Uji pada satu modem dulu: centang satu modem saja, periksa hasilnya, baru jalankan ke yang lain.' },
       ] },
       { title: 'Pilihan aksi', body: [
         { rows: [

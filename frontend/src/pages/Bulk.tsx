@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, useLoad } from '../api';
 import { Badge, Card, Empty, Field, Loading, PageHead, Time, useAsk } from '../ui';
 import { loadFirmware } from './Firmware';
+import { Picker, type Target } from '../bulk/Picker';
 import { EMPTY_SET, SetFields, setBody, type SetValues } from '../bulk/SetFields';
 
 type Job = { id: number; action: string; label: string; total: number; cancelled: boolean; created_by: string; created_at: string; counts: Record<string, number> };
@@ -19,25 +20,31 @@ export const RESULT = new Map([['queued', ['queued', 'Antre']], ['running', ['ru
 
 export default function Bulk() {
   const firmware = useLoad(loadFirmware, []);
-  const tags = useLoad(() => api<{ tags: { tag: string; count: number }[] }>('/tags'), []);
+  const all = useLoad(() => api<{ devices: Target[]; max: number }>('/bulk/devices'), []);
   const jobs = useLoad(() => api<{ jobs: Job[] }>('/bulk'), [], true);
   const ask = useAsk();
   const [action, setAction] = useState('refresh');
   const [fw, setFw] = useState('');
   const [set, setSet] = useState<SetValues>(EMPTY_SET);
-  const [filter, setFilter] = useState({ tag: '', model: '', manufacturer: '', online_only: true, all: false });
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [note, setNote] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const change = (next: Partial<typeof filter>) => { setFilter({ ...filter, ...next }); setPreview(null); };
+  // Aksi tertentu hanya berlaku untuk sebagian modem; daftar pilihannya ikut dipersempit (sama dengan server).
+  const model = firmware.data?.firmware.find((f) => String(f.id) === fw)?.model.toLowerCase();
+  const rows = (all.data?.devices ?? []).filter((d) => action === 'uplink' ? d.manufacturer.toLowerCase().includes('huawei') : action !== 'firmware' || !model || d.product_class.toLowerCase() === model);
+  const devices = rows.filter((d) => picked.has(d.device_key)).map((d) => d.device_key);
+  const filter = { devices };
   const body = (expect?: number, confirm?: string) => ({ action, firmware_id: action === 'firmware' ? Number(fw) : null, set: setBody(action, set), filter, expect, confirm });
   const look = async (e: FormEvent) => {
     e.preventDefault();
+    if (!devices.length) { setPreview(null); setError('Pilih modem dulu di daftar Target.'); return; }
     try { setPreview(await api<Preview>('/bulk', { method: 'POST', body: body() })); setError(''); } catch (err) { setPreview(null); setError((err as Error).message); }
   };
   const run = async () => {
     if (!preview || busy) return;
-    const target = [filter.tag && 'tag ' + filter.tag, filter.model && 'model ' + filter.model, filter.manufacturer && 'produsen ' + filter.manufacturer, action === 'uplink' && 'hanya Huawei', filter.online_only && 'hanya yang aktif'].filter(Boolean).join(', ') || 'semua modem';
+    const target = `${devices.length} modem yang dipilih${note ? ` (${note})` : ''}`;
     const { name, text } = ACTIONS.get(action)!;
     const answer = await ask({ title: `${name} pada ${preview.count} modem?`, text: `Target: ${target}. ${text}`, ok: 'Jalankan', danger: action !== 'refresh', word: preview.confirm ?? undefined });
     if (!answer) return;
@@ -59,18 +66,8 @@ export default function Bulk() {
             </div>
           </section>
           <section className="group">
-            <header><h3>Target</h3><p>Isi minimal satu saringan, atau centang Semua modem.</p></header>
-            <div>
-              <div className="fields">
-                <Field label="Tag"><select value={filter.tag} onChange={(e) => change({ tag: e.target.value })}><option value="">Semua</option>{tags.data?.tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag}</option>)}</select></Field>
-                <Field label="Model"><input placeholder="product class" value={filter.model} onChange={(e) => change({ model: e.target.value })} /></Field>
-                <Field label="Produsen"><input placeholder="mis. ZTE" value={filter.manufacturer} onChange={(e) => change({ manufacturer: e.target.value })} /></Field>
-              </div>
-              <div className="checks">
-                <label><input type="checkbox" checked={filter.online_only} onChange={(e) => change({ online_only: e.target.checked })} />Hanya yang aktif</label>
-                <label><input type="checkbox" checked={filter.all} onChange={(e) => change({ all: e.target.checked })} />Semua modem</label>
-              </div>
-            </div>
+            <header><h3>Target</h3><p>Saring daftar, lalu centang modemnya atau tekan Pilih semua.{action === 'uplink' ? ' Hanya modem Huawei yang tampil.' : action === 'firmware' && model ? ' Hanya model yang cocok dengan firmware yang tampil.' : ''}</p></header>
+            {!all.data ? <Loading error={all.error} retry={all.reload} /> : <Picker rows={rows} picked={new Set(devices)} onPick={(next, text) => { setPicked(next); setNote(text); setPreview(null); }} />}
           </section>
           <div className="actions end"><button type="submit" className="btn primary">Pratinjau target</button></div>
         </form>

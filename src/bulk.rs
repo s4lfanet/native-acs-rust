@@ -1,6 +1,7 @@
 //! Firmware, aksi massal, dan factory reset. Aksi massal hanya membuat tugas di antrean;
 //! pemanggilan modemnya dibatasi oleh `wake`. Firmware hanya boleh dikirim ke model yang cocok.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path as FsPath, PathBuf};
 use std::pin::Pin;
 
@@ -27,7 +28,7 @@ use crate::cwmp::model::{AcsRequest, Download};
 use crate::tasks::NewTask;
 
 pub const MAX_FIRMWARE_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_TARGETS: usize = 500;
+const MAX_TARGETS: usize = 2000;
 const TASK_TTL: u64 = 24 * 3600;
 pub const FACTORY_CONFIRM: &str = "FACTORY RESET";
 
@@ -149,12 +150,12 @@ async fn targets(a: &Automation, f: &Filter, only: Only<'_>) -> Res<Vec<Target>>
     }
     if let Some(t) = &tag {
         cond(
-            "EXISTS (SELECT 1 FROM acs_device_tags t WHERE t.device_id = d.id AND LOWER(t.tag) = ?)",
+            "EXISTS (SELECT 1 FROM acs_device_tags t WHERE t.device_id = acs_devices.id AND LOWER(t.tag) = ?)",
             t,
         );
     }
     if let Some(m) = &model {
-        cond("LOWER(d.product_class) = ?", m);
+        cond("LOWER(product_class) = ?", m);
     }
     if let Some(m) = &maker {
         let part = m
@@ -162,14 +163,14 @@ async fn targets(a: &Automation, f: &Filter, only: Only<'_>) -> Res<Vec<Target>>
             .replace('%', "\\%")
             .replace('_', "\\_");
         cond(
-            "LOWER(d.manufacturer) LIKE ? ESCAPE '\\'",
+            "LOWER(manufacturer) LIKE ? ESCAPE '\\'",
             &format!("%{part}%"),
         );
     }
     match only {
         Only::Any => {}
-        Only::Model(m) => cond("LOWER(d.product_class) = ?", m),
-        Only::Huawei => cond("LOWER(d.manufacturer) LIKE ?", "%huawei%"),
+        Only::Model(m) => cond("LOWER(product_class) = ?", m),
+        Only::Huawei => cond("LOWER(manufacturer) LIKE ?", "%huawei%"),
     }
     if f.online_only {
         wanted.push(crate::devices::online_expr(a.d));
@@ -180,7 +181,7 @@ async fn targets(a: &Automation, f: &Filter, only: Only<'_>) -> Res<Vec<Target>>
         wanted.join(" AND ")
     };
     let sql = format!(
-        "SELECT d.id, d.device_key, d.product_class, d.manufacturer, d.data_model FROM acs_devices d WHERE {where_sql} ORDER BY d.device_key"
+        "SELECT id, device_key, product_class, manufacturer, data_model FROM acs_devices WHERE {where_sql} ORDER BY device_key"
     );
     let mut q = sqlx::query(a.sql(&sql));
     for b in &binds {
@@ -812,10 +813,87 @@ async fn download(
         .into_response()
 }
 
+/// Jenis PON per modem. Hanya parameter yang dipakai `pon_mode` yang diambil.
+async fn pon_types(a: &Automation) -> Res<HashMap<i64, String>> {
+    let rows = sqlx::query(a.sql(
+        "SELECT device_id, path, value FROM acs_parameters WHERE \
+         (path LIKE 'InternetGatewayDevice.WANDevice.%' AND (path LIKE '%Gpon%' OR path LIKE '%GPONInterface%' \
+          OR path LIKE '%Epon%' OR path LIKE '%EPONInterface%' OR path LIKE '%.WANAccessType' OR path LIKE '%.PONType')) \
+         OR path IN ('InternetGatewayDevice.DeviceInfo.X_HW_UpPortMode', 'InternetGatewayDevice.DeviceInfo.XponInterface.RXPower')",
+    ))
+    .fetch_all(&a.pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut params: HashMap<i64, BTreeMap<String, String>> = HashMap::new();
+    for r in &rows {
+        params
+            .entry(int(r, "device_id"))
+            .or_default()
+            .insert(text(r, "path"), text(r, "value"));
+    }
+    Ok(params
+        .into_iter()
+        .filter_map(|(id, p)| {
+            let mode = crate::vparams::pon_mode(&p)?;
+            matches!(mode.as_str(), "GPON" | "EPON" | "XPON").then_some((id, mode))
+        })
+        .collect())
+}
+
+/// Semua modem untuk dipilih di halaman Operasi massal. Saringannya dikerjakan di browser.
+async fn bulk_devices(State(s): State<Shared>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let pon = tryr!(pon_types(&a).await, fail);
+    let tags = tryr!(
+        sqlx::query(a.sql("SELECT device_id, tag FROM acs_device_tags ORDER BY tag"))
+            .fetch_all(&a.pool)
+            .await
+            .map_err(|e| e.to_string()),
+        fail
+    );
+    let mut tagged: HashMap<i64, Vec<String>> = HashMap::new();
+    for r in &tags {
+        tagged
+            .entry(int(r, "device_id"))
+            .or_default()
+            .push(text(r, "tag"));
+    }
+    let sql = format!(
+        "SELECT id, device_key, serial_number, manufacturer, product_class, model_name, \
+         (SELECT st.value FROM acs_device_state st WHERE st.device_id = acs_devices.id AND st.domain = 'wan.pppoe_username' AND st.valid) AS pppoe, \
+         CASE WHEN {} THEN 1 ELSE 0 END AS online FROM acs_devices ORDER BY device_key",
+        crate::devices::online_expr(a.d)
+    );
+    let rows = tryr!(
+        sqlx::query(a.sql(&sql))
+            .fetch_all(&a.pool)
+            .await
+            .map_err(|e| e.to_string()),
+        fail
+    );
+    let devices: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            let id = int(r, "id");
+            let class = text(r, "product_class");
+            let name = text(r, "model_name");
+            let model = if name.trim().is_empty() { &class } else { &name };
+            json!({
+                "device_key": text(r, "device_key"), "serial": text(r, "serial_number"),
+                "manufacturer": text(r, "manufacturer").trim(), "model": model.trim(), "product_class": class,
+                "pppoe": text(r, "pppoe"), "online": int(r, "online") == 1,
+                "pon": pon.get(&id), "tags": tagged.get(&id).map(Vec::as_slice).unwrap_or_default(),
+            })
+        })
+        .collect();
+    Json(json!({ "devices": devices, "max": MAX_TARGETS })).into_response()
+}
+
 /// Rute JSON biasa (ikut batas badan & waktu API).
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/bulk", get(bulk_list).post(bulk_create))
+        .route("/bulk/devices", get(bulk_devices))
         .route("/bulk/{id}", get(bulk_get))
         .route("/bulk/{id}/cancel", post(bulk_cancel))
         .route("/firmware", get(firmware_list))
