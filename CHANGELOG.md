@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.16
 
 - **Bot Telegram**: cek dan cari modem, ringkasan, daftar offline, redaman buruk, fault, peringatan otomatis; ambil data dan restart modem dengan konfirmasi (mati secara bawaan).
 - **Asisten AI**: tanya kondisi modem lewat web atau `/tanya` di Telegram (Anthropic, OpenAI, OpenRouter, atau layanan berformat OpenAI); hanya membaca data.
