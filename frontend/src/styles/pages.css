@@ -236,3 +236,6 @@ details>summary{cursor:pointer;overflow-wrap:anywhere}
 .bot form{display:flex;flex-direction:column;gap:var(--s3)}
 .bot ol{list-style:decimal;padding-left:20px}
 .bot .actions{justify-content:flex-end}
+.bot .chips{display:flex;gap:var(--s2);flex-wrap:wrap}
+.bot textarea{font-family:inherit;font-size:inherit}
+.bot .panel{display:flex;flex-direction:column;gap:var(--s3)}

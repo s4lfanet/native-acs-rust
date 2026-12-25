@@ -451,6 +451,7 @@ export const TOPICS: Topic[] = [
           'Kirim `/id` ke bot, masukkan angkanya ke **Chat ID yang diizinkan**, lalu **Simpan**.',
           'Tekan **Kirim pesan uji**.',
         ] },
+        'Di halaman yang sama bisa diatur penerima peringatan, ambang redaman, jumlah baris tiap daftar, dan teks tambahan `/help`.',
         'Server harus bisa membuka `api.telegram.org`. Token disimpan terenkripsi dan tidak ditampilkan lagi.',
       ] },
       { title: 'Perintah', body: [
@@ -467,7 +468,8 @@ export const TOPICS: Topic[] = [
     id: 'asisten-ai', title: 'Asisten AI', route: '/asisten-ai', admin: true, summary: 'Tanya kondisi modem dengan bahasa biasa.',
     sections: [
       { title: 'Mengaktifkan', body: [
-        { steps: ['Di **Bot & AI > Asisten AI**, pilih **Penyedia** dan isi **API key** serta **Model**.', 'Centang **Asisten AI aktif**, lalu **Simpan**.', 'Coba di kotak **Coba tanya**, atau kirim `/tanya` ke bot Telegram.'] },
+        { steps: ['Di **Bot & AI > Asisten AI**, pilih **Penyedia** dan isi **API key** serta **Model**.', 'Centang **Asisten AI aktif**, lalu **Simpan**.', 'Tekan **Tes koneksi**.', 'Coba di kotak **Coba tanya**, atau kirim `/tanya` ke bot Telegram.'] },
+        'Penyedia: Claude, OpenAI, Gemini, OpenRouter, Ollama di server sendiri, atau layanan lain berformat OpenAI. Bila penyedia atau **Base URL** diganti, API key harus diisi ulang.',
         'Asisten hanya membaca data. Biaya pemakaian ditagih oleh penyedia AI; **Batas pertanyaan per hari** menahannya.',
         { warn: 'Nama PPPoE, IP, SSID, dan redaman modem yang dibaca asisten dikirim ke penyedia AI. Sandi dan kunci tidak ikut dikirim.' },
       ] },
