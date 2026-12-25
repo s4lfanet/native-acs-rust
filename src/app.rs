@@ -227,7 +227,7 @@ async fn list_devices(
     Query(filter): Query<crate::device_filter::DeviceFilter>,
     Query(q): Query<PageQuery>,
 ) -> Response {
-    let per = q.per_page.unwrap_or(50).clamp(1, 200);
+    let per = q.per_page.unwrap_or(50).clamp(1, 1000);
     let page = q.page.unwrap_or(1).clamp(1, 1_000_000);
     let d = dialect(&s);
     let sql = filter.sql(d, s.cfg.auto_schema);

@@ -111,6 +111,7 @@ export const TOPICS: Topic[] = [
           ['Kondisi', 'punya tugas antre, tugas gagal, baru reboot, baru masuk, suhu 60 °C atau lebih, PPPoE tidak terbaca'],
           ['Tag', 'modem dengan tag tertentu, atau tanpa tag'],
         ] },
+        'Di bawah daftar, pilih **Tampilkan** 50, 100, 200, 500, atau 1000 modem per halaman. Pilihan ini diingat di peramban Anda.',
         'Saringan aktif tampil sebagai label. Klik tanda silang untuk melepas satu, atau **Reset saringan** untuk semuanya. Saringan tetap ada saat Anda kembali dari halaman modem.',
       ] },
       { title: 'Memberi tag ke banyak modem', body: [

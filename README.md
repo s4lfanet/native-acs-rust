@@ -68,7 +68,7 @@ curl -X POST $ACS/api/v1/auth/login -H 'Content-Type: application/json' \
 | `GET /faults?device_key=&code=` | galat dari modem |
 | `GET /profiles`, `GET /profiles/{key}` | profil vendor |
 
-Filter `GET /devices`: `q`, `online`, `presence` (`active|stale|offline`), `tag`, `rx` (`strong|good|weak|critical|none`), `vendor`, `model`, `version`, `page`, `per_page` (maks 200).
+Filter `GET /devices`: `q`, `online`, `presence` (`active|stale|offline`), `tag`, `rx` (`strong|good|weak|critical|none`), `vendor`, `model`, `version`, `page`, `per_page` (maks 1000).
 
 `device_key` berbentuk `OUI-ProductClass-Serial`, misalnya `F46D04-F670L-ZTEG16C4C1DD`. Nilai parameter rahasia (password, PSK) tidak pernah dikembalikan.
 

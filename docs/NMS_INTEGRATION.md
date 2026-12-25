@@ -6,7 +6,7 @@ Semua endpoint memakai `Authorization: Bearer <ACS_INTERNAL_TOKEN>`. NMS cukup m
 |---|---|
 | Kesehatan, versi, status CWMP/antrean | `GET /api/v1/status`, `GET /readyz` |
 | Ringkasan (jumlah perangkat/online/tugas) | `GET /api/v1/overview` |
-| Daftar perangkat (cari, online, paginasi ≤200) | `GET /api/v1/devices?q=&online=&page=&per_page=` |
+| Daftar perangkat (cari, online, paginasi ≤1000) | `GET /api/v1/devices?q=&online=&page=&per_page=` |
 | Detail + parameter non-rahasia | `GET /api/v1/devices/{device_key}?prefix=` |
 | Riwayat event Inform | `GET /api/v1/devices/{device_key}/events?limit=` |
 | Nilai ternormalisasi (optik, uptime, dst.) | `GET /api/v1/devices/{device_key}/state` |
