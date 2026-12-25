@@ -3,17 +3,22 @@ import { api } from '../api';
 import { setBranding, useBranding, type Branding as Saved } from '../branding';
 import { Card, Field } from '../ui';
 
-const SIDE = 256;
+const SIDE = 640;
+/** Batas panjang data URL; di bawah batas 256 KB di server. */
+const MAX_URL = 340_000;
 
 /** Perkecil di browser supaya berkas sebesar apa pun tetap ringan disimpan. */
 async function shrink(file: File) {
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, SIDE / Math.max(img.width, img.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(img.width * scale));
-  canvas.height = Math.max(1, Math.round(img.height * scale));
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/png');
+  for (let side = SIDE; ; side = Math.round(side * 0.75)) {
+    const scale = Math.min(1, side / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/png');
+    if (url.length <= MAX_URL || side <= 128) return url;
+  }
 }
 
 export default function Branding() {

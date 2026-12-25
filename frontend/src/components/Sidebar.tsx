@@ -72,7 +72,7 @@ export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; c
   return (
     <>
       <div className="side-head">
-        <NavLink to="/" className="brand" onClick={onPick} data-tip={tip(name)}>{logo ? <img src={logo} alt="" /> : <Logo />}<span title={name}>{name}</span></NavLink>
+        <NavLink to="/" className={logo ? 'brand stacked' : 'brand'} onClick={onPick} data-tip={tip(name)}>{logo ? <img src={logo} alt="" /> : <Logo />}<span title={name}>{name}</span></NavLink>
         {toggle}
       </div>
       <nav className="side-nav" aria-label="Menu utama">
