@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.15
 
 - **Menu samping**: logo tampil lebih besar dan nama perusahaan dekat di bawahnya; pinggiran kosong pada logo yang sudah tersimpan dipangkas otomatis.
 
