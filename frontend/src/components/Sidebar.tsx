@@ -5,7 +5,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { storage } from '../api';
 import type { Me } from '../types';
-import { useBranding } from '../branding';
+import { useBranding, useTrimmed } from '../branding';
 import { ThemeMenu } from './ThemeMenu';
 
 export type NavEntry = { to: string; label: string; icon: LucideIcon };
@@ -61,6 +61,7 @@ function useOpenGroups(active: string | undefined) {
 export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; compact: boolean; logout: () => void; toggle: ReactNode; onPick?: () => void }) {
   const tip = (label: string) => (compact ? label : undefined);
   const { company, logo } = useBranding();
+  const shown = useTrimmed(logo);
   const name = company || 'Native ACS';
   const { pathname } = useLocation();
   const groups = navFor(me);
@@ -72,7 +73,7 @@ export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; c
   return (
     <>
       <div className="side-head">
-        <NavLink to="/" className={logo ? 'brand stacked' : 'brand'} onClick={onPick} data-tip={tip(name)}>{logo ? <img src={logo} alt="" /> : <Logo />}<span title={name}>{name}</span></NavLink>
+        <NavLink to="/" className={logo ? 'brand stacked' : 'brand'} onClick={onPick} data-tip={tip(name)}>{logo ? <img src={shown} alt="" /> : <Logo />}<span title={name}>{name}</span></NavLink>
         {toggle}
       </div>
       <nav className="side-nav" aria-label="Menu utama">

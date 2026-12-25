@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.15
+
+- **Menu samping**: logo tampil lebih besar dan nama perusahaan dekat di bawahnya; pinggiran kosong pada logo yang sudah tersimpan dipangkas otomatis.
+
 ## 0.29.14
 
 - **Daftar perangkat**: jumlah modem per halaman bisa dipilih 50, 100, 200, 500, atau 1000; pilihan diingat di peramban.
