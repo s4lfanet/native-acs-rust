@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.12
 
 - Logo perusahaan naik ke paling atas menu dan rapat dengan nama; ruang kosong di sekeliling berkas logo dipotong otomatis saat diunggah.
 
