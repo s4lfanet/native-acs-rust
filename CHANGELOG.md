@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.10
 
 - **Identitas perusahaan**: admin bisa mengisi nama dan mengunggah logo di Pengaturan; keduanya tampil di menu samping.
 
