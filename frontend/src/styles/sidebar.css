@@ -35,18 +35,18 @@
 .side-links a:hover{color:var(--sidebar-text-active);text-decoration:underline}
 .drawer .side-links a{min-height:44px}
 
-/* Logo perusahaan: besar, nama di bawahnya. Tombol tutup naik ke baris sendiri agar tidak menimpa logo. */
-.side-head:has(.brand.stacked){flex-direction:column-reverse;align-items:stretch;gap:0;padding-top:var(--s2);padding-bottom:var(--s3)}
-.side-head:has(.brand.stacked) .side-toggle{align-self:flex-end}
-.brand.stacked{flex-direction:column;gap:var(--s2);padding:0;text-align:center;font-size:16px}
-.brand.stacked img{width:100%;max-width:220px;height:auto;max-height:96px;border-radius:0}
+/* Logo perusahaan: besar di paling atas, nama rapat di bawahnya. Tombol ciutkan/tutup menumpang di pojok. */
+.side-head:has(.brand.stacked){position:relative;flex-direction:column;align-items:stretch;gap:0;padding-top:var(--s3);padding-bottom:var(--s2)}
+.side-head:has(.brand.stacked) .side-toggle{position:absolute;top:2px;right:2px}
+.brand.stacked{flex-direction:column;gap:2px;min-height:0;padding:0;text-align:center;font-size:16px}
+.brand.stacked img{width:auto;max-width:184px;height:auto;max-height:88px;min-width:120px;object-fit:contain;border-radius:0}
 
 /* Hanya ikon. Nama tetap ada untuk pembaca layar dan tooltip. */
 [data-sidebar=closed] .sidebar :is(.brand span,.navitem>span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [data-sidebar=closed] .sidebar .side-head{flex-direction:column;justify-content:center;padding:var(--s4) 0 var(--s1)}
 [data-sidebar=closed] .sidebar .brand{padding:0}
-[data-sidebar=closed] .sidebar .brand.stacked img{width:40px;height:40px}
-[data-sidebar=closed] .sidebar .side-head .side-toggle{align-self:center}
+[data-sidebar=closed] .sidebar .brand.stacked img{width:40px;min-width:0;height:40px}
+[data-sidebar=closed] .sidebar .side-head .side-toggle{position:static;align-self:center}
 [data-sidebar=closed] .sidebar .navitem{justify-content:center;padding:0}
 [data-sidebar=closed] .sidebar .side-nav{gap:var(--s3)}
 [data-sidebar=closed] .sidebar .side-nav section+section{border-top:1px solid var(--sidebar-border);padding-top:var(--s3)}
