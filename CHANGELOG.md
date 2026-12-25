@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.10
+
+- **Identitas perusahaan**: admin bisa mengisi nama dan mengunggah logo di Pengaturan; keduanya tampil di menu samping.
+
 ## 0.29.9
 
 - **Operasi massal**: modem dipilih langsung dari daftar semua perangkat, dengan saringan Merek, Model, Jenis PON (GPON/EPON/XPON), Tag, dan pencarian. Tiap pilihan menampilkan jumlah modemnya; ada tombol Pilih semua.

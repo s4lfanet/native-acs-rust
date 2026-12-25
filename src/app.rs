@@ -77,6 +77,7 @@ pub fn router(state: Shared) -> Router {
         )
         .merge(crate::automation_api::routes())
         .merge(crate::bulk::routes())
+        .merge(crate::branding::routes())
         .merge(crate::portmap::routes())
         .merge(crate::wan::routes())
         .merge(crate::system::routes())
