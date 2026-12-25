@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.11
+
+- Logo perusahaan di menu samping jauh lebih besar, dengan nama di bawahnya; unggahan baru disimpan lebih tajam.
+
 ## 0.29.10
 
 - **Identitas perusahaan**: admin bisa mengisi nama dan mengunggah logo di Pengaturan; keduanya tampil di menu samping.
