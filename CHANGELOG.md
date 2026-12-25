@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.14
 
 - **Daftar perangkat**: jumlah modem per halaman bisa dipilih 50, 100, 200, 500, atau 1000; pilihan diingat di peramban.
 
