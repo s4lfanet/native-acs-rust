@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.16
+
+- **Bot Telegram**: cek dan cari modem, ringkasan, daftar offline, redaman buruk, fault, peringatan otomatis; ambil data dan restart modem dengan konfirmasi (mati secara bawaan).
+- **Asisten AI**: tanya kondisi modem lewat web atau `/tanya` di Telegram (Anthropic, OpenAI, OpenRouter, atau layanan berformat OpenAI); hanya membaca data.
+- **Menu samping** disusun ulang: Perangkat (termasuk Operasi massal), Konfigurasi, Bot & AI, dan Sistem.
+
 ## 0.29.15
 
 - **Menu samping**: logo tampil lebih besar dan nama perusahaan dekat di bawahnya; pinggiran kosong pada logo yang sudah tersimpan dipangkas otomatis.

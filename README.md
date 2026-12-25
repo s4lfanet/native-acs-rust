@@ -217,6 +217,10 @@ Koneksi lewat `http://` tidak terenkripsi. Dari luar jaringan sendiri, gunakan H
 
 </details>
 
+## Bot Telegram dan asisten AI
+
+Diatur dari web (**Bot & AI**, khusus admin). Bot menjawab cek modem, redaman, offline, dan fault; asisten AI hanya membaca data. Langkahnya ada di **Pusat panduan**.
+
 ## Pemasangan dan perawatan
 
 <details>

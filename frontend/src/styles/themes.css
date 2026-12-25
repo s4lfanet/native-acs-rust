@@ -14,6 +14,7 @@
 :root[data-theme=dark][data-area=manajemen],:root[data-theme=dark] [data-area=manajemen]{--primary:#4cc3d9;--primary-hover:#76d4e5;--primary-active:#a0e2ef;--primary-soft:#0f2c33;--primary-border:#1f5661;}
 :root[data-theme=dark][data-area=otomasi],:root[data-theme=dark] [data-area=otomasi]{--primary:#ec8cc9;--primary-hover:#f2abd9;--primary-active:#f7c9e7;--primary-soft:#361a2d;--primary-border:#6b3057;}
 :root[data-theme=dark][data-area=pemeliharaan],:root[data-theme=dark] [data-area=pemeliharaan]{--primary:#a39dff;--primary-hover:#bbb6ff;--primary-active:#d2cfff;--primary-soft:#211f42;--primary-border:#413c7d;}
+:root[data-theme=dark][data-area=integrasi],:root[data-theme=dark] [data-area=integrasi]{--primary:#5fd39a;--primary-hover:#85dfb3;--primary-active:#abeacb;--primary-soft:#112e20;--primary-border:#22593d;}
 :root[data-theme=dark][data-area=administrasi],:root[data-theme=dark] [data-area=administrasi]{--primary:#a9b8cc;--primary-hover:#c2cddd;--primary-active:#d9e0ea;--primary-soft:#222a35;--primary-border:#414e61;}
 /* Sebelum skrip berjalan: perangkat bermode gelap langsung mendapat latar gelap. */
 @media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;--background:#0d1117;--text-primary:#eef1f6}}
