@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.13
 
 - Bagian bawah menu samping diringkas: Akun saya, tema, dan Keluar jadi satu baris; Telegram dan Saweria sejajar.
 
