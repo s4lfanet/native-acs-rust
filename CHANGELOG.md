@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.11
 
 - Logo perusahaan di menu samping jauh lebih besar, dengan nama di bawahnya; unggahan baru disimpan lebih tajam.
 
