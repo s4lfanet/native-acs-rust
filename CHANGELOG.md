@@ -1,5 +1,10 @@
 # Changelog
 
+## Belum dirilis
+
+- **Bot Telegram**: penerima peringatan terpisah, ambang redaman, jumlah baris tiap daftar, teks tambahan `/help`, dan indikator status.
+- **Asisten AI**: pilihan Gemini dan Ollama, tombol Tes koneksi, instruksi tambahan, batas panjang jawaban, dan tautan membuat API key. API key dihapus bila penyedia atau alamat diganti.
+
 ## 0.29.16
 
 - **Bot Telegram**: cek dan cari modem, ringkasan, daftar offline, redaman buruk, fault, peringatan otomatis; ambil data dan restart modem dengan konfirmasi (mati secara bawaan).
