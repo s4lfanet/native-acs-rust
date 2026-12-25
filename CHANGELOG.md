@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.9
 
 - **Operasi massal**: modem dipilih langsung dari daftar semua perangkat, dengan saringan Merek, Model, Jenis PON (GPON/EPON/XPON), Tag, dan pencarian. Tiap pilihan menampilkan jumlah modemnya; ada tombol Pilih semua.
 - Batas operasi massal naik dari 500 menjadi 2000 modem.
