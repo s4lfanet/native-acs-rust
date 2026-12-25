@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+
+- Bagian bawah menu samping diringkas: Akun saya, tema, dan Keluar jadi satu baris; Telegram dan Saweria sejajar.
+
 ## 0.29.12
 
 - Logo perusahaan naik ke paling atas menu dan rapat dengan nama; ruang kosong di sekeliling berkas logo dipotong otomatis saat diunggah.

@@ -93,15 +93,16 @@ export function SidebarBody({ me, compact, logout, toggle, onPick }: { me: Me; c
         })}
       </nav>
       <div className="side-foot">
-        <ul>
+        {/* Satu baris: akun, tema, keluar. Di rel ikon ketiganya tersusun ke bawah. */}
+        <ul className="side-actions">
           {!me.machine_token && item({ to: '/akun', label: 'Akun saya', icon: UserCog })}
-          <li><ThemeMenu buttonClass="navitem" size={19} text tip={compact} /></li>
-          <li><button type="button" className="navitem" data-tip={tip('Keluar')} onClick={logout}><LogOut size={19} strokeWidth={1.75} aria-hidden="true" /><span>Keluar</span></button></li>
+          <li className="side-icon"><ThemeMenu buttonClass="navitem" size={19} tip={compact} /></li>
+          <li className="side-icon"><button type="button" className="navitem" aria-label="Keluar" title={compact ? undefined : 'Keluar'} data-tip={tip('Keluar')} onClick={logout}><LogOut size={19} strokeWidth={1.75} aria-hidden="true" /></button></li>
         </ul>
         {!compact && (
           <div className="side-links">
-            <a href="https://t.me/+WLSqwbXk59UxM2I1" target="_blank" rel="noopener noreferrer"><Send size={14} aria-hidden="true" />Grup Telegram Salfanet</a>
-            <a href="https://saweria.co/salfanetradius" target="_blank" rel="noopener noreferrer"><Heart size={14} aria-hidden="true" />Dukung project (Saweria)</a>
+            <a href="https://t.me/+WLSqwbXk59UxM2I1" target="_blank" rel="noopener noreferrer" aria-label="Grup Telegram Salfanet"><Send size={14} aria-hidden="true" />Telegram</a>
+            <a href="https://saweria.co/salfanetradius" target="_blank" rel="noopener noreferrer" aria-label="Dukung project lewat Saweria"><Heart size={14} aria-hidden="true" />Saweria</a>
           </div>
         )}
       </div>
