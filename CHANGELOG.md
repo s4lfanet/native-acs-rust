@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.29.18
 
 - **NBI**: kata sandi (token) bisa ditampilkan lagi setelah memasukkan kata sandi login admin. Token yang dibuat sebelum versi ini perlu diganti sekali.
 
