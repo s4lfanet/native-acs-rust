@@ -1150,6 +1150,54 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
             StatusCode::OK
         );
     }
+    // tampilkan lagi: admin yang login, dengan mengetik sandinya sendiri
+    let shown = b["password"].clone();
+    let admin_pw = ["kata", "sandi", "admin", "uji"].join("-");
+    api(
+        &s,
+        "POST",
+        "/users",
+        TOKEN,
+        json!({ "username": "admin-uji", "password": admin_pw, "role": "admin" }),
+    )
+    .await;
+    let (_, sess) = api(
+        &s,
+        "POST",
+        "/auth/login",
+        "",
+        json!({ "username": "admin-uji", "password": admin_pw }),
+    )
+    .await;
+    let admin = sess["token"].as_str().unwrap().to_string();
+    let ask = |pw: &str| json!({ "password": pw });
+    let url = "/settings/nbi/reveal";
+    let (st, got) = api(&s, "POST", url, &admin, ask(&admin_pw)).await;
+    assert_eq!(st, StatusCode::OK, "{got}");
+    assert_eq!(got["password"], shown);
+    assert_eq!(
+        api(&s, "POST", url, TOKEN, ask(&admin_pw)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        api(&s, "POST", url, &op, ask(&pw)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    for _ in 0..5 {
+        let (st, got) = api(&s, "POST", url, &admin, ask("salah-sekali")).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+        assert!(got.get("password").is_none());
+    }
+    assert_eq!(
+        api(&s, "POST", url, &admin, ask(&admin_pw)).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // halaman login tidak ikut terkunci
+    let again = json!({ "username": "admin-uji", "password": admin_pw });
+    assert_eq!(
+        api(&s, "POST", "/auth/login", "", again).await.0,
+        StatusCode::OK
+    );
     assert_eq!(
         api(&s, "DELETE", "/settings/nbi", TOKEN, Value::Null)
             .await

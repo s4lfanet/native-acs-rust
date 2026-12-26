@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
@@ -27,6 +27,7 @@ pub fn routes() -> Router<Shared> {
         .route("/settings", get(settings_get).put(settings_put))
         .route("/settings/cwmp", put(cwmp_put))
         .route("/settings/nbi", post(nbi_enable).delete(nbi_disable))
+        .route("/settings/nbi/reveal", post(nbi_reveal))
         .route("/settings/virtual-parameters", get(vp_get).put(vp_put))
         .route(
             "/devices/{key}/workflows",
@@ -112,6 +113,7 @@ async fn settings_get(State(s): State<Shared>) -> Response {
         "cwmp_enabled": s.cwmp.is_some(),
         "connreq_user": a.server.connreq.as_ref().map(|c| &c.0),
         "secret_encryption": a.cipher.is_some(),
+        "nbi_revealable": !tryr!(a.setting(crate::nbi::ENC_SETTING).await, fail).unwrap_or_default().is_empty(),
         "nbi_enabled": !tryr!(a.setting(crate::nbi::HASH_SETTING).await, fail).unwrap_or_default().is_empty(),
     }))
     .into_response()
@@ -203,6 +205,13 @@ async fn nbi_enable(State(s): State<Shared>, Extension(who): Extension<Principal
             .await,
         fail
     );
+    // Tanpa kunci enkripsi, salinan lama dikosongkan: sandi hanya tampil sekali.
+    let enc = a.cipher.as_ref().map(|c| c.encrypt(&password));
+    tryr!(
+        a.set_setting(crate::nbi::ENC_SETTING, enc.as_deref().unwrap_or(""))
+            .await,
+        fail
+    );
     tracing::info!(by = %who.username, "NBI diaktifkan / kata sandi diganti");
     Json(json!({ "password": password })).into_response()
 }
@@ -210,8 +219,66 @@ async fn nbi_enable(State(s): State<Shared>, Extension(who): Extension<Principal
 async fn nbi_disable(State(s): State<Shared>, Extension(who): Extension<Principal>) -> Response {
     let a = tryr!(ctx(&s), |r| r);
     tryr!(a.set_setting(crate::nbi::HASH_SETTING, "").await, fail);
+    tryr!(a.set_setting(crate::nbi::ENC_SETTING, "").await, fail);
     tracing::info!(by = %who.username, "NBI dinonaktifkan");
     Json(json!({ "nbi_enabled": false })).into_response()
+}
+
+#[derive(Deserialize)]
+struct RevealBody {
+    password: String,
+}
+
+/// Tampilkan lagi kata sandi NBI. Selain peran admin, wajib mengetik sandi login sendiri.
+async fn nbi_reveal(
+    State(s): State<Shared>,
+    Extension(who): Extension<Principal>,
+    Json(b): Json<RevealBody>,
+) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let refuse = |code: StatusCode, m: &str| (code, Json(json!({ "error": m }))).into_response();
+    let Some(uid) = who.user_id else {
+        return refuse(
+            StatusCode::BAD_REQUEST,
+            "hanya bisa dari akun yang login di web",
+        );
+    };
+    match crate::auth::confirm_password(&s.pool, a.d, uid, &who.username, &b.password).await {
+        Ok(()) => {}
+        // Bukan 401: sesi masih sah, hanya sandi konfirmasi yang salah.
+        Err(crate::auth::AuthError::Invalid) => {
+            tracing::warn!(by = %who.username, "konfirmasi sandi untuk melihat sandi NBI gagal");
+            return refuse(StatusCode::BAD_REQUEST, "kata sandi login salah");
+        }
+        Err(crate::auth::AuthError::Locked(n)) => {
+            return refuse(
+                StatusCode::TOO_MANY_REQUESTS,
+                &format!("terlalu banyak percobaan; coba lagi dalam {n} detik"),
+            );
+        }
+        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+    let stored = tryr!(a.setting(crate::nbi::ENC_SETTING).await, fail).unwrap_or_default();
+    let hash = tryr!(a.setting(crate::nbi::HASH_SETTING).await, fail).unwrap_or_default();
+    let password = a
+        .cipher
+        .as_ref()
+        .and_then(|c| c.decrypt(&stored))
+        .filter(|p| crate::nbi::hash(p) == hash);
+    match password {
+        Some(password) => {
+            tracing::info!(by = %who.username, "sandi NBI ditampilkan");
+            (
+                [(header::CACHE_CONTROL, "no-store")],
+                Json(json!({ "password": password })),
+            )
+                .into_response()
+        }
+        None => refuse(
+            StatusCode::CONFLICT,
+            "kata sandi ini tidak bisa ditampilkan lagi; ganti kata sandi NBI sekali",
+        ),
+    }
 }
 
 async fn vp_get(State(s): State<Shared>) -> Response {

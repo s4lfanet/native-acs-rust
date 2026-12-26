@@ -7,7 +7,7 @@ import Import from '../settings/Import';
 import Cwmp from '../settings/Cwmp';
 import Branding from '../settings/Branding';
 
-type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; cwmp_enabled: boolean; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean };
+type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; cwmp_enabled: boolean; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean; nbi_revealable: boolean };
 
 export default function SettingsPage() {
   const { data, error, reload } = useLoad(() => api<Settings>('/settings'), []);
@@ -61,7 +61,7 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
           </Card>
         </section>
         {admin && data.cwmp_enabled && <section id="set-cwmp"><Cwmp user={data.cwmp_user} changed={saved} /></section>}
-        {admin && <section id="set-nbi"><Nbi enabled={data.nbi_enabled} changed={saved} /></section>}
+        {admin && <section id="set-nbi"><Nbi enabled={data.nbi_enabled} revealable={data.nbi_revealable} changed={saved} /></section>}
         {admin && <section id="set-virtual"><Virtual /></section>}
         {admin && <section id="set-impor"><Import /></section>}
         <section id="set-server">
