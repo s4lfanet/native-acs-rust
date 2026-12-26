@@ -263,6 +263,28 @@ async fn password_matches(
         .map_err(|e| AuthError::Db(e.to_string()))
 }
 
+/// Konfirmasi ulang sandi pengguna yang sedang login sebelum menampilkan rahasia. Percobaan salah dikunci
+/// terpisah dari login, sehingga salah ketik di sini tidak mengunci halaman masuk.
+pub async fn confirm_password(
+    pool: &AnyPool,
+    d: Dialect,
+    user_id: i64,
+    username: &str,
+    password: &str,
+) -> Result<(), AuthError> {
+    const KEY: &str = "konfirmasi";
+    let left = locked_for(KEY, username);
+    if left > 0 {
+        return Err(AuthError::Locked(left));
+    }
+    if !password_matches(pool, d, user_id, password).await? {
+        record_failure(KEY, username);
+        return Err(AuthError::Invalid);
+    }
+    clear_failures(KEY, username);
+    Ok(())
+}
+
 /// Ada akun mana pun yang masih memakai sandi bawaan. Gagal membaca dianggap ada.
 pub async fn any_default_password(pool: &AnyPool, d: Dialect) -> bool {
     let Ok(rows) = sqlx::query("SELECT id FROM acs_users")
