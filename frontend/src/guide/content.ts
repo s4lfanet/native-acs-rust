@@ -499,6 +499,7 @@ export const TOPICS: Topic[] = [
           'Tekan **Aktifkan NBI**.',
           'Salin kata sandinya saat itu juga. Kata sandi hanya tampil sekali.',
           'Di aplikasi lain isi alamat NBI yang tertulis, nama pengguna bebas, dan kata sandi tadi.',
+          'Untuk melihatnya lagi, tekan **Tampilkan** lalu masukkan kata sandi login Anda.',
         ] },
         'Port NBI sama dengan web ini, bukan `7557` seperti GenieACS. **Ganti kata sandi** memutus aplikasi yang memakai kata sandi lama.',
       ] },

@@ -25,6 +25,8 @@ use crate::tasks::NewTask;
 use crate::vparams::{self, VirtualParam};
 
 pub const HASH_SETTING: &str = "nbi_password_hash";
+/// Salinan terenkripsi, hanya untuk ditampilkan lagi kepada admin. Autentikasi tetap memakai hash.
+pub const ENC_SETTING: &str = "nbi_password_enc";
 const DEFAULT_LIMIT: usize = 1000;
 const MAX_NAMES: usize = 64;
 const BY: &str = "nbi";

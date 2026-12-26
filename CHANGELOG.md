@@ -1,5 +1,9 @@
 # Changelog
 
+## Belum dirilis
+
+- **NBI**: kata sandi (token) bisa ditampilkan lagi setelah memasukkan kata sandi login admin. Token yang dibuat sebelum versi ini perlu diganti sekali.
+
 ## 0.29.17
 
 - **Bot Telegram**: penerima peringatan terpisah, ambang redaman, jumlah baris tiap daftar, teks tambahan `/help`, dan indikator status.
