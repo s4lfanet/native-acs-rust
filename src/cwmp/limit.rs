@@ -1,11 +1,12 @@
-//! Pembatas per alamat IP untuk endpoint CWMP (Phase 13).
+//! Pembatas untuk endpoint CWMP (Phase 13).
 //!
-//! - Inform per menit per IP (jendela tetap). Melindungi DB dari CPE yang Inform berulang
-//!   (bug firmware) atau banjir permintaan. 0 = mati.
+//! - Inform per menit per modem (jendela tetap). Melindungi DB dari CPE yang Inform berulang
+//!   (bug firmware). Sengaja bukan per IP: ratusan modem di balik satu NAT harus tetap
+//!   diterima. 0 = mati.
 //! - Blokir sementara IP yang gagal autentikasi berkali-kali (tebak kata sandi ACS).
 //!
 //! Data hanya di memori dan dibatasi ukurannya; bila penuh, entri yang sudah kedaluwarsa
-//! dibuang dulu, lalu IP baru tidak dibatasi (gagal-terbuka) dan dihitung di metrik —
+//! dibuang dulu, lalu entri baru tidak dibatasi (gagal-terbuka) dan dihitung di metrik —
 //! lebih baik daripada menolak semua modem karena tabel penuh.
 
 use std::collections::HashMap;
@@ -48,8 +49,6 @@ impl Default for LimitConfig {
 
 #[derive(Debug)]
 struct Entry {
-    window_start: Instant,
-    informs: u32,
     fail_start: Instant,
     fails: u32,
     blocked_until: Option<Instant>,
@@ -58,8 +57,6 @@ struct Entry {
 impl Entry {
     fn new(now: Instant) -> Self {
         Self {
-            window_start: now,
-            informs: 0,
             fail_start: now,
             fails: 0,
             blocked_until: None,
@@ -67,9 +64,22 @@ impl Entry {
     }
 
     fn expired(&self, now: Instant) -> bool {
-        now.duration_since(self.window_start) >= WINDOW
-            && now.duration_since(self.fail_start) >= FAIL_WINDOW
+        now.duration_since(self.fail_start) >= FAIL_WINDOW
             && self.blocked_until.is_none_or(|b| now >= b)
+    }
+}
+
+/// Hitungan Inform satu modem dalam jendela berjalan.
+#[derive(Debug)]
+struct Window {
+    start: Instant,
+    informs: u32,
+    rejected: u32,
+}
+
+impl Window {
+    fn expired(&self, now: Instant) -> bool {
+        now.duration_since(self.start) >= WINDOW
     }
 }
 
@@ -83,6 +93,7 @@ pub enum Verdict {
 pub struct PeerLimiter {
     cfg: LimitConfig,
     map: Mutex<HashMap<IpAddr, Entry>>,
+    informs: Mutex<HashMap<String, Window>>,
 }
 
 impl PeerLimiter {
@@ -90,6 +101,7 @@ impl PeerLimiter {
         Self {
             cfg,
             map: Mutex::new(HashMap::new()),
+            informs: Mutex::new(HashMap::new()),
         }
     }
 
@@ -161,29 +173,50 @@ impl PeerLimiter {
         }
     }
 
-    /// Satu Inform (awal sesi) dari IP ini. `None` = tabel penuh (tidak dibatasi).
-    pub fn inform(&self, ip: IpAddr, now: Instant) -> Option<Verdict> {
+    /// Satu Inform (awal sesi) dari modem ini. `None` = tabel penuh (tidak dibatasi).
+    pub fn inform(&self, device: &str, now: Instant) -> Option<Verdict> {
         let max = self.cfg.informs_per_min;
         if max == 0 {
             return Some(Verdict::Allow);
         }
-        self.with_entry(ip, now, |e| {
-            if now.duration_since(e.window_start) >= WINDOW {
-                e.window_start = now;
-                e.informs = 0;
+        let mut map = self.informs.lock().unwrap_or_else(|e| e.into_inner());
+        if !map.contains_key(device) && map.len() >= self.cfg.max_entries {
+            map.retain(|_, w| !w.expired(now));
+            if map.len() >= self.cfg.max_entries {
+                return None;
             }
-            if e.informs >= max {
-                let left = WINDOW.saturating_sub(now.duration_since(e.window_start));
-                return Verdict::Limited(left.as_secs().max(1));
-            }
-            e.informs += 1;
-            Verdict::Allow
-        })
+        }
+        let w = map.entry(device.to_string()).or_insert(Window {
+            start: now,
+            informs: 0,
+            rejected: 0,
+        });
+        if w.expired(now) {
+            w.start = now;
+            w.informs = 0;
+            w.rejected = 0;
+        }
+        if w.informs >= max {
+            w.rejected = w.rejected.saturating_add(1);
+            let left = WINDOW.saturating_sub(now.duration_since(w.start));
+            return Some(Verdict::Limited(left.as_secs().max(1)));
+        }
+        w.informs += 1;
+        Some(Verdict::Allow)
+    }
+
+    /// `true` bila penolakan terakhir adalah yang pertama di jendela ini (cukup sekali di log).
+    pub fn first_rejection(&self, device: &str) -> bool {
+        let map = self.informs.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(device).is_some_and(|w| w.rejected == 1)
     }
 
     pub fn sweep(&self, now: Instant) {
         let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
         map.retain(|_, e| !e.expired(now));
+        drop(map);
+        let mut informs = self.informs.lock().unwrap_or_else(|e| e.into_inner());
+        informs.retain(|_, w| !w.expired(now));
     }
 
     pub fn len(&self) -> usize {
@@ -211,25 +244,28 @@ mod tests {
     }
 
     #[test]
-    fn informs_limited_per_window_and_reset() {
+    fn informs_limited_per_device_and_reset() {
         let l = PeerLimiter::new(LimitConfig {
             informs_per_min: 3,
             ..Default::default()
         });
         let t = Instant::now();
         for _ in 0..3 {
-            assert_eq!(l.inform(ip(1), t), Some(Verdict::Allow));
+            assert_eq!(l.inform("a", t), Some(Verdict::Allow));
         }
         assert!(matches!(
-            l.inform(ip(1), t + Duration::from_secs(10)),
+            l.inform("a", t + Duration::from_secs(10)),
             Some(Verdict::Limited(50))
         ));
+        assert!(l.first_rejection("a"));
+        l.inform("a", t + Duration::from_secs(11));
+        assert!(!l.first_rejection("a"));
         assert_eq!(
-            l.inform(ip(2), t),
+            l.inform("b", t),
             Some(Verdict::Allow),
-            "IP lain tidak terpengaruh"
+            "modem lain tidak terpengaruh"
         );
-        assert_eq!(l.inform(ip(1), t + WINDOW), Some(Verdict::Allow));
+        assert_eq!(l.inform("a", t + WINDOW), Some(Verdict::Allow));
     }
 
     #[test]
@@ -241,7 +277,7 @@ mod tests {
         });
         let t = Instant::now();
         for _ in 0..1000 {
-            assert_eq!(l.inform(ip(1), t), Some(Verdict::Allow));
+            assert_eq!(l.inform("a", t), Some(Verdict::Allow));
             assert!(!l.auth_failed(ip(1), t));
         }
         assert!(l.is_empty());
@@ -291,11 +327,10 @@ mod tests {
             ..Default::default()
         });
         let t = Instant::now();
-        l.inform(ip(1), t);
-        l.inform(ip(2), t);
-        assert_eq!(l.inform(ip(3), t), None);
-        // Setelah entri lama kedaluwarsa, IP baru dapat tempat.
-        assert_eq!(l.inform(ip(3), t + FAIL_WINDOW), Some(Verdict::Allow));
-        assert!(l.len() <= 2);
+        l.inform("a", t);
+        l.inform("b", t);
+        assert_eq!(l.inform("c", t), None);
+        // Setelah entri lama kedaluwarsa, modem baru dapat tempat.
+        assert_eq!(l.inform("c", t + WINDOW), Some(Verdict::Allow));
     }
 }

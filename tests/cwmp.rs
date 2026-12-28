@@ -835,10 +835,10 @@ fn base64_encode(s: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(s)
 }
 
-// ---------- Phase 13: pembatasan per IP ----------
+// ---------- Phase 13: pembatasan ----------
 
 #[tokio::test]
-async fn informs_rate_limited_per_ip() {
+async fn informs_rate_limited_per_device_not_per_ip() {
     use salfanet_acs::cwmp::limit::LimitConfig;
     let st = state_limited(
         TestQueue::with(vec![]),
@@ -858,11 +858,14 @@ async fn informs_rate_limited_per_ip() {
     }
     let r = post(&st, "10.0.8.1:1", None, None, &x).await;
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
-    // IP lain tetap dilayani.
-    assert_eq!(
-        post(&st, "10.0.8.2:1", None, None, &x).await.status,
-        StatusCode::OK
-    );
+    // Modem lain dari IP yang sama (di balik NAT) tetap dilayani.
+    for n in 0..50 {
+        let other = inform_xml("SOAP-ENV", 0, &format!("N{n}"), true, &["2 PERIODIC"]);
+        assert_eq!(
+            post(&st, "10.0.8.1:1", None, None, &other).await.status,
+            StatusCode::OK
+        );
+    }
     assert_eq!(
         st.metrics
             .rate_limited

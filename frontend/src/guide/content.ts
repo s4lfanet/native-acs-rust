@@ -66,9 +66,9 @@ export const TOPICS: Topic[] = [
     sections: [
       { title: 'Arti status modem', body: [
         { rows: [
-          ['Aktif', 'Inform terakhir kurang dari 2 jam lalu'],
-          ['Terlambat', 'Inform terakhir 2 sampai 24 jam lalu'],
-          ['Offline', 'tidak ada Inform lebih dari 24 jam'],
+          ['Aktif', 'melapor dalam dua kali interval Inform + 1 menit (interval 5 menit: 11 menit)'],
+          ['Terlambat', 'lewat batas Aktif (interval 5 menit: 11 sampai 33 menit)'],
+          ['Offline', 'diam lebih lama lagi (interval 5 menit: lebih dari 33 menit). Tanpa data interval: batasnya 2 jam dan 24 jam'],
         ] },
         'Klik angkanya untuk membuka daftar modem dengan status itu.',
         { warn: 'Status ini menunjukkan modem melapor ke ACS atau tidak. Internet pelanggan bisa saja normal walaupun modem berstatus Offline, misalnya karena URL ACS di modem salah.' },
