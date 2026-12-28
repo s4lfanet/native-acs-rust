@@ -114,7 +114,8 @@ export default function Device() {
     ...(canOperate ? [['pemeliharaan', 'Pemeliharaan'] as [string, string]] : [])];
   const tab = tabs.find(([k]) => k === search.get('tab'))?.[0] ?? 'ringkasan';
   const panel = (name: string, children: ReactNode) => <div className="tabpanel" role="tabpanel" aria-labelledby={'dev-' + name} hidden={tab !== name}>{children}</div>;
-  const webIp = webUrl(d.last_ip, d.manufacturer);
+  const ip = d.tr069_ip ?? d.last_ip;
+  const webIp = webUrl(ip, d.manufacturer);
   const facts = [['Product class', d.product_class], ['OUI', d.oui], ['Hardware', d.hardware_version], ...network(d.parameters),
     ['Data model', d.data_model], ['Boot terakhir', exact(d.last_boot_at)], ['Pertama terlihat', exact(d.first_seen_at)], ['Jumlah Inform', d.inform_count]] as const;
 
@@ -133,7 +134,7 @@ export default function Device() {
         <dl className="devmeta">
           <div><dt>Model</dt><dd>{[d.manufacturer, d.model_name].filter(Boolean).join(' ') || 'tidak dilaporkan'}</dd></div>
           <div><dt>Firmware</dt><dd className="mono">{d.software_version || '-'}</dd></div>
-          <div><dt>Alamat IP</dt><dd className="mono">{d.last_ip ? <Copyable value={d.last_ip} what="alamat IP" /> : '-'}{webIp && <> <a className="link" href={webIp} target="_blank" rel="noopener noreferrer">Buka web</a></>}</dd></div>
+          <div><dt>Alamat IP</dt><dd className="mono">{ip ? <Copyable value={ip} what="alamat IP" /> : '-'}{webIp && <> <a className="link" href={webIp} target="_blank" rel="noopener noreferrer">Buka web</a></>}{d.last_ip && ip !== d.last_ip && <small> lewat {d.last_ip}</small>}</dd></div>
           <div><dt>MAC</dt><dd className="mono">{d.mac_address ? <Copyable value={d.mac_address} what="MAC" /> : '-'}</dd></div>
           <div><dt>Inform terakhir</dt><dd><Time value={d.last_inform_at} /></dd></div>
         </dl>

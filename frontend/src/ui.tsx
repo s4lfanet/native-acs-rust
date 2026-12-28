@@ -64,13 +64,13 @@ export function Stale({ error, at, retry }: { error: string; at: Date | null; re
 export const clockTime = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export const DeviceMenu = ({ device: d, onOpen, onTag, onRemove }: { device: Device; onOpen: (key: string) => void; onTag?: (d: Device) => void; onRemove?: (d: Device) => void }) => {
-  const web = webUrl(d.summary?.['wan.ip'], d.manufacturer) ?? webUrl(d.last_ip, d.manufacturer);
+  const web = webUrl(d.summary?.['wan.ip'], d.manufacturer) ?? webUrl(d.tr069_ip ?? d.last_ip, d.manufacturer);
   return <Menu buttonClass="btn icon small" ariaLabel={'Aksi untuk ' + d.serial_number} label={<MoreHorizontal size={16} aria-hidden="true" />}>
     <button type="button" onClick={() => onOpen(d.device_key)}>Buka detail</button>
     {web && <a href={web} target="_blank" rel="noopener noreferrer">Buka web modem</a>}
     {onTag && <button type="button" onClick={() => onTag(d)}>Atur tag</button>}
     <button type="button" onClick={() => copyText(d.serial_number, 'Serial')}>Salin serial</button>
-    {d.last_ip && <button type="button" onClick={() => copyText(d.last_ip!, 'Alamat IP')}>Salin alamat IP</button>}
+    {(d.tr069_ip ?? d.last_ip) && <button type="button" onClick={() => copyText((d.tr069_ip ?? d.last_ip)!, 'Alamat IP')}>Salin alamat IP</button>}
     {d.mac_address && <button type="button" onClick={() => copyText(d.mac_address!, 'MAC')}>Salin MAC</button>}
     {onRemove && <button type="button" className="risky" onClick={() => onRemove(d)}>Hapus dari ACS</button>}
   </Menu>;
@@ -101,7 +101,7 @@ export function DeviceTable({ devices, onOpen, onTag, onRemove, pick, empty }: {
               </td>
               <td className="c-ip">
                 <span>{s['wan.pppoe_username'] || '-'}</span>
-                <small className="mono">{s['wan.ip'] || d.last_ip || '-'}</small>
+                <small className="mono">{s['wan.ip'] || d.tr069_ip || d.last_ip || '-'}</small>
                 {d.presence !== 'active' && !!s['wan.pppoe_username'] && <small>data terakhir</small>}
               </td>
               <td className="c-rx">

@@ -205,6 +205,13 @@ async fn main() -> ExitCode {
                 Err(e) => tracing::error!(error = %e, "akun CWMP dari web diabaikan"),
             }
         }
+        match auto
+            .setting(salfanet_acs::automation_api::NAT_SETTING)
+            .await
+        {
+            Ok(v) => state.connreq.set_behind_nat(v.as_deref() == Some("1")),
+            Err(e) => tracing::error!(error = %e, "pengaturan modem di balik NAT tidak terbaca"),
+        }
         let auto = Arc::new(auto);
         salfanet_acs::automation::install_hooks(&auto, state.connreq.clone());
         salfanet_acs::automation::spawn(auto);
