@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.20
+
+- **Database lebih lancar** (mode mandiri, SQLite): mode WAL dinyalakan otomatis, sehingga halaman web dan penyimpanan laporan modem tidak saling menunggu.
+- **IP asli modem**: yang tampil adalah IP TR-069 modem, bukan IP router bila lewat NAT.
+- **Modem di balik NAT bisa dipanggil**: pilihan baru di Pengaturan (bawaan mati). Server ACS harus punya rute ke IP TR-069 modem.
+
 ## 0.29.19
 
 - **Perbaikan modem online terbaca Terlambat/Offline**: batas Inform sekarang dihitung per modem, bukan per IP. Sebelumnya ratusan modem di balik NAT berbagi jatah 20 Inform per menit dan sisanya ditolak.

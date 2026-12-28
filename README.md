@@ -262,6 +262,8 @@ curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deplo
 | Konfigurasi | `/etc/native-acs/native-acs.env` |
 | Database, cadangan, firmware | `/var/lib/native-acs/` |
 
+Database SQLite memakai mode WAL, jadi data terbaru bisa berada di `acs.db-wal`. Untuk memindahkan database, hentikan layanan dulu lalu salin seluruh isi `/var/lib/native-acs/`, bukan `acs.db` saja.
+
 **Dijalankan ulang:** aman. Konfigurasi dan data tidak ditimpa; biner, skrip, dan unit layanan diperbarui. `--cwmp-port` dan `--admin-bind` hanya berlaku saat konfigurasi pertama dibuat; setelah itu ubah di berkas konfigurasi lalu `systemctl restart native-acs`.
 
 </details>
@@ -493,7 +495,7 @@ Berkas disimpan di subfolder `firmware` pada folder database (ubah dengan `ACS_D
 | `ACS_CR_ENABLED` | `1` | `0` mematikan Connection Request; tugas menunggu Inform |
 | `ACS_CR_ALLOW_CIDRS` | — | Bila diisi, tujuan CR WAJIB di salah satu CIDR (mis. jaringan manajemen) |
 | `ACS_CR_DENY_CIDRS` | — | CIDR yang selalu ditolak |
-| `ACS_CR_REQUIRE_PEER_MATCH` | `1` | IP di URL CR harus sama dengan IP asal Inform terakhir; `0` untuk mematikan |
+| `ACS_CR_REQUIRE_PEER_MATCH` | `1` | IP di URL CR harus sama dengan IP asal Inform terakhir; `0` untuk mematikan. Untuk modem di balik NAT tidak perlu diubah: centang **Modem sampai ke ACS lewat NAT** di Pengaturan |
 | `ACS_CR_TIMEOUT_SECS` | 5 | 1–30 |
 | `ACS_CR_MIN_INTERVAL_SECS` | 3 | Jeda minimum CR ke perangkat yang sama |
 

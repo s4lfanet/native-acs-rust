@@ -103,6 +103,8 @@ macro_rules! tryr {
 
 // ---------------------------------------------------------------- pengaturan
 
+pub const NAT_SETTING: &str = "connreq_behind_nat";
+
 async fn settings_get(State(s): State<Shared>) -> Response {
     let a = tryr!(ctx(&s), |r| r);
     let url = tryr!(a.setting("acs_url").await, fail).unwrap_or_default();
@@ -112,6 +114,7 @@ async fn settings_get(State(s): State<Shared>) -> Response {
         "cwmp_user": s.cwmp.as_ref().and_then(|c| c.credentials()).map(|c| c.0),
         "cwmp_enabled": s.cwmp.is_some(),
         "connreq_user": a.server.connreq.as_ref().map(|c| &c.0),
+        "connreq_behind_nat": s.connreq.behind_nat(),
         "secret_encryption": a.cipher.is_some(),
         "nbi_revealable": !tryr!(a.setting(crate::nbi::ENC_SETTING).await, fail).unwrap_or_default().is_empty(),
         "nbi_enabled": !tryr!(a.setting(crate::nbi::HASH_SETTING).await, fail).unwrap_or_default().is_empty(),
@@ -174,6 +177,7 @@ async fn cwmp_put(
 struct SettingsBody {
     acs_url: Option<String>,
     autorefresh_hours: Option<i64>,
+    connreq_behind_nat: Option<bool>,
 }
 
 async fn settings_put(State(s): State<Shared>, Json(b): Json<SettingsBody>) -> Response {
@@ -192,6 +196,13 @@ async fn settings_put(State(s): State<Shared>, Json(b): Json<SettingsBody>) -> R
             a.set_setting("autorefresh_hours", &h.to_string()).await,
             fail
         );
+    }
+    if let Some(on) = b.connreq_behind_nat {
+        tryr!(
+            a.set_setting(NAT_SETTING, if on { "1" } else { "0" }).await,
+            fail
+        );
+        s.connreq.set_behind_nat(on);
     }
     settings_get(State(s)).await
 }

@@ -9,7 +9,8 @@
 //!   cloud), multicast, broadcast, atau alamat bind layanan ini sendiri; plus daftar tolak;
 //! - bila daftar izin diisi, tujuan WAJIB di dalamnya;
 //! - bawaan: IP tujuan harus sama dengan IP asal Inform terakhir perangkat (`require_peer_match`),
-//!   sehingga perangkat tidak bisa menunjuk host lain;
+//!   sehingga perangkat tidak bisa menunjuk host lain. Bila admin menyalakan "modem di balik
+//!   NAT" di Pengaturan, syarat itu diganti: tujuan harus alamat jaringan privat/CGNAT;
 //! - nama host di-resolve sekali; SEMUA alamat hasil resolve harus lolos, dan koneksi memakai
 //!   alamat yang sudah diperiksa (tidak bisa diakali DNS rebinding);
 //! - redirect tidak diikuti; respons dibaca maks 16 KB; batas waktu ketat.
@@ -22,7 +23,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -232,6 +233,28 @@ pub fn address_denied(cfg: &CrConfig, ip: IpAddr, last_ip: Option<IpAddr>) -> Op
     None
 }
 
+/// Alamat jaringan privat (RFC 1918), CGNAT (100.64/10), atau ULA IPv6.
+pub fn is_private(ip: IpAddr) -> bool {
+    match canonical(ip) {
+        IpAddr::V4(v4) => {
+            v4.is_private() || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64)
+        }
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+/// Kebijakan alamat saat modem di balik NAT: asal Inform adalah router, jadi tidak dibandingkan;
+/// sebagai gantinya tujuan dibatasi ke jaringan privat. Larangan lain tetap berlaku.
+fn denied_behind_nat(cfg: &CrConfig, ip: IpAddr) -> Option<&'static str> {
+    let cfg = CrConfig {
+        require_peer_match: false,
+        ..cfg.clone()
+    };
+    address_denied(&cfg, ip, None).or_else(|| {
+        (!is_private(ip)).then_some("modem di balik NAT: alamat tujuan harus jaringan privat")
+    })
+}
+
 /// Alamat milik host ini (antarmuka mana pun)? Bind UDP ke `ip:0` hanya berhasil untuk alamat
 /// lokal — portabel (Linux/Windows) tanpa membaca tabel antarmuka. Menutup celah saat layanan
 /// bind ke 0.0.0.0 sehingga alamat server tidak diketahui dari konfigurasi.
@@ -323,6 +346,8 @@ pub struct ConnReq {
     last: Mutex<HashMap<i64, Instant>>,
     /// Penurun kata sandi Connection Request yang dipasang ACS sendiri (lihat `wake`).
     managed: Option<crate::crypto::FieldCipher>,
+    /// Diatur admin dari Pengaturan; lihat [`ConnReq::set_behind_nat`].
+    behind_nat: AtomicBool,
     pub metrics: CrMetrics,
 }
 
@@ -332,6 +357,7 @@ impl ConnReq {
             cfg,
             last: Mutex::new(HashMap::new()),
             managed: None,
+            behind_nat: AtomicBool::new(false),
             metrics: CrMetrics::default(),
         }
     }
@@ -339,6 +365,15 @@ impl ConnReq {
     pub fn with_managed(mut self, cipher: Option<crate::crypto::FieldCipher>) -> Self {
         self.managed = cipher;
         self
+    }
+
+    /// Modem sampai ke ACS lewat NAT: panggil alamat di URL-nya walau beda dari asal Inform.
+    pub fn set_behind_nat(&self, on: bool) {
+        self.behind_nat.store(on, Ordering::Relaxed);
+    }
+
+    pub fn behind_nat(&self) -> bool {
+        self.behind_nat.load(Ordering::Relaxed)
     }
 
     pub fn managed_password(&self, device_id: i64) -> Option<String> {
@@ -442,10 +477,13 @@ impl ConnReq {
         if addrs.is_empty() {
             return CrOutcome::new("unreachable", None, "nama host tanpa alamat");
         }
-        if let Some(reason) = addrs
-            .iter()
-            .find_map(|a| address_denied(cfg, a.ip(), last_ip))
-        {
+        if let Some(reason) = addrs.iter().find_map(|a| {
+            if self.behind_nat() {
+                denied_behind_nat(cfg, a.ip())
+            } else {
+                address_denied(cfg, a.ip(), last_ip)
+            }
+        }) {
             tracing::warn!(device_id, target = %addrs[0].ip(), reason, "Connection Request ditolak kebijakan alamat");
             return CrOutcome::new("blocked", None, reason);
         }
@@ -782,6 +820,24 @@ mod tests {
         assert!(address_denied(&c, ip("10.20.1.1"), Some(ip("10.20.1.2"))).is_some());
         assert!(address_denied(&c, ip("10.20.1.1"), None).is_some());
         assert!(parse_cidrs("10.0.0.0/33").is_err());
+    }
+
+    #[test]
+    fn behind_nat_allows_private_targets_only() {
+        let mut c = cfg();
+        c.require_peer_match = true;
+        for ok in ["10.1.2.3", "172.17.8.9", "192.168.30.14", "100.64.0.1"] {
+            assert!(denied_behind_nat(&c, ip(ok)).is_none(), "{ok}");
+        }
+        for bad in [
+            "8.8.8.8",
+            "100.128.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "10.0.0.5",
+        ] {
+            assert!(denied_behind_nat(&c, ip(bad)).is_some(), "{bad}");
+        }
     }
 
     #[test]

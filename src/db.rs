@@ -11,6 +11,8 @@ use crate::config::{Config, redact_url};
 pub async fn connect(cfg: &Config) -> Result<AnyPool, sqlx::Error> {
     sqlx::any::install_default_drivers();
     let is_sqlite = cfg.database_url.starts_with("sqlite:");
+    // Mode mandiri: database milik ACS sendiri. Mode terpadu: mode jurnal diatur NMS.
+    let wal = is_sqlite && cfg.auto_schema;
     let pool = AnyPoolOptions::new()
         .max_connections(cfg.db_max_connections)
         .acquire_timeout(Duration::from_secs(5))
@@ -19,7 +21,7 @@ pub async fn connect(cfg: &Config) -> Result<AnyPool, sqlx::Error> {
             Box::pin(async move {
                 if is_sqlite {
                     // Flask juga menulis ke file yang sama: tunggu kunci, jangan langsung gagal.
-                    // Mode jurnal (WAL) diatur oleh NMS, tidak diubah dari sini.
+                    // Mode jurnal di mode terpadu diatur oleh NMS.
                     // 15 dtk: transaksi tulis sync OLT di Flask bisa menahan kunci lebih dari 5 dtk
                     // (log VPS: "database is locked" pada simpan Inform).
                     sqlx::query("PRAGMA busy_timeout = 15000")
@@ -30,6 +32,22 @@ pub async fn connect(cfg: &Config) -> Result<AnyPool, sqlx::Error> {
                     sqlx::query("PRAGMA journal_size_limit = 67108864")
                         .execute(&mut *conn)
                         .await?;
+                    if wal {
+                        // WAL: pembaca (web) dan penulis (Inform) tidak saling menunggu. Sekali
+                        // aktif tersimpan di berkas. Bila sedang terkunci, dicoba lagi oleh
+                        // koneksi berikutnya; layanan tidak boleh gagal karenanya.
+                        match sqlx::query("PRAGMA journal_mode = WAL")
+                            .execute(&mut *conn)
+                            .await
+                        {
+                            Ok(_) => {
+                                sqlx::query("PRAGMA synchronous = NORMAL")
+                                    .execute(&mut *conn)
+                                    .await?;
+                            }
+                            Err(e) => tracing::warn!(error = %e, "mode WAL belum bisa diaktifkan"),
+                        }
+                    }
                 }
                 Ok(())
             })

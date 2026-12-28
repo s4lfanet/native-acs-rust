@@ -1237,6 +1237,13 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
         "{b}"
     );
     assert_eq!(a.run_autorefresh().await.unwrap(), 0);
+    assert_eq!(b["connreq_behind_nat"], false, "bawaan mati");
+    for on in [true, false] {
+        let body = json!({ "connreq_behind_nat": on });
+        let (st, b) = api(&s, "PUT", "/settings", TOKEN, body).await;
+        assert_eq!((st, &b["connreq_behind_nat"]), (StatusCode::OK, &json!(on)));
+        assert_eq!(s.connreq.behind_nat(), on);
+    }
     assert!(
         a.delete("acs_prov_rules", rule["id"].as_i64().unwrap())
             .await

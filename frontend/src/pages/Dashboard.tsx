@@ -61,7 +61,7 @@ function Attention({ devices, empty }: { devices: Device[]; empty: string }) {
       <tbody>{devices.map((d) => (
         <tr key={d.id} className="clickable" onClick={rowClick(() => open(d.device_key))}>
           <td className="c-serial"><Link className="link mono" to={path(d.device_key)}>{d.serial_number}</Link><small>{[d.manufacturer, d.model_name || d.product_class].filter(Boolean).join(' ') || '-'}</small></td>
-          <td className="c-ip mono">{d.last_ip || '-'}</td>
+          <td className="c-ip mono">{d.tr069_ip || d.last_ip || '-'}</td>
           <td className="c-tag">{d.tags?.join(', ')}</td>
           <td className="c-status"><PresenceBadge value={d.presence} /></td>
           <td className="c-seen"><Time value={d.last_inform_at} /></td>

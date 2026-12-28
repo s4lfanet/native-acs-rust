@@ -7,7 +7,7 @@ import Import from '../settings/Import';
 import Cwmp from '../settings/Cwmp';
 import Branding from '../settings/Branding';
 
-type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; cwmp_enabled: boolean; connreq_user: string | null; secret_encryption: boolean; nbi_enabled: boolean; nbi_revealable: boolean };
+type Settings = { acs_url: string; autorefresh_hours: number; cwmp_user: string | null; cwmp_enabled: boolean; connreq_user: string | null; connreq_behind_nat: boolean; secret_encryption: boolean; nbi_enabled: boolean; nbi_revealable: boolean };
 
 export default function SettingsPage() {
   const { data, error, reload } = useLoad(() => api<Settings>('/settings'), []);
@@ -32,6 +32,13 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
     return () => removeEventListener('beforeunload', warn);
   }, [dirty]);
   const sections: [string, string][] = [...(admin ? [['identitas', 'Identitas']] as [string, string][] : []), ['acs', 'ACS'], ...(admin && data.cwmp_enabled ? [['cwmp', 'Akun modem']] as [string, string][] : []), ...(admin ? [['nbi', 'NBI'], ['virtual', 'Parameter virtual'], ['impor', 'Impor GenieACS']] as [string, string][] : []), ['server', 'Server']];
+  const setNat = async (on: boolean) => {
+    try {
+      await api('/settings', { method: 'PUT', body: { connreq_behind_nat: on } });
+      setNote({ text: 'Pengaturan disimpan', tone: 'ok' });
+      saved();
+    } catch (err) { setNote({ text: (err as Error).message, tone: 'bad' }); }
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
@@ -56,6 +63,8 @@ function Form({ data, saved }: { data: Settings; saved: () => void }) {
               {admin && <button type="submit" className="btn primary" disabled={!dirty}>Simpan</button>}
             </form>
             <p className="muted">URL ACS dipakai aturan provision sebagai <code>{'{acs_url}'}</code>. Selama kosong, aturan yang membutuhkannya tidak menulis alamat ACS ke modem.</p>
+            <label><input type="checkbox" disabled={!admin} checked={data.connreq_behind_nat} onChange={(e) => setNat(e.target.checked)} /> Modem sampai ke ACS lewat NAT</label>
+            <p className="muted">Nyalakan bila semua modem terbaca dengan IP router. ACS lalu memanggil modem di IP TR-069 yang dilaporkannya (hanya jaringan privat). Server ACS harus punya rute ke IP itu.</p>
             {dirty && <p className="msg warn" role="status">Ada perubahan yang belum disimpan.</p>}
             {!dirty && note && <p className={'msg ' + note.tone} role="status">{note.text}</p>}
           </Card>

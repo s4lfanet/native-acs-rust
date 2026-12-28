@@ -82,6 +82,14 @@ pub(crate) fn presence_expr(d: Dialect, presence: &str) -> Option<String> {
     }
 }
 
+/// IP modem menurut URL Connection Request-nya. Di balik NAT inilah alamat aslinya,
+/// sedangkan `last_ip` adalah alamat router. `None` bila URL memakai nama host.
+fn url_ip(url: &str) -> Option<String> {
+    let host = crate::connreq::parse_url(url).ok()?.host;
+    let ip: std::net::IpAddr = host.parse().ok()?;
+    (!ip.is_unspecified() && !ip.is_loopback()).then(|| ip.to_string())
+}
+
 fn dev_json(d: Dialect, r: &sqlx::any::AnyRow) -> Value {
     let _ = d;
     json!({
@@ -96,6 +104,7 @@ fn dev_json(d: Dialect, r: &sqlx::any::AnyRow) -> Value {
         "hardware_version": s(r, "hardware_version"),
         "data_model": s(r, "data_model"),
         "last_ip": s(r, "last_ip"),
+        "tr069_ip": s(r, "conn_req_url").and_then(|u| url_ip(&u)),
         "mac_address": s(r, "mac_address"),
         "inform_count": i(r, "inform_count"),
         "first_seen_at": s(r, "first_seen"),
@@ -111,7 +120,7 @@ fn dev_json(d: Dialect, r: &sqlx::any::AnyRow) -> Value {
 fn cols(d: Dialect) -> String {
     format!(
         "id, device_key, oui, product_class, serial_number, manufacturer, model_name, software_version, hardware_version, \
-         data_model, last_ip, mac_address, inform_count, {} AS first_seen, {} AS last_inform, {} AS last_boot, \
+         data_model, last_ip, conn_req_url, mac_address, inform_count, {} AS first_seen, {} AS last_inform, {} AS last_boot, \
          CASE WHEN {} THEN 1 ELSE 0 END AS online, \
          CASE WHEN {} THEN 'active' WHEN {} THEN 'stale' ELSE 'offline' END AS presence, {} AS interval_secs",
         d.ts("first_seen_at"),
