@@ -38,7 +38,7 @@ pub struct CwmpConfig {
     pub max_body_bytes: usize,
     pub max_concurrent: usize,
     pub request_timeout: Duration,
-    /// Batas per IP (Inform/menit, blokir brute force). `LimitConfig::off()` = mati.
+    /// Inform/menit per modem dan blokir brute force per IP. `LimitConfig::off()` = mati.
     pub limits: LimitConfig,
     pub enrolment: Enrolment,
 }
@@ -130,7 +130,7 @@ impl CwmpMetrics {
             (
                 "acs_cwmp_rate_limited_total",
                 "counter",
-                "Inform ditolak karena batas per IP.",
+                "Inform ditolak karena batas per modem.",
                 self.rate_limited.load(Ordering::Relaxed),
             ),
             (
@@ -438,11 +438,14 @@ async fn start_session(
     inform: &super::model::Inform,
 ) -> Response {
     st.metrics.informs.fetch_add(1, Ordering::Relaxed);
-    match st.limiter.inform(peer, Instant::now()) {
+    let device_key = inform.device.key();
+    match st.limiter.inform(&device_key, Instant::now()) {
         Some(Verdict::Allow) => {}
         Some(Verdict::Limited(secs)) => {
             st.metrics.rate_limited.fetch_add(1, Ordering::Relaxed);
-            tracing::debug!(%peer, device = %inform.device.key(), "Inform dibatasi (per IP)");
+            if st.limiter.first_rejection(&device_key) {
+                tracing::warn!(%peer, device = %device_key, "Inform ditolak: modem ini melapor terlalu sering");
+            }
             return too_many(secs);
         }
         None => {

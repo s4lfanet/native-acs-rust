@@ -64,7 +64,7 @@ Ukuran database n=10 000: 61 MB. CPU ACS lebih rendah karena kerja DB ada di pro
 ## Kesimpulan untuk perencanaan
 
 - **10 000 ONT dengan interval 300 dtk = ±33 Inform/dtk.** Kapasitas terukur 900–1 300 sesi/dtk di 2 vCPU yang juga menjalankan simulator → cadangan ±27–39×. SQLite cukup untuk satu instance NMS skala ini.
-- **Badai boot** (listrik padam, 10 000 ONT Inform bersamaan): seluruhnya terlayani dalam ±10–11 dtk tanpa error; `ACS_CWMP_MAX_SESSIONS` (bawaan 10 000) dan batas per IP (bawaan 20/menit) menjadi rem.
+- **Badai boot** (listrik padam, 10 000 ONT Inform bersamaan): seluruhnya terlayani dalam ±10–11 dtk tanpa error; `ACS_CWMP_MAX_SESSIONS` (bawaan 10 000) dan batas per modem (bawaan 20/menit) menjadi rem.
 - **Tugas massal**: 10 000 tugas GPV diantrekan dalam ±5 dtk dan dijalankan ±350 sesi/dtk.
 - **Memori** stabil < 25 MB sampai 10 000 CPE.
 - PostgreSQL ±1,1–1,4× lebih cepat pada skala besar dan memakai CPU ACS lebih sedikit; disarankan bila ACS & NMS berbagi DB dengan beban tulis lain yang tinggi.

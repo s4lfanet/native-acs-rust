@@ -87,9 +87,9 @@ export default function Dashboard() {
   const d = o.devices;
   const attention = [...off.devices, ...late.devices].slice(0, 8);
   const parts: Part[] = [
-    { tone: 'up', label: 'Aktif', n: d.online, note: 'Inform kurang dari 2 jam lalu', key: 'active' },
-    { tone: 'late', label: 'Terlambat', n: d.stale, note: 'Inform 2 sampai 24 jam lalu', key: 'stale' },
-    { tone: 'down', label: 'Offline', n: d.offline, note: 'Tidak ada Inform lebih dari 24 jam', key: 'offline' },
+    { tone: 'up', label: 'Aktif', n: d.online, note: 'Melapor sesuai jadwalnya', key: 'active' },
+    { tone: 'late', label: 'Terlambat', n: d.stale, note: 'Lewat jadwal lapor', key: 'stale' },
+    { tone: 'down', label: 'Offline', n: d.offline, note: 'Lama tidak melapor', key: 'offline' },
   ];
   return (
     <>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.19
+
+- **Perbaikan modem online terbaca Terlambat/Offline**: batas Inform sekarang dihitung per modem, bukan per IP. Sebelumnya ratusan modem di balik NAT berbagi jatah 20 Inform per menit dan sisanya ditolak.
+- Penolakan karena batas ini sekarang tercatat di log.
+- Keterangan status di Dashboard dan panduan disesuaikan dengan interval lapor modem.
+
 ## 0.29.18
 
 - **NBI**: kata sandi (token) bisa ditampilkan lagi setelah memasukkan kata sandi login admin. Token yang dibuat sebelum versi ini perlu diganti sekali.

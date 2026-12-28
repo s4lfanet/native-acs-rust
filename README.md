@@ -486,7 +486,7 @@ Berkas disimpan di subfolder `firmware` pada folder database (ubah dengan `ACS_D
 | `ACS_CWMP_MAX_SESSIONS` | 10000 | Inform baru ditolak 503 bila penuh |
 | `ACS_CWMP_MAX_RPCS_PER_SESSION` | 256 | Batas permintaan ACS per sesi |
 | `ACS_ENROLMENT` | `open` | `known_only` = hanya perangkat yang sudah ada/disetujui; yang baru ditolak 403 dan masuk daftar tunggu |
-| `ACS_CWMP_INFORMS_PER_MIN` | 20 | Inform (awal sesi) per menit per IP; lebih → 429. `0` = mati (perhatikan CPE di balik NAT bersama) |
+| `ACS_CWMP_INFORMS_PER_MIN` | 20 | Inform (awal sesi) per menit per modem; lebih → 429. `0` = mati |
 | `ACS_CWMP_AUTH_FAIL_MAX` | 10 | Kredensial salah sebanyak ini dalam 10 menit → IP diblokir. `0` = mati |
 | `ACS_CWMP_AUTH_BLOCK_SECS` | 600 | Lama blokir (10–86400) |
 | `ACS_CR_USERNAME` / `ACS_CR_PASSWORD` | — | Satu akun Connection Request untuk semua modem (isi keduanya). Kosong: pakai akun milik modem; bila ditolak, ACS memasang akunnya sendiri |
