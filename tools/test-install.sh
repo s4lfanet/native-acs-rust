@@ -3,6 +3,9 @@
 # Pemasang sungguhan dijalankan tanpa systemd, lalu layanan dinyalakan sebagai user-nya sendiri.
 set -euo pipefail
 
+# Debian 11 sudah lewat masa dukungan: berkas debian-security-nya 404. Cukup repo utama.
+if grep -q '^VERSION_CODENAME=bullseye' /etc/os-release; then sed -i '/security/d' /etc/apt/sources.list; fi
+
 v=$(grep -m1 '^version' /w/Cargo.toml | cut -d'"' -f2)
 mkdir -p "/tmp/dl/v$v" && cp /w/dl/* "/tmp/dl/v$v/"
 export NATIVE_ACS_SKIP_SYSTEMD=1 NATIVE_ACS_DL=file:///tmp/dl NATIVE_ACS_RAW=file:///w
