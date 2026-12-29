@@ -22,6 +22,7 @@ pub mod import;
 pub mod jobs;
 pub mod metrics;
 pub mod nbi;
+pub mod nbi_allow;
 pub mod normalize;
 pub mod persist;
 pub mod portmap;

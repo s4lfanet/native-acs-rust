@@ -86,6 +86,25 @@ async fn auth(State(s): State<Shared>, req: Request, next: Next) -> Response {
             "NBI nonaktif. Aktifkan di halaman Pengaturan.",
         );
     }
+    // Alamat asli pengirim; lewat Cloudflare Tunnel diambil dari header yang dipasang tunnel.
+    let ip = crate::app::forwarded_ip(crate::app::client_ip(req.extensions()), req.headers())
+        .parse::<std::net::IpAddr>()
+        .ok();
+    if let Some(ip) = ip {
+        s.metrics
+            .nbi_sources
+            .record(ip, crate::automation_api::unix_now());
+    }
+    let allow = match a.setting(crate::nbi_allow::SETTING).await {
+        Ok(v) => crate::nbi_allow::AllowList::from_setting(&v.unwrap_or_default()),
+        Err(e) => return db_fail(e),
+    };
+    if !allow.allows(ip) {
+        return fail(
+            StatusCode::FORBIDDEN,
+            "alamat IP ini belum diizinkan mengakses NBI (Pengaturan > NBI)",
+        );
+    }
     let header = req
         .headers()
         .get(header::AUTHORIZATION)

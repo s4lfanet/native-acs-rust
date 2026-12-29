@@ -598,6 +598,7 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
         || path.starts_with("/system/update")
         || path.starts_with("/tunnel")
         || path == "/bot"
+        || path == "/settings/nbi/allow"
         || path.starts_with("/bot/")
     {
         return Role::Admin; // data mentah, akun, dan pembaruan hanya admin
@@ -634,7 +635,7 @@ fn required_role(method: &axum::http::Method, path: &str) -> Role {
     }
 }
 
-fn client_ip(req_ext: &axum::http::Extensions) -> String {
+pub(crate) fn client_ip(req_ext: &axum::http::Extensions) -> String {
     req_ext
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map(|c| c.0.ip().to_string())
@@ -679,7 +680,7 @@ struct LoginBody {
 
 /// Lewat Cloudflare Tunnel semua koneksi datang dari loopback; pakai IP asli agar satu penebak
 /// sandi tidak mengunci semua orang. Header hanya dipercaya dari loopback.
-fn forwarded_ip(peer: String, h: &HeaderMap) -> String {
+pub(crate) fn forwarded_ip(peer: String, h: &HeaderMap) -> String {
     let loopback = peer
         .parse::<std::net::IpAddr>()
         .is_ok_and(|ip| ip.is_loopback());

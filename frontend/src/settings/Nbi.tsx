@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import NbiAllow from './NbiAllow';
 import { api } from '../api';
 import { Card, useAsk } from '../ui';
 
@@ -56,6 +57,7 @@ export default function Nbi({ enabled, revealable, changed }: { enabled: boolean
         {enabled && <button type="button" className="btn danger" onClick={disable}>Matikan</button>}
       </div>
       {error && <p className="msg bad" role="alert">{error}</p>}
+      {enabled && <NbiAllow />}
     </Card>
   );
 }

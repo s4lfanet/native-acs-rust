@@ -28,6 +28,7 @@ pub fn routes() -> Router<Shared> {
         .route("/settings/cwmp", put(cwmp_put))
         .route("/settings/nbi", post(nbi_enable).delete(nbi_disable))
         .route("/settings/nbi/reveal", post(nbi_reveal))
+        .route("/settings/nbi/allow", get(nbi_allow_get).put(nbi_allow_put))
         .route("/settings/virtual-parameters", get(vp_get).put(vp_put))
         .route(
             "/devices/{key}/workflows",
@@ -290,6 +291,50 @@ async fn nbi_reveal(
             "kata sandi ini tidak bisa ditampilkan lagi; ganti kata sandi NBI sekali",
         ),
     }
+}
+
+pub(crate) fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+async fn nbi_allow_get(State(s): State<Shared>) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let stored = tryr!(a.setting(crate::nbi_allow::SETTING).await, fail).unwrap_or_default();
+    let allow = crate::nbi_allow::AllowList::from_setting(&stored);
+    // "allowed" dihitung seolah pembatasan aktif, supaya terlihat apa yang akan tertolak.
+    let strict = crate::nbi_allow::AllowList {
+        enabled: true,
+        ..allow.clone()
+    };
+    let now = unix_now();
+    let sources: Vec<Value> = s
+        .metrics
+        .nbi_sources
+        .list()
+        .into_iter()
+        .map(|(ip, count, last)| {
+            json!({ "ip": ip.to_string(), "count": count, "seconds_ago": (now - last).max(0), "allowed": strict.allows(Some(ip)) })
+        })
+        .collect();
+    Json(json!({ "enabled": allow.enabled, "entries": allow.entries, "sources": sources }))
+        .into_response()
+}
+
+async fn nbi_allow_put(
+    State(s): State<Shared>,
+    Extension(who): Extension<Principal>,
+    Json(b): Json<crate::nbi_allow::AllowList>,
+) -> Response {
+    let a = tryr!(ctx(&s), |r| r);
+    let allow = tryr!(b.validated(), |e: String| invalid(&e));
+    let value = tryr!(serde_json::to_string(&allow), |e: serde_json::Error| fail(
+        e.to_string()
+    ));
+    tryr!(a.set_setting(crate::nbi_allow::SETTING, &value).await, fail);
+    tracing::info!(by = %who.username, enabled = allow.enabled, entries = allow.entries.len(), "daftar IP NBI diubah");
+    nbi_allow_get(State(s)).await
 }
 
 async fn vp_get(State(s): State<Shared>) -> Response {

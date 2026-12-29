@@ -8,6 +8,8 @@ const ROUTES: [&str; 4] = ["healthz", "readyz", "metrics", "api"];
 const CLASSES: [&str; 5] = ["2xx", "3xx", "4xx", "5xx", "other"];
 
 pub struct Metrics {
+    /// Alamat yang belakangan mengakses NBI (untuk halaman Pengaturan).
+    pub nbi_sources: crate::nbi_allow::Sources,
     started: Instant,
     requests: [[AtomicU64; CLASSES.len()]; ROUTES.len()],
     db_ready_failures: AtomicU64,
@@ -16,6 +18,7 @@ pub struct Metrics {
 impl Default for Metrics {
     fn default() -> Self {
         Self {
+            nbi_sources: Default::default(),
             started: Instant::now(),
             requests: Default::default(),
             db_ready_failures: AtomicU64::new(0),

@@ -151,6 +151,8 @@ Untuk aplikasi yang sudah bisa bicara dengan GenieACS (billing, Salfanet Radius,
 
 NBI nonaktif secara bawaan dan hanya ada di mode mandiri.
 
+**Batasi IP** (opsional, bawaan mati): di bagian NBI, centang **Batasi ke daftar ini**. Isi alamat atau jaringan paling lebar /16. Alamat di luar daftar mendapat HTTP 403; program di server ACS sendiri selalu boleh. Daftar "Yang belakangan mengakses" menunjukkan alamat yang dilihat ACS, lengkap dengan tombol **Izinkan**. Bila lewat NAT, yang terlihat adalah alamat router, sehingga mengizinkannya berarti mengizinkan semua yang lewat router itu.
+
 #### Yang didukung
 
 | Permintaan | Keterangan |

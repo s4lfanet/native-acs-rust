@@ -1065,6 +1065,53 @@ async fn suite(s: Arc<AppState>, d: Dialect) {
         nbi(&s, "GET", "/devices", &wrong, Value::Null).await.0,
         StatusCode::UNAUTHORIZED
     );
+    // daftar izin IP: tanpa alamat asal (oneshot) ditolak saat aktif; khusus admin
+    let allow = "/settings/nbi/allow";
+    assert_eq!(
+        api(&s, "GET", allow, &op, Value::Null).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let wide = json!({ "enabled": true, "entries": [{ "cidr": "0.0.0.0/0" }] });
+    assert_eq!(
+        api(&s, "PUT", allow, TOKEN, wide).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let on = json!({ "enabled": true, "entries": [{ "cidr": "10.8.0.0/24", "note": "radius" }] });
+    let (st, saved) = api(&s, "PUT", allow, TOKEN, on).await;
+    assert_eq!(
+        (st, &saved["enabled"]),
+        (StatusCode::OK, &json!(true)),
+        "{saved}"
+    );
+    assert_eq!(
+        nbi(&s, "GET", "/devices", &basic, Value::Null).await.0,
+        StatusCode::FORBIDDEN
+    );
+    for (peer, header, want) in [
+        ("10.8.0.5", None, StatusCode::OK),
+        ("10.9.0.5", None, StatusCode::FORBIDDEN),
+        // lewat tunnel: header dipercaya hanya dari loopback
+        ("127.0.0.1", Some("10.9.0.5"), StatusCode::FORBIDDEN),
+        ("10.9.0.5", Some("10.8.0.5"), StatusCode::FORBIDDEN),
+    ] {
+        let mut b = Request::builder()
+            .uri("/nbi/devices")
+            .header(header::AUTHORIZATION, &basic);
+        if let Some(h) = header {
+            b = b.header("cf-connecting-ip", h);
+        }
+        let mut req = b.body(Body::empty()).unwrap();
+        let addr: std::net::SocketAddr = format!("{peer}:5000").parse().unwrap();
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(addr));
+        let r = router(s.clone()).oneshot(req).await.unwrap();
+        assert_eq!(r.status(), want, "{peer} {header:?}");
+    }
+    let (_, seen) = api(&s, "GET", allow, TOKEN, Value::Null).await;
+    assert_eq!(seen["sources"].as_array().unwrap().len(), 2, "{seen}");
+    let off = json!({ "enabled": false, "entries": [] });
+    assert_eq!(api(&s, "PUT", allow, TOKEN, off).await.0, StatusCode::OK);
+
     // query gaya Radius, termasuk VirtualParameters
     let q = "/devices?query=%7B%22VirtualParameters.softwareVersion%22%3A%22V1%22%7D";
     exec(&s, d, &format!("INSERT INTO acs_parameters (device_id, path, value, xsd_type, writable, secret, updated_at) VALUES ({dev}, 'InternetGatewayDevice.DeviceInfo.SoftwareVersion', 'V1', 'xsd:string', FALSE, FALSE, {{now}})")).await;

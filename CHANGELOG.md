@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.21
+
+- **Batasi IP yang boleh mengakses NBI** (Pengaturan > NBI), seperti "Akses NBI" di GenieACS Multitab. Bawaan mati, jadi aplikasi yang sudah tersambung tidak terputus. Alamat yang baru mengakses tampil dengan tombol Izinkan. Web admin tidak ikut dibatasi.
+
 ## 0.29.20
 
 - **Database lebih lancar** (mode mandiri, SQLite): mode WAL dinyalakan otomatis, sehingga halaman web dan penyimpanan laporan modem tidak saling menunggu.
