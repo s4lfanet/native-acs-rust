@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.23
+
+- **Pusat panduan disesuaikan dengan isi tiap halaman.** Ditambah cara memakai **Modem sampai ke ACS lewat NAT**, **IP yang boleh mengakses NBI**, arti IP "lewat …" di halaman modem, dan isi halaman Pengaturan.
+- Label dan pilihan yang tertinggal dilengkapi (urutan daftar, event preset, status aturan, tombol operasi massal, firmware tersimpan, tugas otomatis, tombol tunnel).
+
 ## 0.29.22
 
 - **Bisa dipasang di STB Armbian ARM 32-bit (armv7)**, selain x86_64 dan ARM64.

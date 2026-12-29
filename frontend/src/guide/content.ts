@@ -37,6 +37,7 @@ export const TOPICS: Topic[] = [
         ] },
         'Simpan, lalu tunggu satu kali jadwal Inform atau reboot modem. Port modem `7547` berbeda dengan port halaman ini `7549`.',
         { warn: 'Modem harus bisa menjangkau alamat ACS dari WAN TR-069 miliknya. Alamat lokal hanya bisa dipakai bila jaringan modem punya rute ke sana.' },
+        'Bila semua modem terbaca dengan IP yang sama (IP router), mereka lewat NAT. Lihat **Modem di balik NAT** pada panduan **Pengaturan umum**.',
       ] },
       { title: 'Cara kerja ACS secara singkat', body: [
         'Modem yang menghubungi ACS, bukan sebaliknya. Setiap laporan modem disebut **Inform**. Perintah dari halaman ini menjadi **tugas** yang antre, lalu dikirim saat modem membuka sesi.',
@@ -101,14 +102,14 @@ export const TOPICS: Topic[] = [
     sections: [
       { title: 'Mencari modem', body: [
         'Ketik serial, MAC, model, IP, akun PPPoE, atau SSID di kotak pencarian, lalu Enter. Sebagian kata sudah cukup.',
-        'Tombol **Semua, Aktif, Terlambat, Offline** menyaring menurut status. Pilihan urutan: **Inform terbaru** atau **Redaman terburuk**.',
+        'Tombol **Semua, Aktif, Terlambat, Offline** menyaring menurut status. Pilihan urutan: **Urutan daftar**, **Inform terbaru**, atau **Redaman terburuk**.',
       ] },
       { title: 'Menyaring', body: [
         'Tekan **Saringan**. Semua saringan bisa digabung:',
         { rows: [
           ['Redaman', 'kuat, baik, lemah, kritis, belum terbaca'],
           ['Merek, Model, Firmware', 'daftar model mengikuti merek yang dipilih, firmware mengikuti keduanya'],
-          ['Kondisi', 'punya tugas antre, tugas gagal, baru reboot, baru masuk, suhu 60 °C atau lebih, PPPoE tidak terbaca'],
+          ['Kondisi', 'punya tugas antre; tugas gagal, reboot, atau baru masuk dalam 24 jam; suhu 60 °C atau lebih; PPPoE tidak terbaca'],
           ['Tag', 'modem dengan tag tertentu, atau tanpa tag'],
         ] },
         'Di bawah daftar, pilih **Tampilkan** 50, 100, 200, 500, atau 1000 modem per halaman. Pilihan ini diingat di peramban Anda.',
@@ -151,9 +152,11 @@ export const TOPICS: Topic[] = [
           ['Tambah tag', 'ketik lalu Enter'],
         ] },
         'Setelah menekan tombol, status pengiriman tampil di bawah kepala halaman.',
+        '**Alamat IP** adalah IP TR-069 yang dilaporkan modem. Tulisan **lewat** diikuti alamat lain berarti modem sampai ke ACS melalui router atau NAT dengan alamat itu.',
+        'Akun **viewer** tidak melihat tombol aksi, tab **Diagnostik**, dan tab **Pemeliharaan**.',
       ] },
       { title: 'Tab Ringkasan', body: [
-        'Redaman, akun PPPoE, IP WAN, WiFi, lama menyala, dan perangkat pelanggan yang tersambung.',
+        'Kartu **Kondisi layanan** (redaman, akun PPPoE, IP WAN, WiFi, lama menyala), **Perangkat terhubung**, dan **Informasi perangkat** (product class, hardware, VLAN, interval Inform, jumlah Inform, dan lainnya).',
         'Tekan **Baca dari modem** di kartu **Perangkat terhubung** untuk memperbarui daftar HP dan laptop pelanggan. Sinyal dan laju hanya tampil bila modem melaporkannya.',
       ] },
       { title: 'Mengganti nama dan sandi WiFi', body: [
@@ -167,7 +170,7 @@ export const TOPICS: Topic[] = [
         { warn: 'Perangkat pelanggan akan terputus dan harus menyambung ulang. Memilih keamanan "Terbuka" membuat WiFi bisa dipakai siapa saja.' },
       ] },
       { title: 'Mengubah WAN, LAN, dan akun web modem', body: [
-        'Masih di tab **Konfigurasi**: **WAN** berisi PPPoE dan VLAN, **LAN** berisi IP dan DHCP, **Admin web** berisi akun halaman modem, **Manajemen** berisi jadwal Inform.',
+        'Masih di tab **Konfigurasi**: **WAN** berisi PPPoE dan VLAN, **LAN** berisi IP dan DHCP, **Admin web** berisi akun halaman modem, **Manajemen** berisi jadwal Inform, **Klien LAN** berisi daftar perangkat di LAN.',
         'Hanya parameter yang dilaporkan modem yang tampil. Bila bagiannya tidak ada, tekan **Segarkan parameter** dulu.',
         { warn: 'Salah mengubah WAN yang dipakai TR-069 bisa membuat modem hilang dari ACS dan harus dipulihkan di lokasi.' },
       ] },
@@ -198,7 +201,7 @@ export const TOPICS: Topic[] = [
         { rows: [
           ['Reboot modem', 'memutus layanan sebentar'],
           ['Bersihkan antrean', 'membatalkan semua tugas yang belum dikirim'],
-          ['Pasang firmware', 'admin, hanya muncul bila ada firmware untuk model ini'],
+          ['Pasang firmware', 'admin, pilihannya muncul bila ada firmware untuk model ini'],
           ['Factory reset', 'admin, ketik `FACTORY RESET`'],
           ['Hapus dari ACS', 'admin, menghapus data modem ini di server. Modemnya tidak diubah'],
         ] },
@@ -270,6 +273,7 @@ export const TOPICS: Topic[] = [
           ['Aktif, Uji coba', 'diperiksa dan dihitung, tidak ada yang ditulis'],
           ['Aktif, Terapkan ke modem', 'perbedaan langsung ditulis ke modem'],
         ] },
+        'Di daftar aturan, labelnya tertulis **Nonaktif**, **Uji coba**, atau **Menerapkan**. Hanya admin yang bisa mengubah; peran lain menekan **Lihat**.',
       ] },
       { title: 'Mengaktifkan aturan dengan aman', body: [
         { steps: [
@@ -342,9 +346,9 @@ export const TOPICS: Topic[] = [
       ] },
       { title: 'Event yang bisa dipilih', body: [
         { rows: [
-          ['0 BOOTSTRAP', 'pertama kali ke ACS ini, atau setelah factory reset'], ['1 BOOT', 'modem baru menyala'], ['2 PERIODIC', 'laporan berkala'],
+          ['0 BOOTSTRAP', 'pertama kali ke ACS ini, atau setelah factory reset'], ['1 BOOT', 'modem baru menyala'], ['2 PERIODIC', 'laporan berkala'], ['3 SCHEDULED', 'laporan yang dijadwalkan'],
           ['4 VALUE CHANGE', 'nilai penting berubah, misalnya IP WAN'], ['6 CONNECTION REQUEST', 'modem dipanggil ACS'],
-          ['7 TRANSFER COMPLETE', 'unduhan berkas selesai'], ['8 DIAGNOSTICS COMPLETE', 'ping atau traceroute selesai'],
+          ['7 TRANSFER COMPLETE', 'unduhan berkas selesai'], ['8 DIAGNOSTICS COMPLETE', 'ping atau traceroute selesai'], ['M Reboot', 'modem selesai reboot atas perintah ACS'],
         ] },
         'Tanpa pilihan berarti semua event.',
       ] },
@@ -372,10 +376,10 @@ export const TOPICS: Topic[] = [
       { title: 'Menjalankan operasi', body: [
         { steps: [
           'Pilih **Jenis aksi** dan isi kolomnya.',
-          'Di **Target**, saring daftar modem menurut **Merek**, **Model**, **Jenis PON** (GPON, EPON, XPON), **Tag**, atau kata cari. Angka di tiap pilihan adalah jumlah modemnya.',
+          'Di **Target**, saring daftar modem menurut **Merek**, **Model**, **Jenis PON** (GPON, EPON, XPON), **Tag**, atau **Cari**. Angka di tiap pilihan adalah jumlah modemnya. **Hanya yang aktif** menyembunyikan modem yang tidak aktif.',
           'Centang modemnya, atau tekan **Pilih semua** untuk mengambil semua yang tampil.',
           'Tekan **Pratinjau target**. Periksa jumlah modem dan peringatannya.',
-          'Tekan **Jalankan**, lalu setujui.',
+          'Tekan **Jalankan pada … modem**, lalu setujui.',
         ] },
         'Jenis PON **Belum diketahui** berarti modem belum melaporkan parameter yang menunjukkan jenisnya. Maksimal 2000 modem per operasi. Modem dipanggil bertahap; yang tidak terjangkau mengerjakannya saat melapor, paling lama 24 jam.',
         { warn: 'Uji pada satu modem dulu: centang satu modem saja, periksa hasilnya, baru jalankan ke yang lain.' },
@@ -406,6 +410,7 @@ export const TOPICS: Topic[] = [
       { title: 'Pekerjaan terjadwal', body: [
         'Pekerjaan di belakang layar, antara lain preset, ambil parameter otomatis, workflow, dan aturan provision. Kolom **Hasil terakhir** harus OK. Bila Gagal berulang, baca pesannya lalu lihat log server:',
         { code: 'journalctl -u native-acs -n 50' },
+        'Kartu **Tugas otomatis terbaru** di bawahnya menampilkan perintah yang dibuat ACS sendiri, misalnya dari aturan provision.',
       ] },
     ],
   },
@@ -418,6 +423,7 @@ export const TOPICS: Topic[] = [
           'Isi **Nama**, **Model**, dan **Versi**. Model harus sama persis dengan **Product class** di halaman modem.',
           'Pilih berkas (maksimal 256 MB), lalu **Unggah**.',
         ] },
+        'Berkas yang sudah diunggah tampil di **Tersimpan**. Ikon tempat sampah menghapusnya; modem yang belum selesai mengunduh akan gagal.',
       ] },
       { title: 'Memasang ke modem', body: [
         { list: ['Satu modem: halaman modem, tab **Pemeliharaan**, **Pasang firmware**.', 'Banyak modem: **Operasi massal**, aksi **Pasang firmware**.'] },
@@ -476,8 +482,12 @@ export const TOPICS: Topic[] = [
     ],
   },
   {
-    id: 'pengaturan', title: 'Pengaturan umum', route: '/pengaturan', summary: 'URL ACS, akun modem, NBI, parameter virtual, dan impor.',
+    id: 'pengaturan', title: 'Pengaturan umum', route: '/pengaturan', summary: 'URL ACS, akun modem, NAT, NBI, parameter virtual, dan impor.',
     sections: [
+      { title: 'Isi halaman ini', body: [
+        'Tombol di samping melompat ke bagiannya: **Identitas**, **ACS**, **Akun modem**, **NBI**, **Parameter virtual**, **Impor GenieACS**, dan **Server**. Selain admin hanya melihat **ACS** dan **Server**, tanpa bisa mengubah.',
+        'Bagian **Server** (kartu **Informasi server**) menampilkan nama akun CWMP, akun Connection Request, dan apakah enkripsi nilai rahasia aktif.',
+      ] },
       { title: 'Nama dan logo perusahaan (admin)', body: [
         { steps: [
           'Di **Identitas perusahaan**, isi **Nama perusahaan** (maksimal 40 karakter).',
@@ -490,6 +500,15 @@ export const TOPICS: Topic[] = [
         '**URL ACS untuk modem** adalah alamat server ini dari sisi modem, dengan port `7547`. Dipakai aturan provisioning sebagai `{acs_url}` dan sebagai alamat unduh firmware. Mengisinya saja belum mengubah modem.',
         '**Ambil parameter otomatis** membaca ulang modem yang aktif tiap sekian jam (bawaan 6, `0` = mati). Makin sering, makin berat beban server dan modem.',
       ] },
+      { title: 'Modem di balik NAT', body: [
+        'Tandanya: banyak modem terbaca dengan IP yang sama, yaitu IP router di depan server ACS.',
+        { steps: [
+          'Pastikan server ACS punya rute ke IP TR-069 modem.',
+          'Di bagian **ACS**, centang **Modem sampai ke ACS lewat NAT**. Langsung tersimpan, tanpa tombol **Simpan**.',
+          'Tunggu modem melapor, buka salah satunya, lalu tekan **Minta koneksi** untuk mencoba.',
+        ] },
+        'ACS lalu memanggil modem di IP TR-069 yang dilaporkannya, khusus alamat jaringan privat. Tanpa rute, panggilan tetap gagal dan tugas menunggu Inform berikutnya.',
+      ] },
       { title: 'Akun modem (CWMP)', body: [
         'Nama dan kata sandi yang harus dikirim modem saat melapor. Berlaku untuk semua modem dan langsung aktif setelah disimpan.',
         { warn: 'Mengganti akun ini membuat modem dengan akun lama ditolak sampai disamakan. Yang ditolak tampil di Dashboard.' },
@@ -501,7 +520,16 @@ export const TOPICS: Topic[] = [
           'Di aplikasi lain isi alamat NBI yang tertulis, nama pengguna bebas, dan kata sandi tadi.',
           'Untuk melihatnya lagi, tekan **Tampilkan** lalu masukkan kata sandi login Anda.',
         ] },
-        'Port NBI sama dengan web ini, bukan `7557` seperti GenieACS. **Ganti kata sandi** memutus aplikasi yang memakai kata sandi lama.',
+        'Port NBI sama dengan web ini, bukan `7557` seperti GenieACS. **Ganti kata sandi** memutus aplikasi yang memakai kata sandi lama. **Matikan** menutup NBI.',
+      ] },
+      { title: 'Membatasi IP yang boleh mengakses NBI', body: [
+        'Bagian **IP yang boleh mengakses NBI** muncul setelah NBI aktif. Selama **Batasi ke daftar ini** mati, semua alamat boleh asal kata sandinya benar.',
+        { steps: [
+          'Jalankan dulu aplikasi Anda (misalnya Salfanet Radius) agar mengakses NBI sekali.',
+          'Di **Yang belakangan mengakses**, tekan **Muat ulang**, lalu **Izinkan** pada alamatnya. Bisa juga diisi manual di **IP atau jaringan**, lalu **Tambah**.',
+          'Centang **Batasi ke daftar ini**, lalu setujui.',
+        ] },
+        { warn: 'Mencentang pembatasan saat daftar masih kosong menolak semua aplikasi di luar server ACS, termasuk Salfanet Radius.' },
       ] },
       { title: 'Parameter virtual', body: [
         'Satu nama untuk beberapa path vendor, dipakai aplikasi lewat NBI, misalnya `RXPower` atau `pppoeUsername`. Isi satu sumber per baris; yang pertama terisi dipakai.',
@@ -550,6 +578,7 @@ export const TOPICS: Topic[] = [
           'Kembali ke Cloudflare, tekan **Continue**, lalu tambahkan route **Published application** dengan Service URL yang tertulis di halaman ini.',
         ] },
         'Yang terbuka hanya web dan API. Port modem `7547` tidak ikut lewat tunnel.',
+        '**Putuskan** mematikan tunnel tetapi menyimpan token. **Hapus token** mematikan dan menghapus token dari server.',
         { warn: 'Halaman login ACS jadi bisa dibuka siapa saja di internet. Pakai kata sandi kuat, dan sebaiknya tambahkan Cloudflare Access di depannya.' },
       ] },
       { title: 'Status dan masalah', body: [
@@ -613,7 +642,9 @@ export const TOPICS: Topic[] = [
         { rows: [
           ['tidak menjawab panggilan', 'modem mati, di balik NAT, atau portnya tertutup'], ['menolak akun panggilan', 'akun Connection Request berbeda'],
           ['alamat panggilan diblokir', 'alamat itu tidak diizinkan kebijakan server'], ['menerima panggilan, menunggu Inform', 'modem menjawab, tunggu sebentar'],
+          ['akun panggilan belum diketahui', 'ACS belum tahu akun Connection Request modem itu'], ['membalas panggilan dengan error', 'modem menjawab tetapi menolak permintaannya'],
         ] },
+        'Bila semua modem terbaca dengan IP router, lihat **Modem di balik NAT** pada panduan **Pengaturan umum**.',
       ] },
       { title: 'Redaman, PPPoE, atau WiFi kosong', body: [
         { steps: ['Buka modem dan tekan **Segarkan parameter**, tunggu tugasnya Selesai.', 'Cari nilainya di tab **Parameter**, misalnya `RXPower`.', 'Bila parameternya ada tetapi ringkasan tetap kosong, laporkan merek, model, firmware, dan path-nya di grup Telegram agar profilnya ditambah.', 'Bila parameternya tidak ada, modem memang tidak melaporkannya lewat TR-069.'] },
