@@ -618,6 +618,9 @@ async fn known_only_sqlite() {
 async fn inform_queues_cr_credential_probe_once() {
     // Modem baru Inform tanpa kredensial CR dikenal → ACS membaca username & password-nya sendiri.
     let env = sqlite_env().await;
+    // Pembatas pembacaan kredensial bersifat global per id modem, sedangkan tes lain di proses
+    // yang sama juga memakai id 1: modem tes ini diberi id sendiri.
+    exec(&env.pool, "INSERT INTO acs_devices (id,device_key,oui,product_class,serial_number,manufacturer,inform_count) VALUES (424242,'x','x','x','x','x',1)").await;
     let q = Arc::new(TaskQueue::new(env.pool.clone(), env.dialect, None));
     let st = cwmp(&env, q.clone());
     let (_, cookie, _) = post(&st, None, &inform_tr098()).await;

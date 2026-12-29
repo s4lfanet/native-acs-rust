@@ -15,6 +15,7 @@ DL="${NATIVE_ACS_DL:-https://github.com/$REPO/releases/download}"
 case "$(uname -m)" in
   x86_64|amd64) ARCH=x86_64 ;;
   aarch64|arm64) ARCH=aarch64 ;;
+  armv7l|armv8l) ARCH=armv7 ;;
   *) echo "native-acs-update: arsitektur $(uname -m) tidak didukung" >&2; exit 1 ;;
 esac
 ASSET="native-acs-linux-$ARCH"

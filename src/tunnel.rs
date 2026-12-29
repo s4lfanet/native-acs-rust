@@ -139,6 +139,7 @@ async fn install(target: &Path) -> Result<(), String> {
     let asset = match std::env::consts::ARCH {
         "x86_64" => "cloudflared-linux-amd64",
         "aarch64" => "cloudflared-linux-arm64",
+        "arm" => "cloudflared-linux-armhf",
         a => return Err(format!("arsitektur {a} belum didukung")),
     };
     // API GitHub membatasi permintaan per IP (403 pada IP bersama). Bila ditolak, ambil
