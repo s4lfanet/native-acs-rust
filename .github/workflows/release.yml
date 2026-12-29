@@ -1,6 +1,6 @@
 name: Release
 
-# Membangun biner statis Linux x86_64 dan aarch64 (musl) dan menerbitkannya sebagai rilis GitHub
+# Membangun biner statis Linux x86_64, aarch64, dan armv7 (musl) dan menerbitkannya sebagai rilis GitHub
 # `v<versi>` beserta checksum SHA-256. Dijalankan manual (workflow_dispatch).
 on:
   workflow_dispatch:
@@ -71,8 +71,32 @@ jobs:
           name: aarch64
           path: out/*
 
+  linux-armv7:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: armv7
+      - uses: taiki-e/install-action@cross
+      - run: cross build --release --locked --target armv7-unknown-linux-musleabihf
+      - name: Uji biner ARMv7 di bawah QEMU
+        run: |
+          sudo apt-get update && sudo apt-get install -y qemu-user
+          out=$(qemu-arm target/armv7-unknown-linux-musleabihf/release/salfanet-acs --version)
+          echo "$out"; echo "$out" | grep -q "^salfanet-acs ${{ inputs.version }}$"
+      - run: |
+          mkdir -p out
+          cp target/armv7-unknown-linux-musleabihf/release/salfanet-acs out/native-acs-linux-armv7
+          cd out && sha256sum native-acs-linux-armv7 > native-acs-linux-armv7.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armv7
+          path: out/*
+
   publish:
-    needs: [linux-x86_64, linux-aarch64]
+    needs: [linux-x86_64, linux-aarch64, linux-armv7]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -86,4 +110,4 @@ jobs:
           ls -l out
           gh release create "v${{ inputs.version }}" out/* --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Native ACS v${{ inputs.version }}" \
-            --notes "Biner Native ACS v${{ inputs.version }} untuk Linux x86_64 dan aarch64 (commit $GITHUB_SHA). Verifikasi dengan sha256sum -c."
+            --notes "Biner Native ACS v${{ inputs.version }} untuk Linux x86_64, aarch64, dan armv7 (commit $GITHUB_SHA). Verifikasi dengan sha256sum -c."

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.22
+
+- **Bisa dipasang di STB Armbian ARM 32-bit (armv7)**, selain x86_64 dan ARM64.
+- **Pemasang lebih tahan di sistem minimal**: curl dan sertifikat dipasang otomatis, jam sistem yang salah diberi tahu.
+- Pemasangan diuji otomatis di Debian 11, 12, 13 dan Ubuntu 20.04, 22.04, 24.04.
+
 ## 0.29.21
 
 - **Batasi IP yang boleh mengakses NBI** (Pengaturan > NBI), seperti "Akses NBI" di GenieACS Multitab. Bawaan mati, jadi aplikasi yang sudah tersambung tidak terputus. Alamat yang baru mengakses tampil dengan tombol Izinkan. Web admin tidak ikut dibatasi.

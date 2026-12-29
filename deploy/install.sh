@@ -37,11 +37,19 @@ die() { printf '\033[1;31mGAGAL:\033[0m %s\n' "$*" >&2; exit 1; }
 case "$(uname -m)" in
   x86_64|amd64) ARCH=x86_64 ;;
   aarch64|arm64) ARCH=aarch64 ;;
-  *) die "arsitektur $(uname -m) belum didukung (x86_64 dan aarch64)" ;;
+  armv7l|armv8l) ARCH=armv7 ;;   # ARM 32-bit (STB/Armbian armhf)
+  *) die "arsitektur $(uname -m) belum didukung (x86_64, aarch64, armv7)" ;;
 esac
 ASSET="native-acs-linux-$ARCH"
 if [ "$SKIP_SYSTEMD" != 1 ]; then command -v systemctl >/dev/null || die "systemd tidak ditemukan"; fi
-for c in curl sha256sum awk sed; do command -v "$c" >/dev/null || die "perintah '$c' tidak ada (apt install curl coreutils)"; done
+# Sistem minimal (Armbian, Debian netinst, kontainer) sering belum punya curl atau sertifikat CA.
+if command -v apt-get >/dev/null && { ! command -v curl >/dev/null || [ ! -s /etc/ssl/certs/ca-certificates.crt ]; }; then
+  say "Memasang curl dan ca-certificates"
+  { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates >/dev/null; } || die "gagal memasang curl; periksa apt dan jam sistem"
+fi
+# STB tanpa baterai jam bisa menyala dengan tanggal lama: unduhan HTTPS gagal dan waktu di ACS salah.
+[ "$(date +%Y)" -ge 2026 ] || die "jam sistem salah ($(date)); betulkan dulu: timedatectl set-ntp true"
+for c in curl sha256sum awk sed useradd; do command -v "$c" >/dev/null || die "perintah '$c' tidak ada (apt install curl coreutils)"; done
 [[ "$CWMP_PORT" =~ ^[0-9]+$ ]] && [ "$CWMP_PORT" -ge 1 ] && [ "$CWMP_PORT" -le 65535 ] || die "port CWMP tidak valid"
 [[ "$ADMIN_BIND" =~ ^[0-9.]+:[0-9]+$ ]] || die "--admin-bind harus berbentuk IP:PORT"
 [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "--repo tidak valid"

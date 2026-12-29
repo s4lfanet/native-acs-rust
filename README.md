@@ -20,11 +20,15 @@ ACS TR-069/CWMP berbasis Rust untuk mengelola ONT/modem, lengkap dengan web admi
 | Login awal | `admin` / `admin12345` (**segera ganti**) |
 | Integrasi | REST API (`/api/v1`) atau NBI GenieACS (`/nbi`) |
 
-**Pasang** (Linux x86_64/ARM64, jalankan sebagai root):
+**Pasang** (Debian, Ubuntu, atau Armbian; x86_64, ARM64, ARMv7; jalankan sebagai root):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | bash
 ```
+
+**Spek minimum**: 1 inti, RAM 512 MB, ruang kosong 2 GB, systemd. Layanannya sendiri memakai puluhan MB; ruang disk dipakai database dan cadangannya (3 salinan).
+
+**STB bekas (misalnya B860H)**: firmware Android bawaan tidak didukung. Pasang Armbian yang sesuai tipe dan chip STB-nya lebih dulu, sambungkan lewat kabel LAN, beri IP tetap, pastikan jam benar (`timedatectl`), lalu jalankan perintah di atas. Sebaiknya database ada di eMMC atau SSD/flashdisk yang baik, bukan kartu SD murah.
 
 Klik judul di bawah untuk membuka penjelasannya. Cara memakai tiap halaman ada di dalam aplikasi: menu **Pusat panduan**, atau tombol tanda tanya di kanan atas.
 

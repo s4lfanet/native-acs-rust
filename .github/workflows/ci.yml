@@ -44,21 +44,67 @@ jobs:
       - name: frontend/dist harus sama dengan hasil build sumbernya
         run: git add -A frontend/dist && git diff --cached --exit-code -- frontend/dist
 
-  arm64:
-    # Pastikan biner ARM64 (Armbian/STB, Raspberry Pi 64-bit) selalu bisa dibangun dan dijalankan.
+  build:
+    # Biner statis untuk semua arsitektur yang dirilis (server, STB/Armbian, Raspberry Pi).
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, target: x86_64-unknown-linux-musl }
+          - { arch: aarch64, target: aarch64-unknown-linux-musl }
+          - { arch: armv7, target: armv7-unknown-linux-musleabihf }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+      - uses: taiki-e/install-action@cross
+      - run: cross build --release --locked --target ${{ matrix.target }}
+      - run: |
+          mkdir -p out && cd out
+          cp ../target/${{ matrix.target }}/release/salfanet-acs native-acs-linux-${{ matrix.arch }}
+          sha256sum native-acs-linux-${{ matrix.arch }} > native-acs-linux-${{ matrix.arch }}.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}
+          path: out/*
+
+  test-32bit:
+    # Seluruh tes dijalankan sebagai ARM 32-bit (di bawah QEMU).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: arm64
+          key: test-armv7
       - uses: taiki-e/install-action@cross
-      - run: cross build --release --locked --target aarch64-unknown-linux-musl
-      - name: Jalankan --version di bawah QEMU
-        run: |
-          sudo apt-get update && sudo apt-get install -y qemu-user
-          out=$(qemu-aarch64 target/aarch64-unknown-linux-musl/release/salfanet-acs --version)
-          echo "$out"
-          echo "$out" | grep -q "^salfanet-acs [0-9]"
-          file target/aarch64-unknown-linux-musl/release/salfanet-acs | grep -q "ARM aarch64"
+      - run: cross test --locked --target armv7-unknown-linux-musleabihf
+
+  install:
+    # Pemasang dijalankan sungguhan lalu layanan diperiksa siap, di Debian dan Ubuntu.
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:11', platform: linux/amd64 }
+          - { image: 'debian:12', platform: linux/amd64 }
+          - { image: 'debian:13', platform: linux/amd64 }
+          - { image: 'ubuntu:20.04', platform: linux/amd64 }
+          - { image: 'ubuntu:22.04', platform: linux/amd64 }
+          - { image: 'ubuntu:24.04', platform: linux/amd64 }
+          - { image: 'debian:12', platform: linux/arm64 }
+          - { image: 'ubuntu:24.04', platform: linux/arm64 }
+          - { image: 'debian:11', platform: linux/arm/v7 }
+          - { image: 'debian:12', platform: linux/arm/v7 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+          merge-multiple: true
+      - uses: docker/setup-qemu-action@v3
+      - run: docker run --rm --platform ${{ matrix.platform }} -v "$PWD:/w:ro" ${{ matrix.image }} bash /w/tools/test-install.sh
