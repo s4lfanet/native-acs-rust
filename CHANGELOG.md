@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.24
+
+- **Pusat panduan dilengkapi**: topik **Pekerjaan harian**, **Pasang di server**, dan **Cadangan dan perawatan** (cadangkan, pulihkan, pindah server, copot).
+
 ## 0.29.23
 
 - **Pusat panduan disesuaikan dengan isi tiap halaman.** Ditambah cara memakai **Modem sampai ke ACS lewat NAT**, **IP yang boleh mengakses NBI**, arti IP "lewat …" di halaman modem, dan isi halaman Pengaturan.

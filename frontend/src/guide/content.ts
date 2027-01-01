@@ -63,6 +63,36 @@ export const TOPICS: Topic[] = [
     ],
   },
   {
+    id: 'harian', title: 'Pekerjaan harian', summary: 'Langkah untuk kejadian yang paling sering.',
+    sections: [
+      { title: 'Pelanggan baru', body: [
+        { steps: [
+          'Pasang TR-069 di modem (lihat **Mulai di sini**), lalu tunggu modem muncul di **Perangkat**.',
+          'Buka modemnya, tekan **Segarkan parameter**.',
+          'Periksa **Kondisi layanan** di tab Ringkasan: redaman, akun PPPoE, dan IP WAN.',
+          'Beri tag, misalnya nama ODP, agar mudah dicari.',
+        ] },
+      ] },
+      { title: 'Pelanggan lapor internet mati atau lambat', body: [
+        { steps: [
+          'Cari dengan akun PPPoE atau nomor seri di **Perangkat**.',
+          'Lihat status. Offline: periksa listrik dan kabel optik di lokasi, tetapi ingat modem bisa Offline di ACS walaupun internetnya jalan.',
+          'Lihat redaman. Di bawah -27 dBm: periksa konektor, sambungan, dan ODP.',
+          'Lihat **Perangkat terhubung** (tekan **Baca dari modem**), lalu jalankan **Ping** di tab Diagnostik.',
+        ] },
+      ] },
+      { title: 'Pelanggan minta ganti nama atau sandi WiFi', body: [
+        'Buka modem, tab **Konfigurasi**, bagian **WiFi**, klik SSID, isi, lalu **Kirim perubahan**. Beri tahu pelanggan bahwa semua perangkatnya harus menyambung ulang.',
+      ] },
+      { title: 'Modem diganti', body: [
+        { steps: [
+          'Pasang TR-069 pada modem pengganti dan beri tag yang sama.',
+          'Hapus modem lama: menu titik tiga, **Hapus dari ACS**.',
+        ] },
+      ] },
+    ],
+  },
+  {
     id: 'dashboard', title: 'Dashboard', route: '/', summary: 'Ringkasan jaringan dan modem yang perlu diperiksa.',
     sections: [
       { title: 'Arti status modem', body: [
@@ -600,6 +630,65 @@ export const TOPICS: Topic[] = [
         { code: "runuser -u native-acs -- sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --reset-admin'\nsystemctl restart native-acs" },
         'Akun `admin` kembali ke kata sandi bawaan `admin12345`.',
         { warn: 'Segera masuk dan ganti. Bila tunnel aktif, siapa pun bisa masuk dengan kata sandi bawaan itu.' },
+      ] },
+    ],
+  },
+  {
+    id: 'server', title: 'Pasang di server', summary: 'Installer, port, dan alamat yang dipakai modem.',
+    sections: [
+      { title: 'Syarat dan cara pasang', body: [
+        'Linux x86_64, ARM64, atau ARMv7 (misalnya STB dengan Armbian) yang memakai systemd, dengan akses ke GitHub. Jalankan sebagai root:',
+        { code: 'curl -fsSL https://raw.githubusercontent.com/s4lfanet/native-acs-rust/main/deploy/install.sh | bash' },
+        'Bila bukan root, ganti `| bash` dengan `| sudo bash`. Installer menampilkan alamat, kata sandi CWMP, dan token mesin. **Catat saat itu juga.** Aman dijalankan ulang: konfigurasi dan data tidak ditimpa.',
+      ] },
+      { title: 'Port dan firewall', body: [
+        { rows: [
+          ['TCP `7547`', 'dipakai modem (CWMP). Harus bisa dijangkau modem'],
+          ['TCP `7549`', 'web ini dan API. Batasi hanya untuk alamat tepercaya, atau taruh di belakang reverse proxy TLS'],
+        ] },
+        { warn: 'Tanpa proxy TLS, kata sandi web dan akun CWMP lewat jaringan tanpa enkripsi. Jangan membuka port ini ke internet tanpa pembatasan.' },
+      ] },
+      { title: 'Lokasi berkas', body: [
+        { rows: [
+          ['Program', '`/opt/native-acs/bin/`'],
+          ['Konfigurasi dan kunci', '`/etc/native-acs/native-acs.env`'],
+          ['Database, cadangan, firmware', '`/var/lib/native-acs/`'],
+        ] },
+      ] },
+      { title: 'Memeriksa layanan', body: [
+        { code: 'systemctl status native-acs' },
+        { code: 'journalctl -u native-acs -n 50' },
+      ] },
+    ],
+  },
+  {
+    id: 'perawatan', title: 'Cadangan dan perawatan', summary: 'Mencadangkan, memulihkan, pindah server, dan mencopot.',
+    sections: [
+      { title: 'Membuat cadangan', body: [
+        'Aman dijalankan saat layanan hidup (database SQLite). Tiga cadangan terbaru disimpan di folder itu:',
+        { code: "runuser -u native-acs -- sh -c 'set -a; . /etc/native-acs/native-acs.env; /opt/native-acs/bin/native-acs --backup /var/lib/native-acs/backups'" },
+        'Salin juga berkas cadangan **dan** `/etc/native-acs/native-acs.env` ke komputer lain. Tanpa kunci enkripsi di berkas itu, nilai rahasia di database tidak bisa dibuka.',
+        'Pemakai PostgreSQL mencadangkan sendiri dengan `pg_dump`.',
+      ] },
+      { title: 'Memulihkan cadangan', body: [
+        'Ganti `NAMA-CADANGAN.db` dengan berkas yang mau dipakai. Data setelah cadangan itu dibuat akan hilang.',
+        { code: 'systemctl stop native-acs\ncd /var/lib/native-acs\nmkdir -p sebelum-pulih && mv acs.db* sebelum-pulih/\ninstall -o native-acs -g native-acs -m 600 backups/NAMA-CADANGAN.db acs.db\nsystemctl start native-acs' },
+        'Periksa jumlah modem di **Dashboard**. Bila salah, hentikan layanan dan kembalikan isi folder `sebelum-pulih`.',
+      ] },
+      { title: 'Pindah ke server lain', body: [
+        { steps: [
+          'Pasang Native ACS di server baru.',
+          'Hentikan layanan di kedua server.',
+          'Salin `/etc/native-acs/` dan `/var/lib/native-acs/` dari server lama, lalu pastikan pemilik isi `/var/lib/native-acs/` adalah `native-acs`.',
+          'Jalankan layanan di server baru.',
+          'Bila alamat server berubah: nyalakan lagi server lama, jalankan **Operasi massal > Ganti URL ACS** di sana, tunggu semua modem pindah, lalu matikan. Sesuaikan juga **URL ACS untuk modem** di server baru.',
+        ] },
+      ] },
+      { title: 'Mencopot', body: [
+        'Data disimpan:',
+        { code: '/opt/native-acs/bin/native-acs-uninstall' },
+        'Hapus semuanya, termasuk database dan cadangan. Tidak bisa dibatalkan:',
+        { code: '/opt/native-acs/bin/native-acs-uninstall --purge' },
       ] },
     ],
   },
