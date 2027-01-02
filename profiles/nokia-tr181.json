@@ -1,0 +1,36 @@
+{
+  "key": "nokia-tr181",
+  "version": 1,
+  "vendor": "Nokia",
+  "status": "unverified",
+  "data_model": "tr181",
+  "extends": "generic-tr181",
+  "match": {
+    "manufacturer": [
+      "nokia",
+      "alcatel",
+      "alcl",
+      "alu"
+    ]
+  },
+  "params": {
+    "optical.rx_power": {
+      "paths": [
+        "Device.Optical.Interface.1.OpticalSignalLevel"
+      ],
+      "encoding": "dbm_x1000",
+      "alt": [
+        {
+          "paths": [
+            "Device.Optical.Interface.1.X_ALU-COM_RxPower"
+          ],
+          "encoding": "auto_dbm"
+        }
+      ]
+    }
+  },
+  "notes": "Node standar TR-181 didahulukan; X_ALU-COM_RxPower hanya cadangan. Satuannya belum dibuktikan pada modem, jadi ditebak.",
+  "sources": [
+    "Nama path diamati di proyek Rust-ACS (tidak menyalin kode); belum diuji di perangkat milik pemilik"
+  ]
+}

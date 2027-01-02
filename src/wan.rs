@@ -239,14 +239,23 @@ fn bound(p: &Params, c: &str) -> Vec<String> {
     }
 }
 
+/// TDTC menaruh VLAN pada WANConnectionDevice. Hanya untuk ditampilkan; cara menulis WAN tetap.
+fn tdtc_vlan_leaf(p: &Params, device: u32) -> Option<&str> {
+    leaf(p, &format!("{WCD}{device}."), |l| l == "X_TDTC_VLAN")
+}
+
 fn vlan_of(p: &Params, device: u32, c: &str) -> String {
-    [vlan_leaf(p, c), link_vlan_leaf(p, device)]
-        .into_iter()
-        .flatten()
-        .map(|k| value(p, k))
-        .find(|v| !v.is_empty() && *v != "0")
-        .unwrap_or_default()
-        .to_string()
+    [
+        vlan_leaf(p, c),
+        link_vlan_leaf(p, device),
+        tdtc_vlan_leaf(p, device),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|k| value(p, k))
+    .find(|v| !v.is_empty() && *v != "0")
+    .unwrap_or_default()
+    .to_string()
 }
 
 fn is_management(p: &Params, c: &str) -> bool {

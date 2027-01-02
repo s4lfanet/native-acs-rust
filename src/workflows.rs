@@ -20,6 +20,8 @@ pub const KINDS: &[&str] = &[
     "zte_http_wan",
     "port_forward",
     "add_wan",
+    "web_wan_open",
+    "web_wan_close",
 ];
 /// Jenis tanpa argumen, boleh dipakai aksi preset.
 pub const PRESET_KINDS: &[&str] = &["fh_acl_rules", "zte_http_wan"];
@@ -348,6 +350,128 @@ fn plan_zte(manufacturer: &str, p: &Params, memo: &mut Memo) -> Step {
     }
 }
 
+const FH_WEB: &str = "InternetGatewayDevice.X_FH_Remoteweblogin.";
+const ZTE_ACL: &str = "InternetGatewayDevice.X_ZTE-COM_Security.AclServices.";
+
+/// Satu aturan akses web dari WAN pada modem ZTE.
+struct WebRule {
+    path: String,
+    on: bool,
+    /// Hanya HTTP/HTTPS dan hanya dari WAN: aman dinyalakan atau dimatikan.
+    pure: bool,
+}
+
+fn web_rules(p: &Params, table: &str, service: &str, from: &str) -> Vec<WebRule> {
+    let tokens = |v: &str| -> Vec<String> {
+        v.split(',')
+            .map(|x| x.trim().to_ascii_uppercase())
+            .filter(|x| !x.is_empty())
+            .collect()
+    };
+    let web = |t: &String| t == "HTTP" || t == "HTTPS";
+    let wan = |t: &String| t.contains("WAN");
+    let sources = rows(p, table, from);
+    rows(p, table, service)
+        .into_iter()
+        .filter_map(|(i, services)| {
+            let services = tokens(services);
+            let sources = tokens(sources.get(&i)?);
+            let path = format!("{table}{i}.");
+            let mode = value(p, &format!("{path}Mode")).unwrap_or_default();
+            // Aturan penolak bukan pembuka akses; jangan disentuh.
+            let allows = mode.is_empty() || mode.eq_ignore_ascii_case("Accept");
+            (allows && services.iter().any(web) && sources.iter().any(wan)).then(|| WebRule {
+                on: truthy(value(p, &format!("{path}Enable"))),
+                pure: services.iter().all(web) && sources.iter().all(wan),
+                path,
+            })
+        })
+        .collect()
+}
+
+/// Buka atau tutup halaman web modem dari sisi WAN (ZTE, FiberHome). Hanya dijalankan manual.
+fn plan_web(manufacturer: &str, p: &Params, open: bool, memo: &mut Memo) -> Step {
+    let m = manufacturer.to_ascii_lowercase();
+    let fh = m.contains("fiberhome") || m.starts_with("fh");
+    if !fh && m != "zte" {
+        return Step::Done("bukan ZTE/FiberHome, tidak berlaku".into());
+    }
+    // Selalu baca ulang dulu: jangan menyimpulkan "sudah tertutup" dari data lama.
+    if !memo.probed {
+        memo.probed = true;
+        let mut read: Vec<String> = [FH_WEB, ZTE_ACL, ZTE_FW]
+            .iter()
+            .filter(|t| p.keys().any(|k| k.starts_with(**t)))
+            .map(|t| t.to_string())
+            .collect();
+        if read.is_empty() {
+            read.push(if fh { FH_WEB } else { ZTE_FW }.to_string());
+        }
+        return Step::Refresh(read, "baca aturan akses web".into());
+    }
+    if fh {
+        let path = format!("{FH_WEB}webloginenable");
+        // Bit 1 = web dari WAN; bit lain dipertahankan.
+        let Some(now) = value(p, &path).and_then(|v| v.trim().parse::<u32>().ok()) else {
+            return Step::Fail(
+                "modem tidak melaporkan X_FH_Remoteweblogin; buka/tutup tidak didukung".into(),
+            );
+        };
+        let want = if open { now | 1 } else { now & !1 };
+        if want == now {
+            return Step::Done(format!(
+                "akses web dari WAN sudah {}",
+                if open { "terbuka" } else { "tertutup" }
+            ));
+        }
+        return Step::Set(
+            vec![(path, Some(want.to_string()), "unsignedInt")],
+            "ubah akses web dari WAN".into(),
+        );
+    }
+
+    let mut rules = web_rules(p, ZTE_ACL, "Service", "INCName");
+    let has_acl = p.keys().any(|k| k.starts_with(ZTE_ACL));
+    rules.extend(web_rules(p, ZTE_SC, "ServiceType", "Ingress"));
+    if open {
+        if rules.iter().any(|r| r.pure && r.on) {
+            return Step::Done("akses web dari WAN sudah terbuka".into());
+        }
+        if let Some(r) = rules.iter().find(|r| r.pure) {
+            return set(
+                &[(format!("{}Enable", r.path), "true", "boolean")],
+                "nyalakan aturan web dari WAN",
+            );
+        }
+        if has_acl {
+            return Step::Fail(
+                "belum ada aturan HTTP dari WAN; buat sekali di halaman web modem".into(),
+            );
+        }
+        return plan_zte(manufacturer, p, memo);
+    }
+    let off: Vec<_> = rules
+        .iter()
+        .filter(|r| r.pure && r.on)
+        .map(|r| (format!("{}Enable", r.path), "false", "boolean"))
+        .collect();
+    if !off.is_empty() {
+        return set(&off, "matikan aturan web dari WAN");
+    }
+    if rules.iter().any(|r| !r.pure && r.on) {
+        return Step::Fail(
+            "ada aturan yang juga mengatur LAN atau layanan lain; tutup lewat halaman web modem"
+                .into(),
+        );
+    }
+    if !has_acl && !p.keys().any(|k| k.starts_with(ZTE_SC)) {
+        return Step::Fail(
+            "aturan akses tidak terbaca; jalankan \"Ambil semua parameter\" lalu coba lagi".into(),
+        );
+    }
+    Step::Done("akses web dari WAN tertutup".into())
+}
+
 fn plan_port(p: &Params, args: &Args, memo: &mut Memo) -> Step {
     let (Some(base), Some(ext), Some(int_port), Some(client), Some(protocol)) = (
         args.base.as_deref(),
@@ -416,6 +540,8 @@ pub fn plan(kind: &str, manufacturer: &str, p: &Params, args: &Args, memo: &mut 
         "nokia_pppoe" => plan_nokia(manufacturer, p, args, memo),
         "fh_acl_rules" => plan_fh(manufacturer, p, memo),
         "zte_http_wan" => plan_zte(manufacturer, p, memo),
+        "web_wan_open" => plan_web(manufacturer, p, true, memo),
+        "web_wan_close" => plan_web(manufacturer, p, false, memo),
         "port_forward" => plan_port(p, args, memo),
         "add_wan" => crate::wan::plan(p, args, memo),
         _ => Step::Fail("jenis workflow tidak dikenal".into()),
@@ -937,6 +1063,46 @@ mod tests {
             "{end:?} {steps}"
         );
         assert_eq!(rows(&p, &table, "InternalClient").len(), 1);
+    }
+
+    #[test]
+    fn web_access_closes_only_pure_wan_rules_and_opens_again() {
+        let sc = |i: u32, leaf: &str| format!("{ZTE_SC}{i}.{leaf}");
+        let mut start = Params::new();
+        for (i, service, from) in [
+            (1, "HTTP", "WAN_ALL"),
+            (2, "TR069", "WAN_ALL"),
+            (3, "HTTP", "LAN"),
+        ] {
+            for (leaf, v) in [
+                ("ServiceType", service),
+                ("Ingress", from),
+                ("Enable", "1"),
+                ("Mode", "Accept"),
+            ] {
+                start.insert(sc(i, leaf), (v.into(), false));
+            }
+        }
+        let args = Args::default();
+        let (end, _, p) = drive("web_wan_close", "ZTE", start, &args, &[]);
+        assert!(matches!(end, Step::Done(_)), "{end:?}");
+        let on = |p: &Params, i| truthy(value(p, &sc(i, "Enable")));
+        assert_eq!((on(&p, 1), on(&p, 2), on(&p, 3)), (false, true, true));
+        let (end, _, p) = drive("web_wan_open", "ZTE", p, &args, &[]);
+        assert!(matches!(end, Step::Done(_)) && on(&p, 1), "{end:?}");
+
+        // Aturan campuran LAN+WAN tidak dimatikan.
+        let mut mixed = p.clone();
+        mixed.insert(sc(1, "Ingress"), ("LAN,WAN".into(), false));
+        let (end, _, mixed) = drive("web_wan_close", "ZTE", mixed, &args, &[]);
+        assert!(matches!(end, Step::Fail(_)) && on(&mixed, 1), "{end:?}");
+
+        let path = format!("{FH_WEB}webloginenable");
+        let fh = params(&[(path.as_str(), "49")]);
+        let (_, _, p) = drive("web_wan_close", "FiberHome", fh, &args, &[]);
+        assert_eq!(value(&p, &path), Some("48"));
+        let (_, _, p) = drive("web_wan_open", "FiberHome", p, &args, &[]);
+        assert_eq!(value(&p, &path), Some("49"));
     }
 
     #[test]

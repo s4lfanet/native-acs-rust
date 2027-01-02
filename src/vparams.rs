@@ -184,6 +184,7 @@ pub fn builtins() -> Vec<VirtualParam> {
             "DeviceInfo.X_CT-COM_TeleComAccount.UserAccount.1.UserName",
             "X_ZTE-COM_UserInterface.X_ZTE-COM_WebUserInfo.AdminName",
             "X_Authentication.WebAccount.UserName",
+            "X_TDTC_UserInterface.X_TDTC_WebUserInfo.AdminName",
         ]),
     ));
     list.push(owned(
@@ -197,6 +198,7 @@ pub fn builtins() -> Vec<VirtualParam> {
             "DeviceInfo.X_CT-COM_TeleComAccount.UserAccount.2.UserName",
             "X_ZTE-COM_UserInterface.X_ZTE-COM_WebUserInfo.UserName",
             "X_Authentication.Account.UserName",
+            "X_TDTC_UserInterface.X_TDTC_WebUserInfo.UserName",
         ]),
     ));
     list
