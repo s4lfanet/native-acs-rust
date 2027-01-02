@@ -182,7 +182,7 @@ static TR181: LazyLock<Vec<Spec>> = LazyLock::new(|| {
 /// Akun admin web modem: objek ekstensi vendor (X_...) yang namanya memuat Web/Admin.
 static ADMIN: LazyLock<Regex> = LazyLock::new(|| {
     rx(
-        r"(?i)^(InternetGatewayDevice\.(?:DeviceInfo|UserInterface)\.(?:X_[^.]+\.)+[^.]*(?:Web|Admin)[^.]*\.)([^.]+)$",
+        r"(?i)^(InternetGatewayDevice\.(?:(?:DeviceInfo|UserInterface)\.(?:X_[^.]+\.)+[^.]*(?:Web|Admin)[^.]*|X_[^.]*UserInterface\.X_[^.]*WebUserInfo)\.)([^.]+)$",
     )
 });
 
@@ -485,7 +485,7 @@ pub fn wifi_clients(ps: &Params) -> Vec<WifiClient> {
                     .map(|(_, v)| v.to_string())
                     .unwrap_or_default()
             };
-            let mac = pick(&["macaddress"]);
+            let mac = pick(&["macaddress", "_mac"]);
             (!mac.is_empty()).then(|| WifiClient {
                 wifi: number.to_string(),
                 ssid: ps
@@ -495,10 +495,33 @@ pub fn wifi_clients(ps: &Params) -> Vec<WifiClient> {
                 mac,
                 ip: pick(&["ipaddress"]),
                 signal: pick(&["rssi", "signalstrength"]),
-                name: pick(&["devicename", "devicedescriptions", "clientname", "hostname"]),
+                name: pick(&[
+                    "devicename",
+                    "devicedescriptions",
+                    "clientname",
+                    "hostname",
+                    "_name",
+                ]),
                 snr: pick(&["snr"]),
-                rate: pick(&["datatransmitrate", "devicerate", "datarate"]),
-                mode: pick(&["clientmode", "devicemode", "devicestandard"]),
+                rate: pick(&[
+                    "datatransmitrate",
+                    "devicerate",
+                    "datarate",
+                    "_rate",
+                    "txrate",
+                    "rxrate",
+                ]),
+                mode: pick(&[
+                    "clientmode",
+                    "devicemode",
+                    "devicestandard",
+                    "clientstandard",
+                    "operatingstandard",
+                    "wirelessstandard",
+                    "wifi_standard",
+                    "wlan_standard",
+                    "_mode",
+                ]),
             })
         })
         .collect()
@@ -857,6 +880,30 @@ mod tests {
             (c[0].ssid.as_str(), c[0].signal.as_str()),
             ("Budi-5G", "-55")
         );
+    }
+
+    #[test]
+    fn extra_vendor_spellings_are_read() {
+        let w = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.AssociatedDevice.1.";
+        let web = "InternetGatewayDevice.X_TDTC_UserInterface.X_TDTC_WebUserInfo.";
+        let ps: Params = [
+            (format!("{w}X_ZTE-COM_MAC"), "aa:bb:cc:00:11:22"),
+            (format!("{w}X_ZTE-COM_Name"), "hp-budi"),
+            (format!("{w}X_ZTE-COM_RXRate"), "72"),
+            (format!("{w}X_ZTE-COM_ClientStandard"), "n"),
+            (format!("{web}AdminName"), "admin"),
+            (format!("{web}AdminPassword"), "x"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k, p(v, false)))
+        .collect();
+        let c = wifi_clients(&ps);
+        assert_eq!(
+            (c[0].name.as_str(), c[0].rate.as_str(), c[0].mode.as_str()),
+            ("hp-budi", "72", "n")
+        );
+        let admin = build("tr098", &ps);
+        assert!(admin.iter().any(|s| s.section == "admin" && s.base == web));
     }
 
     #[test]

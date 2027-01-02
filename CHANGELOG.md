@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.25
+
+- **Klien WiFi**: nama, MAC, kecepatan, dan mode kini terbaca dari lebih banyak ejaan firmware (mis. `X_ZTE-COM_Name`, `X_ZTE-COM_RXRate`, `ClientStandard`).
+- **Akun web modem**: dikenali juga di objek `X_…UserInterface` (TDTC dan sebagian ZTE); `superAdmin`/`userAdmin` membaca TDTC. Daftar parameter virtual yang sudah pernah disimpan tidak diubah.
+- **VLAN TDTC** (`X_TDTC_VLAN`) tampil di daftar WAN.
+- Semua ejaan lama tetap didahulukan. Belum dibuktikan pada modem TDTC asli.
+
 ## 0.29.24
 
 - **Pusat panduan dilengkapi**: topik **Pekerjaan harian**, **Pasang di server**, dan **Cadangan dan perawatan** (cadangkan, pulihkan, pindah server, copot).
