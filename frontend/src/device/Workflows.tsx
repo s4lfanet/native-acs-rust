@@ -3,15 +3,15 @@ import { api, useLoad } from '../api';
 import { Badge, Card, Field, Time, useAsk } from '../ui';
 
 type Run = { id: number; kind: string; status: string; note: string; created_at: string };
-const KIND = new Map([['nokia_pppoe', 'WAN PPPoE (Nokia)'], ['fh_acl_rules', 'Aturan ACL FiberHome'], ['zte_http_wan', 'Web modem dari WAN (ZTE)'], ['port_forward', 'Port forwarding'], ['add_wan', 'Tambah WAN']]);
+const KIND = new Map([['nokia_pppoe', 'WAN PPPoE (Nokia)'], ['fh_acl_rules', 'Aturan ACL FiberHome'], ['zte_http_wan', 'Web modem dari WAN (ZTE)'], ['web_wan_open', 'Buka web modem dari WAN'], ['web_wan_close', 'Tutup web modem dari WAN'], ['port_forward', 'Port forwarding'], ['add_wan', 'Tambah WAN']]);
 const STATE = new Map([['running', ['running', 'Berjalan']], ['done', ['completed', 'Selesai']], ['failed', ['failed', 'Gagal']]]);
 
 /** Jenis yang cocok dengan produsen modem. */
 function kindsFor(manufacturer: string) {
   const m = manufacturer.toUpperCase();
   if (m === 'ALCL') return ['nokia_pppoe'];
-  if (m === 'ZTE') return ['zte_http_wan'];
-  return m.includes('FIBERHOME') || m.startsWith('FH') ? ['fh_acl_rules'] : [];
+  if (m === 'ZTE') return ['web_wan_open', 'web_wan_close'];
+  return m.includes('FIBERHOME') || m.startsWith('FH') ? ['fh_acl_rules', 'web_wan_open', 'web_wan_close'] : [];
 }
 
 export default function Workflows({ deviceKey, manufacturer, canEdit }: { deviceKey: string; manufacturer: string; canEdit: boolean }) {
@@ -25,8 +25,10 @@ export default function Workflows({ deviceKey, manufacturer, canEdit }: { device
   const [error, setError] = useState('');
   if (!data || (!kinds.length && !data.workflows.length)) return null;
   const start = async (kind: string) => {
-    const remote = kind !== 'nokia_pppoe';
-    if (!await ask({ title: `Jalankan ${KIND.get(kind)}?`, text: remote ? 'Halaman web modem akan bisa dijangkau dari sisi WAN.' : 'Modem akan dibuatkan koneksi WAN PPPoE.', ok: 'Jalankan', danger: remote })) return;
+    const remote = kind !== 'nokia_pppoe' && kind !== 'web_wan_close';
+    const text = kind === 'web_wan_close' ? 'Halaman web modem ditutup dari sisi WAN. Bila aturan otomatis "akses web remote" aktif, aksesnya akan dibuka lagi.'
+      : remote ? 'Halaman web modem akan bisa dijangkau dari sisi WAN.' : 'Modem akan dibuatkan koneksi WAN PPPoE.';
+    if (!await ask({ title: `Jalankan ${KIND.get(kind)}?`, text, ok: 'Jalankan', danger: remote })) return;
     try {
       await api(path, { method: 'POST', body: kind === 'nokia_pppoe' ? { kind, vlan: Number(vlan), username, password: password || null } : { kind } });
       setError(''); setPassword(''); reload();

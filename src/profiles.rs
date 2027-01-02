@@ -22,6 +22,10 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../profiles/generic-tr181.json"),
     ),
     (
+        "nokia-tr181.json",
+        include_str!("../profiles/nokia-tr181.json"),
+    ),
+    (
         "huawei-tr098.json",
         include_str!("../profiles/huawei-tr098.json"),
     ),
